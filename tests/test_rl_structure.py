@@ -8,12 +8,12 @@ from nexel_agent.rl.structure import UPSTAIRS_FURNITURE, Structure, footprint
 
 HOME = {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
 DESIGNS = {
-    "house": {"width": 3, "depth": 3, "door": "south", "furniture": HOME, "roof": {"eaves": "plank"}},
-    "two storeys": {"width": 3, "depth": 3, "door": "south", "storeys": 2, "roof": {"eaves": "plank"},
+    "house": {"width": 3, "depth": 3, "door": "south", "furniture": HOME, "roof": {"style": "gable", "eaves": "plank"}},
+    "two storeys": {"width": 3, "depth": 3, "door": "south", "storeys": 2, "roof": {"style": "gable", "eaves": "plank"},
                     "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [1, 0, 1], "chair": [0, 0, 1]}},
     "round base": {"shape": "round", "radius": 4, "door": "south", "roof": False, "furniture": {"campfire": [3, 3]}},
-    "round home": {"shape": "round", "radius": 3, "door": "south", "furniture": HOME, "roof": {"eaves": "plank"}},
-    "tower": {"width": 3, "depth": 3, "door": "south", "storeys": 3, "roof": {"eaves": "plank"},
+    "round home": {"shape": "round", "radius": 3, "door": "south", "furniture": HOME, "roof": {"style": "hip", "eaves": "plank"}},
+    "tower": {"width": 3, "depth": 3, "door": "south", "storeys": 3, "roof": {"style": "gable", "eaves": "plank"},
               "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [0, 0, 1], "chair": [1, 0, 2]}},
 }
 
@@ -58,7 +58,8 @@ def test_the_storeys_go_up_as_the_game_holds_them():
         assert (x, y) in walls or any(q in seen for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))), (i, x, y)
         seen.add((x, y))
     assert [len(steps) for _, steps, _, _ in s.stairs] == [2, 5]
-    assert max(z for *_, z, p in cells if p == "roof") == 9
+    roof = [z for *_, z, p in cells if p == "roof"]
+    assert min(roof) == 9 and max(roof) > 9                        # (on the third storey's walls, rising to its ridge)
 
 
 @pytest.mark.parametrize("name, seed", [("two storeys", 21), ("round base", 7), ("tower", 9)])
@@ -337,7 +338,7 @@ def test_the_planner_is_told_every_kind_it_can_build():
 
 def test_the_mind_is_told_what_its_build_is_in_a_few_words():
     from nexel_agent.rl.compound import describe
-    assert describe(DESIGNS["tower"]) == "a three-storey tower, a flat roof of shingles"
+    assert describe(DESIGNS["tower"]) == "a three-storey tower, a gable roof of shingles"
     assert describe(DESIGNS["round base"]) == "a round walled yard"
     assert describe({**DESIGNS["house"], "roof": {"style": "gable", "material": "dirt"}}) == "a house, a gable roof of earth"
     assert describe(COMPOUNDS["house and garden"]) == "a house, a gable roof of shingles; a garden east"
@@ -367,7 +368,7 @@ def test_eaves_are_the_roofs_outer_ring_whatever_its_style():
     edge = lambda x, y: x in (min(xs), max(xs)) or y in (min(ys), max(ys))          # noqa: E731
     assert all((m == "stone_block") == edge(x, y) for x, y, m in roof)
     b = judge3d.built({**DESIGNS["house"], "roof": {"style": "flat", "eaves": "stone_block"}}, seed=5)
-    assert b["failed"] == [], b
+    assert b["failed"] == ["crafted_roof"], b               # (laid whole; a flat roof of shingles is not a crafted one)
     assert architect._rank({"ok": True, "failed": ["cost"], "grade": 22}) < \
         architect._rank({"ok": True, "failed": ["v2.chest"], "grade": 18})
     assert architect._rank({"ok": False, "failed": [], "grade": 0}) < architect._rank({"ok": True, "failed": ["cost"], "grade": 16})

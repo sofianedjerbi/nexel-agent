@@ -9,7 +9,7 @@ from nexel_worlds.sim.storeys import STOREY
 
 from . import judge
 from .floor import floor_of
-from .structure import Structure
+from .structure import LAND_IN_CELL, Structure
 
 LIGHT = ("campfire", "torch")
 
@@ -148,12 +148,18 @@ WHY = {"roofed": "not covered (a floor or the roof over it)", "lit": "no light (
        "reachable": "a piece is not reached on foot from its door (furniture blocks the way)",
        "floored": 'the inside keeps the bare land: lay a floor ("floor": "plank" or "path")',
        "crafted_roof": "the roof is one material seen from above: a craftsman's roof mixes them (its eaves or ridge in "
-                       "another: planks round stone, a stone ridge on shingles)"}
+                       "another: planks round stone, a stone ridge on shingles; a flat roof of shingles or planks cannot "
+                       "mix: its eaves stand as high as it, a gable or hip has them as its lowest step)"}
 
 
 def crafted(s) -> bool:
     """Is the roof more than one material, as it is seen from above (the top block over each tile)? The owner's
-    word: a roof is made by a craftsman of different blocks, not only of shingles (2026-11-28)."""
+    word: a roof is made by a craftsman of different blocks, not only of shingles (2026-11-28). Not a flat roof of
+    shingles or planks: its eaves of another stood as high as it, round it like a wall (the owner, on the showcase:
+    "why blocks AROUND roofs? makes no sense to have block at same level as roof"); the game holds no block a layer
+    under it on a wall. A gable or hip has its eaves as its lowest step; stone or earth, a layer under it on its deck."""
+    if s.roof["style"] == "flat" and s.roof.get("material", "roof") not in LAND_IN_CELL:
+        return False
     top = {}
     for x, y, z, m in s.cells():
         if z >= STOREY * s.n and z >= top.get((x, y), (-1, None))[0]:
