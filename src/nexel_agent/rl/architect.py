@@ -36,6 +36,7 @@ A roof is made of blocks, as a builder makes one: "flat" is one layer; "gable" s
 along the long side; "hip" steps up on all four sides (on a round: a dome). Its material: {materials} ("roof" is
 shingles; stone or earth sits on a deck of planks); "eaves" (the lowest ring) and "ridge" (the top) in another
 material: a craftsman's roof mixes them (planks round stone, a stone ridge on shingles, earth eaves on planks).
+A flat roof of shingles or planks cannot mix (its eaves would stand as high as it, a ring round it): pitch it.
 
 A good home, as the game judges it: every storey closed with its door and covered; 6 to 40 tiles inside the ground
 storey of a one-storey home; a bed, a campfire within 3 tiles of the bed (light, a station), a chest, a table or
