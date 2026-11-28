@@ -21,7 +21,7 @@ from .agenda import Agenda
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge
 from .pursue import DROPS
-from . import home
+from . import home, pile
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -160,8 +160,8 @@ class Mind(Building):
             lines.append("What your aims lack, and who had it: " + "; ".join(lacks) + ".")
         if self.home_read:
             lines.append(home.told(obs, r=self.home_read))
-        if day := home.day(obs, self.home, self.social):
-            lines.append(day)
+        for line in (home.day(obs, self.home, self.social), pile.told(obs, self.social)):
+            lines += [line] if line else []                    # (night coming; its things where it fell: rl/pile.py)
         if self.ended:
             lines.append(f"Your last goal: {self.ended}.")
         if aside := self.agenda.line():

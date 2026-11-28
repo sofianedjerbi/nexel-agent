@@ -4,6 +4,7 @@ each per episode, a few in two hundred: never per message, nothing for talking m
 from it here."""
 
 from nexel_worlds.sim.constants import SAY_R, sec
+from . import pile
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
 
 CELL_ITEMS = ("plank", "roof", "stone_block", "dirt")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
@@ -36,6 +37,7 @@ class SocialMemory:
         self.my_last = -10 ** 9               # when I last said something
         self.last_hit = (None, None, -10 ** 9)   # who hit me last: (name, id, tick)
         self.home = None                      # (x, y) of the home's inside, once chosen (rl/build.py)
+        self.pile = None                      # (x, y) where it fell, its things on the ground there (rl/pile.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
         self.began: dict = {}                 # name: who struck the first blow of the incident with them
@@ -45,6 +47,8 @@ class SocialMemory:
 
     def see(self, obs: dict):
         tick, me = obs["tick"], obs.get("self") or {}
+        if "x" in me:
+            pile.seen(self, obs)                  # (where it fell, its deaths gone up: its things lie there - rl/pile.py)
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):
