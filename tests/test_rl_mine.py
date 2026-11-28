@@ -44,3 +44,20 @@ def test_with_a_pickaxe_it_digs_down_and_tunnels_till_it_has_coal(seed):
 def test_without_a_pickaxe_it_makes_one_first():
     env, n = _mine(703, 1500, {"wood": 6, "fiber": 2})
     assert pick_for(env.a.inventory, "coal") and env.a.inventory.get("coal", 0) >= 4, (n, dict(env.a.inventory))
+
+
+@pytest.mark.parametrize("seed", [306, 7])
+def test_its_coal_got_it_climbs_back_up_its_own_stairway_to_its_home(seed):
+    """Down its mine and after anything else - the walk home - it goes back up its own stairway first (the game's walk
+    finds its way up the steps, 64 tiles at the most: seed 7's tunnel ran 82 tiles, walked a stretch at a time)."""
+    from nexel_agent.rl.project import BUILD
+    env, n = _mine(seed, 1500, {"wood_pickaxe": 1})
+    a, social = env.a, env.social
+    top, (fx, fy) = social.mine_top, social.mine_from
+    assert env.sim.height(a) < top and a.inventory.get("coal", 0) >= 4
+    social.home = (fx + 3, fy + 3)                         # (its home on the land, by where it began digging)
+    for _ in range(200):
+        if env.sim.height(a) >= top or not env.encoded()["mask"][BUILD]:
+            break
+        env.step(BUILD)
+    assert env.sim.height(a) >= top, (seed, (a.x, a.y, env.sim.height(a)), (fx, fy, top))

@@ -82,3 +82,25 @@ def mine(obs, item, social, dirs, pick_step=None):
         if not _open(obs, social, X, Y, z, tick):
             return "dig", {"dir": d, "z": z, "x": X, "y": Y, "with": pick}
     return "step", {"dir": d}
+
+
+WALK = 60                     # the game's move_to finds a way up to 64 tiles: further, a stretch of its own tunnel first
+
+
+def out(obs, social):
+    """The way up out of its own mine (anything but mining, down there: the walk home, a gather of wood) - the game's
+    walk to where it began digging, up its own stairway; further than a walk, to the tile of its tunnel nearest that
+    within one. None when it is not down a mine of its own; back at the height it began, the mine is let go."""
+    st = social.__dict__ if social is not None else {}
+    if st.get("mine_from") is None:
+        return None
+    me, (fx, fy) = obs["self"], st["mine_from"]
+    if me.get("z", 0) >= st.get("mine_top", 0):
+        for k in ("mine_from", "mine_top", "mine_dir"):
+            st.pop(k, None)
+        return None
+    if abs(me["x"] - fx) + abs(me["y"] - fy) <= WALK:
+        return "move_to", {"x": fx, "y": fy}
+    tunnel = {(x, y) for x, y, *_ in social.up_laid if abs(x - me["x"]) + abs(y - me["y"]) <= WALK}
+    to = min(tunnel, key=lambda c: abs(c[0] - fx) + abs(c[1] - fy), default=None)
+    return ("move_to", {"x": to[0], "y": to[1]}) if to else None

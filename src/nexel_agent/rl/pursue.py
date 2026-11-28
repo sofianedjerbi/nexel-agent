@@ -91,8 +91,10 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         return ("pick_up", {}) if pile == (0, 0) else ("move_to", {"x": obs["self"]["x"] + pile[0], "y": obs["self"]["y"] + pile[1]})
     inv = me.get("inventory", {})
     cell = next(iter(_cells(obs, {c for c in DROPS.get(item, ()) if c not in NEEDS or inv.get(NEEDS[c])}, set(blocked) | set(keep))), None)
+    from .mine import mine, out
+    if item not in ORE_OF and (up := out(obs, social)) is not None:
+        return up                        # (down its own mine, and after something else: up first)
     if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
-        from .mine import mine
         tier = ORE_OF[item].tier
         return mine(obs, item, social, dirs, craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
                                                    tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))

@@ -20,13 +20,13 @@ from nexel_worlds.tiles import BLOCKS, GROUNDS, TILL_TOOL
 
 from .bed import to_bed
 from .chest import from_chest, to_chest
+from .mine import out as mine_out
 from .pile import to_pile
 from .floor import FLOORS
 from .judge import ENCLOSE
 from .social import laid_as
-from .plan import BLOCKS as CELL_BLOCKS
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
-from .plan import Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
+from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
 
 W, H, DOOR = 3, 3, (1, 3)                                   # the inside; the door in the south wall's middle
@@ -95,8 +95,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     """The home's next tool call (tool, args), or None."""
     if social is None:
         return None
-    if (step := to_pile(obs, social, toward, ground_ch, no_way(social))) is not None:
-        return step                                          # (killed: its things, where it fell, gone back for first)
+    if (step := to_pile(obs, social, toward, ground_ch, no_way(social)) or mine_out(obs, social)) is not None:
+        return step                                          # (killed: its things where it fell; down its mine: up)
     plan = plan_of(social)
     if getattr(social, "home", None) is None:
         social.home = site(obs, ground_ch, plan, frozenset() if plan is HUT else CLEARABLE)
