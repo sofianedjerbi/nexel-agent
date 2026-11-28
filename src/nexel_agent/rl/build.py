@@ -19,6 +19,7 @@ from nexel_worlds.sim.storeys import EARTH, STOREY
 from nexel_worlds.tiles import GROUNDS, TILL_TOOL
 from nexel_worlds.tiles import BLOCKS
 
+from .bed import to_bed
 from .floor import FLOORS
 from .judge import ENCLOSE
 from .social import laid_as
@@ -193,7 +194,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         fx, fy = min(far, key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))     # compound: a view nearer it,
         return toward(obs, fx - me["x"], fy - me["y"], ground_ch, no_way(social)) or climb_out(   # on open ground, a way
             obs, social, fx - me["x"], fy - me["y"], dirs, tool_for, ground_ch)   # shut skipped - live trial 14: a walk
-    return None                                              # onto a tree, "no path", 30 minutes; rl/pursue.py)
+    return to_bed(obs, hx, hy, land, plan, is_laid, open_)   # onto a tree, "no path", 30 minutes; rl/pursue.py. All laid: its bed lain in)
 
 
 def home_level(obs, social, plan) -> int:

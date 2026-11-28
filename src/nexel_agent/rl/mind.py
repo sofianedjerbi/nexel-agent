@@ -33,7 +33,8 @@ GOALS_DOC = ("Goals: gather (an item), craft (an item), give (an item, to a pers
              "stay (with a person), help (a person, in a fight), avoid (a person), build (what you describe in "
              "\"build\": a home, a tower of up to 3 storeys, a round house or a walled yard, a home dug underground, a "
              "garden; its roof flat, gabled or domed, of shingles, planks, stone or earth; once your home stands, "
-             "another build named is set beside it - the body lays it all, making what it lacks), free (no goal). Change it "
+             "another build named is set beside it - the body lays it all, making what it lacks), home (back to your "
+             "home: the body walks there, finishes what it lacks and lies in its bed, where you wake after dying), free (no goal). Change it "
              "whenever you see fit: a goal you leave before it is done is kept, set aside, in your facts")
 def item_name(s) -> str:
     """An item as the game spells it ("Stone Block" is stone_block)."""
@@ -253,9 +254,9 @@ class Mind(Building):
 
     def apply(self, d: dict):
         kind = str(d.get("goal", "free")).split()[0].lower() if d.get("goal") else "free"
-        if self.building and kind != "build":
+        if self.building and kind not in ("build", "home"):
             self.stop_building("you set another goal")
-        self.building = kind == "build"                      # (the home: the body lays it to the end - steer)
+        self.building = kind in ("build", "home")            # (the home: the body lays it to the end, its bed lain in - steer)
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"

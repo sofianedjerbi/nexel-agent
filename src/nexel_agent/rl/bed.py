@@ -1,0 +1,28 @@
+"""Its bed, slept in (#135, wave 1): a player's home is where it wakes after dying. Once all of its home is laid, the
+build verb's last step walks to the bed and lies in it (the game's sleep sets where you wake, and heals a little), till
+the game says it wakes there. (The showcase: Rook built a house with a bed and never lay in it; killed by a mossback,
+it woke at the world's spawn, far from home, its pack lost.)"""
+
+
+def slept(obs, X: int, Y: int) -> bool:
+    """Does it wake at the bed on (X, Y)? (The game's spawn: [x, y], or [x, y, z] for a bed upstairs.)"""
+    spawn = obs["self"].get("spawn") or ()
+    return tuple(spawn[:2]) == (X, Y)
+
+
+def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
+    """The next tool call to lie in its home's bed: walk to where the bed is reached from, then sleep; None when it
+    has no bed laid, or wakes there already."""
+    me = obs["self"]
+    for cell in plan.cells:
+        dx, dy, dz, piece = cell
+        if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy):
+            continue
+        stand = plan.stand_for(cell, open_, is_laid)
+        if stand is None:
+            return None
+        sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]
+        if (me["x"], me["y"]) != (sx, sy) or (stand[2] and me.get("z") != sz):
+            return "move_to", {"x": sx, "y": sy, **({"z": sz} if stand[2] else {})}
+        return "sleep", {"x": hx + dx, "y": hy + dy}
+    return None
