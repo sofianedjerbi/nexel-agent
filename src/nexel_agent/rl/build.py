@@ -20,6 +20,7 @@ from nexel_worlds.tiles import GROUNDS, TILL_TOOL
 from nexel_worlds.tiles import BLOCKS
 
 from .bed import to_bed
+from .chest import from_chest, to_chest
 from .floor import FLOORS
 from .judge import ENCLOSE
 from .social import laid_as
@@ -171,6 +172,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if dz <= 0 and piece not in (*CELL_BLOCKS, "dig") and _at(obs, "grid", X, Y) not in ground_ch:
             continue                                         # (someone or something on it: the next piece)
         if piece != "dig" and (_item(piece, inv) is None or inv.get(piece, 0) < getattr(plan, "flights", {}).get((dx, dy), 0)):
+            if (step := from_chest(obs, social, hx, hy, land, plan, is_laid, open_)) is not None:
+                return step                                  # (what it stored at home: taken back first)
             if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social))):
                 return step                                  # (no hoe: one made)
             step = next((s for w in (WALLS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social)))), None)
@@ -194,7 +197,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         fx, fy = min(far, key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))     # compound: a view nearer it,
         return toward(obs, fx - me["x"], fy - me["y"], ground_ch, no_way(social)) or climb_out(   # on open ground, a way
             obs, social, fx - me["x"], fy - me["y"], dirs, tool_for, ground_ch)   # shut skipped - live trial 14: a walk
-    return to_bed(obs, hx, hy, land, plan, is_laid, open_)   # onto a tree, "no path", 30 minutes; rl/pursue.py. All laid: its bed lain in)
+    return to_bed(obs, hx, hy, land, plan, is_laid, open_) or to_chest(obs, hx, hy, land, plan, is_laid, open_)   # onto a tree,
+    #  "no path", 30 minutes; rl/pursue.py. All laid: its bed lain in, what it carries past a working stack stored)
 
 
 def home_level(obs, social, plan) -> int:

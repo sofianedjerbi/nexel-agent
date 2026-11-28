@@ -37,6 +37,7 @@ class SocialMemory:
         self.last_hit = (None, None, -10 ** 9)   # who hit me last: (name, id, tick)
         self.home = None                      # (x, y) of the home's inside, once chosen (rl/build.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
+        self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
         self.began: dict = {}                 # name: who struck the first blow of the incident with them
         self.drops: dict = {}                 # name: [(tick, items)] they let fall lately (facts.handed)
         self.where: dict = {}                 # each person: where I last saw them, (x, y, hp)
@@ -140,6 +141,8 @@ class SocialMemory:
     def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None) -> list:
         if tool == "dig" and ok and "z" in args and "x" in args:          # (a cell dug, by the build verb: rl/build.py)
             self.up_laid.add((args["x"], args["y"], args["z"], "dug"))
+        if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
+            self.stored = tool == "store" or bool(args.get("item"))
         if tool == "place" and ok and "x" in args:          # (what it laid where the view does not show: rl/build.py)
             if args.get("item") == "stairs":
                 self.up_laid.add((args["x"], args["y"], "stairs"))
