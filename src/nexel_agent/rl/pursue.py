@@ -18,6 +18,7 @@ import math
 from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.constants import VIEW_R
 from nexel_worlds.sim.observe import WATER
+from nexel_worlds.ores import ORE_OF, TIERS
 from nexel_worlds.tiles import BLOCKS, PICKED, RECIPES
 
 ASK_R = 4                 # an ask is said this near the person (as a player walks up to someone to ask)
@@ -82,7 +83,7 @@ def toward(obs, dx, dy, ground_ch, blocked=()):
     return None
 
 
-def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False):
+def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False, social=None):
     """The next step to get `item`: a pile picked up, else a block that gives it dug (none of `keep`: the home's)."""
     me = obs["self"]
     pile = next(((dx, dy) for dx, dy, items in _piles(obs) if items.get(item) and (me["x"] + dx, me["y"] + dy) not in blocked), None)
@@ -90,6 +91,11 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         return ("pick_up", {}) if pile == (0, 0) else ("move_to", {"x": obs["self"]["x"] + pile[0], "y": obs["self"]["y"] + pile[1]})
     inv = me.get("inventory", {})
     cell = next(iter(_cells(obs, {c for c in DROPS.get(item, ()) if c not in NEEDS or inv.get(NEEDS[c])}, set(blocked) | set(keep))), None)
+    if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
+        from .mine import mine
+        tier = ORE_OF[item].tier
+        return mine(obs, item, social, dirs, craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
+                                                   tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None
@@ -114,15 +120,15 @@ def _piles(obs):
     return [(p["dx"], p["dy"], dict(p["items"])) for p in obs.get("items") or [] if p.get("items")]
 
 
-def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False):
+def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False, social=None):
     r = RECIPES.get(item)
     if r is None or depth > DEPTH:
         return None
     inv = obs["self"].get("inventory", {})
     lacks = [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     for lack in lacks:        # (what it can get at now - the stone in view while no tree is -: dug or picked up
-        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look)      # where something here gives it,
-        step = step or craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look)   # else made)
+        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look, social)      # where something here gives it,
+        step = step or craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)   # else made)
         if step is not None:
             return step
     if lacks:
@@ -152,7 +158,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                     return ("dig", {"dir": d, **({"with": w} if (w := tool_for(obs, d)) else {})}) if d else None
                     #  (the T on seed 504: in a notch of its walls by two trees under its roof's overhang)
                 return ("place", {"dir": d, "item": r.station}) if d else None
-            return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look)
+            return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)
         return _walk(obs, *at, ground_ch)                   # (in view, not in reach: walk to it)
     return "craft", {"recipe": item}
 
@@ -180,9 +186,9 @@ def next_step(obs, goal, social, *, person, wanted, handed, tool_for, ground_ch,
     from .site import no_way
     blocked = set(goal.blocked) | no_way(social)
     if goal.kind == "gather" and goal.item:
-        return gather(obs, goal.item, ground_ch, tool_for, dirs, blocked, own(social), getattr(goal, "look", False))
+        return gather(obs, goal.item, ground_ch, tool_for, dirs, blocked, own(social), getattr(goal, "look", False), social)
     if goal.kind == "craft" and goal.item:
-        return craft(obs, goal.item, ground_ch, tool_for, dirs, blocked=blocked, keep=own(social), look=getattr(goal, "look", False))
+        return craft(obs, goal.item, ground_ch, tool_for, dirs, blocked=blocked, keep=own(social), look=getattr(goal, "look", False), social=social)
     if goal.kind in ("ask", "give", "stay"):
         return with_person(obs, goal, social, person(obs, goal), wanted, handed, ground_ch)
     return None

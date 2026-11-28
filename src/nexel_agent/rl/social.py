@@ -142,9 +142,9 @@ class SocialMemory:
             return ask
         return max(inv, key=inv.get) if inv else None
 
-    def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None) -> list:
-        if tool == "dig" and ok and "z" in args and "x" in args:          # (a cell dug, by the build verb: rl/build.py)
-            self.up_laid.add((args["x"], args["y"], args["z"], "dug"))
+    def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None) -> list:
+        if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
+            self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
             self.stored = tool == "store" or bool(args.get("item"))
         if tool == "place" and ok and "x" in args:          # (what it laid where the view does not show: rl/build.py)
