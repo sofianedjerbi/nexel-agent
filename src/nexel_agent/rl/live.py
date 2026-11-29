@@ -130,7 +130,8 @@ class LiveBody:
         self.now.see(obs)
         for ev in events(obs) if self.voice else ():
             if isinstance(ev, Say) and ev.src != self.a.name:
-                self.voice.hear(ev.src, ev.text[:200], self.doing)
+                if self.voice.hear(ev.src, ev.text[:200], self.doing) and self.mind:
+                    self.mind.salient = True                     # (said to it: the planner thinks at once, as told)
             elif isinstance(ev, Join) and ev.name != self.a.name and ev.name in self.now.relations:
                 self.voice.news(f"{ev.name}, whom you know, joined the game", self.doing)     # (it may greet, or not)
 

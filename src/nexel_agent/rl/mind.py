@@ -1,4 +1,4 @@
-"""The LLM layer over a learned body: now and then (every THINK_S, or at once when something happens to it: spoken
+"""The LLM layer over a learned body: now and then (when it asked to think again, or at once when something happens to it: spoken
 to, asked, hit, given something) one small local model is given the facts - what is happening to it now (the same
 text the words get: rl/voice.py Now), what it carries, its own standing aims and how far it is from each, the goal it
 is on and since when, what happened between it and each person (outcomes only) - and answers with JSON: the next goal
@@ -20,14 +20,14 @@ from .actions import BLOCK_NAME
 from .agenda import Agenda
 from .notes import Notes
 from .building import BUILD, Building
-from .goals import KINDS, Goal, account, judge
+from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
 from . import home, pile, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
 PROMISE = sec(120)         # a promise to hand something over is kept within this, or broken
-THINK_S = 20.0             # (the model it asks: rl/voice.py MODEL, the same server as the words)
+THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
 GOALS_DOC = ("Goals: gather (an item), craft (an item), give (an item, to a person), ask (a person, for an item), "
@@ -60,7 +60,7 @@ class Mind(Building):
         self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home")}))
         self.home = tuple(mem["home"]) if mem.get("home") else None   # where its home is (the body chose it: rl/home.py)
         self.social, self.home_back, self.home_read = None, False, None   # (the body's memory, live.py hands it: its home handed back once)
-        self.goal, self.goal_at = Goal(), time.monotonic()
+        self.goal, self.goal_at, self.think_s = Goal(), time.monotonic(), THINK_S
         self.tick, self.pack, self.ended = 0, {}, ""     # (the game's tick and the pack, last seen; how the last goal went)
         self.where: dict = {}             # each person: where last seen (rl/social.py SocialMemory.where, live.py hands it)
         self.last, self.salient, self.busy = 0.0, False, False
@@ -91,7 +91,7 @@ class Mind(Building):
             self.salient |= mine and bool(who and who != me)
 
     def track(self, obs: dict, results: list, got_from: dict):
-        """Judges the goal as the sim does (rl/goals.py judge, with its timeout). When it ends, done or not, the goal is
+        """Judges the goal as the sim does (rl/goals.py judge; the time and count are the planner's own). When it ends, done or not, the goal is
         free again, as in training, and the planner thinks at once, told how it went."""
         g, tick = self.goal, obs.get("tick", self.tick)
         if g.kind == "free":
@@ -137,8 +137,8 @@ class Mind(Building):
             tally[1] += done
         self.goal, self.goal_at, self.salient = Goal(start=self.tick), time.monotonic(), True
 
-    def due(self) -> bool:
-        return not self.busy and (self.salient or time.monotonic() - self.last >= THINK_S)
+    def due(self) -> bool:                                     # (when it asked to think again; at once when spoken to, hit...)
+        return not self.busy and (self.salient or time.monotonic() - self.last >= self.think_s)
 
     def facts(self, obs: dict) -> str:
         """What is happening now (rl/voice.py Now: the same text the words get, the pack in it), then the planner's own:
@@ -155,7 +155,7 @@ class Mind(Building):
                   if self.aims
                   else "You have set yourself no aims yet."),
                  (f"Your goal now: {BUILD}: {self.stands()[0]}." if self.building else
-                  f"Your goal now: {goal_text(self.goal)}: {account(self.goal, self.tick)}."
+                  f"Your goal now: {goal_text(self.goal)}: {account(self.goal, self.tick, have=self.pack.get(self.goal.item, 0))}; you think again in {self.think_s:.0f} s."
                   if self.goal.kind != "free" else "You have no goal now.")]
         lacks = self.lacks(have, {p.get("name") for p in people(obs)}, obs)
         if lacks:
@@ -200,22 +200,6 @@ class Mind(Building):
                           else f"; none in sight: {' or '.join(land)} gives it" if land else "") + ")")
         return out[:4]
 
-    @staticmethod
-    def aim_needs(item: str, obs: dict, known=()) -> str:
-        """An aim it owns already reads as owned, and its recipe's inputs are no longer lacks (live trial 4: two beds
-        carried, 'bed: you lack 3 fiber' read for an hour, 15 fiber gathers, no build)."""
-        have = ((obs.get("self") or {}).get("inventory") or {}).get(item, 0)
-        return f"you have {have}: it is yours already" if have else needs(item, obs, known)
-
-    def held(self, obs: dict) -> tuple:
-        """(inputs, makes): what its aims not yet owned are made from, and what may still be made of those (the aims,
-        the inputs, their stations, the goal's item). The body's own crafts leave the inputs be (live trial 6: 13 fiber gathers of 13,
-        a bed aimed at for the hour, the pack at 0 fiber and 0 wood beside 16 spears, 17 campfires, 7 bandanas)."""
-        have = (obs.get("self") or {}).get("inventory") or {}
-        aims = [RECIPES[a] for a in self.aims if a in RECIPES and not have.get(a)]
-        inputs = {k for r in aims for k in r.inputs}
-        return inputs, {*self.aims, *inputs, *(r.station for r in aims), getattr(self.goal, "item", None)}
-
     def messages(self, obs: dict) -> list:
         sys_ = (f"You are {self.name}, a player in a survival sandbox game. Your character: {self.persona}\n"
                 "Your body plays by itself (moving, eating, fighting back) and goes after the goal you set: gather sends "
@@ -225,7 +209,7 @@ class Mind(Building):
                 "Reply with JSON only: "
                 '{"why": "one sentence first: what you want most now, and the quickest way to it from these facts", '
                 '"aims": ["1 to 3 items you want to own or build, from your character (kept: repeat them, or change them)"], '
-                '"goal": "gather|craft|give|ask|stay|help|avoid|build|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "build": "the build you want, in your own words (what, how big, its roof, of what): your body builds it to the end, gathering what it takes; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", '
+                '"goal": "gather|craft|give|ask|stay|help|avoid|build|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "build": "the build you want, in your own words (what, how big, its roof, of what): your body builds it to the end, gathering what it takes; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", "n": "gather only: how many more, 1 to 10000, counted from when you set it; empty keeps what runs; on a new goal, empty: no count", "minutes": "how long you give a gather, craft, give, ask, stay, help or avoid goal, 1 to 600, from now; empty keeps what runs; on a new goal, empty: until done or changed", "think_in": "seconds till you think again, 5 to 600 (empty: 20); you are woken anyway when spoken to, hit or given something", '
                 '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, a few words, or empty", "forget": [numbers of your notes no longer true], '
                 '"learned": {"ITEM": {"by": "who told you", "what": "what they said it takes or where it is found, short"}}}. '
                 "The line you say, if any: " + CHAT_STYLE)
@@ -246,7 +230,7 @@ class Mind(Building):
             self.apply(json.loads(re.search(r"\{.*\}", re.sub(r"<think>.*?</think>", "", out, flags=re.S), re.S).group(0)))
             self.stats["thoughts"] += 1
         except Exception as e:                                 # (kept, with where: trial 7 lost 75 thoughts unseen)
-            self.stats["errors"] += 1
+            self.stats["errors"], self.think_s = self.stats["errors"] + 1, THINK_S    # (no thought: again soon)
             import traceback
             with open(self.log.with_name("mind_errors.log"), "a") as f:
                 f.write(f"{time.strftime('%H:%M:%S')} {type(e).__name__}: {e}\n{traceback.format_exc(limit=6)}\n")
@@ -264,7 +248,9 @@ class Mind(Building):
         said = str(d.get("with") or "").strip()
         who = self.names.get(said.lower()) or None             # (the name as the game spells it; people it saw only)
         item = item_name(d.get("item")) or None
-        g = Goal(kind, item, who, self.tick, self.pack.get(item, 0) if item else 0)
+        n, mins, self.think_s = whole(d.get("n"), 1, 10 ** 4), whole(d.get("minutes"), 1, 600), whole(d.get("think_in"), 5, 600) or THINK_S
+        g = Goal(kind, item, who, self.tick, self.pack.get(item, 0) if item else 0, self.tick + sec(60 * mins) if mins else float("inf"), n)
+        g.mins = mins
         g.seen = self.where.get(who) if who else None
         g.look = kind in ("gather", "craft")                   # (its skill looks further when none is in view: rl/pursue.py)
         if (g.kind, g.item, g.person) != (self.goal.kind, self.goal.item, self.goal.person):
@@ -279,6 +265,9 @@ class Mind(Building):
                 self.end(g, f"there is no item called {item} in the game")
             elif said and who is None and kind in PERSON_KINDS:   # (live trial 2: it asked a player it made up, 19
                 self.end(g, f"nobody named {said} is here or known to you")   # times, alone in the world)
+        elif not self.goal.promise:                              # (the same goal: a count or time it changed, from now;
+            self.goal.until, self.goal.mins = (g.until, mins) if mins and mins != self.goal.mins else (self.goal.until, self.goal.mins)
+            self.goal.base, self.goal.n = (g.base, n) if n and n != self.goal.n else (self.goal.base, self.goal.n)   # same: runs on)
         say = str(d.get("say") or "").strip()
         self.to_say = say[:120] or None
         if isinstance(d.get("aims"), list) and d["aims"]:

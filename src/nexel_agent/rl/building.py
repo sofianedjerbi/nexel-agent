@@ -3,7 +3,9 @@ planner set steered to its end (the body lays it: rl/build.py), how the home sta
 rl/mind.py's Mind (its state: home, social, building, build_end, home_read, tried, ended)."""
 
 from . import home
-from .facts import counted
+from nexel_worlds.tiles import RECIPES
+
+from .facts import counted, needs
 
 BUILD = "build your home"     # (the build goal: no goal kind the body knows, the mind's own - steer)
 BUILT = 5                    # a home built: the judge's v1 at 5 of its 6 checks or more (rl/judge.py CHECKS)
@@ -66,6 +68,22 @@ class Building:
         tally[0] += 1
         tally[1] += done
         self.build_end = ""
+
+    @staticmethod
+    def aim_needs(item: str, obs: dict, known=()) -> str:
+        """An aim it owns already reads as owned, and its recipe's inputs are no longer lacks (live trial 4: two beds
+        carried, 'bed: you lack 3 fiber' read for an hour, 15 fiber gathers, no build)."""
+        have = ((obs.get("self") or {}).get("inventory") or {}).get(item, 0)
+        return f"you have {have}: it is yours already" if have else needs(item, obs, known)
+
+    def held(self, obs: dict) -> tuple:
+        """(inputs, makes): what its aims not yet owned are made from, and what may still be made of those (the aims,
+        the inputs, their stations, the goal's item). The body's own crafts leave the inputs be (live trial 6: 13 fiber gathers of 13,
+        a bed aimed at for the hour, the pack at 0 fiber and 0 wood beside 16 spears, 17 campfires, 7 bandanas)."""
+        have = (obs.get("self") or {}).get("inventory") or {}
+        aims = [RECIPES[a] for a in self.aims if a in RECIPES and not have.get(a)]
+        inputs = {k for r in aims for k in r.inputs}
+        return inputs, {*self.aims, *inputs, *(r.station for r in aims), getattr(self.goal, "item", None)}
 
     def home_needs(self, obs: dict) -> str:
         """What its home still takes, for the aim "home": its lacks beyond the pack, or that it has not chosen one."""
