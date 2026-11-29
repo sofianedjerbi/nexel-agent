@@ -30,7 +30,7 @@ PROMISE = sec(120)         # a promise to hand something over is kept within thi
 THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
-GOALS_DOC = ("Goals: gather (an item), craft (an item), give (an item, to a person), ask (a person, for an item), "
+GOALS_DOC = ("Goals: gather (an item; an ore is dug where you stand), craft (an item), give (an item, to a person), ask (a person, for an item), "
              "stay (with a person), help (a person, in a fight), avoid (a person), build (what you describe in "
              "\"build\": a home, a tower of up to 3 storeys, a round house or a walled yard, a home dug underground, a "
              "garden; its roof flat, gabled or domed, of shingles, planks, stone or earth; once your home stands, "
