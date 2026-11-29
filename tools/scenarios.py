@@ -8,7 +8,7 @@ A run succeeds when the goal is done within the decision budget, read from the p
 craft: one made). Building runs through the project executor (rl/project.py). Reports the success share with a
 Wilson 95% interval and the decisions to success (median), per scenario and controller.
 
-    PYTHONPATH=src nice -n 10 .venv/bin/python tools/scenarios.py [--seeds 10] [--budget 600] [--out scenarios.json]
+    PYTHONPATH=src nice -n 10 .venv/bin/python tools/scenarios.py [--seeds 10] [--first 1000] [--budget 600] [--out scenarios.json]
 """
 
 import argparse
@@ -238,12 +238,13 @@ def summary(ds):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=10)
+    ap.add_argument("--first", type=int, default=1000, help="the first seed: a fresh range once a fix was made on these")
     ap.add_argument("--budget", type=int, default=600)
     ap.add_argument("--out", default="scenarios.json")
     ap.add_argument("--only", default="")
     a = ap.parse_args()
     pol = _policy()
-    seeds = [1000 + k for k in range(a.seeds)]
+    seeds = [a.first + k for k in range(a.seeds)]
     out = {}
     for name, (kind, item, n) in SCENARIOS.items():
         if a.only and a.only not in name:
