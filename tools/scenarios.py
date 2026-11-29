@@ -196,7 +196,8 @@ def run_climb(seed, budget):
 
 
 def run_pile(seed, budget):
-    """Killed carrying 40 stone blocks, 12 wood and an axe, woken 9 tiles off: all of it taken back up."""
+    """Killed carrying 40 stone blocks, 12 wood and an axe, woken 9 tiles off, the planner's goal fetch: all of it
+    taken back up."""
     env = env_for(seed)
     a = env.a
     a.inventory.update({"stone_block": 40, "wood": 12, "axe": 1})
@@ -207,6 +208,7 @@ def run_pile(seed, budget):
     a.x, a.y = fell[0] + 9, fell[1] + 4
     env.obs = env.sim.observe(a)
     env.social.see(env.obs)
+    env.social.fetch = True                                  # (the planner's goal: back for its things)
     for d in range(1, budget + 1):
         if a.inventory.get("stone_block") == 40 and a.inventory.get("axe") == 1:
             return d

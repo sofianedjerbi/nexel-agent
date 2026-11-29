@@ -44,18 +44,41 @@ class Building:
         build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
         hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
         from .project import BUILD as b
+        if self.building and not hurt and getattr(social, "fetch", False):    # (its fetch: the build verb walks and picks)
+            if social.pile is not None and (mask is None or mask[b]):
+                return b, goal
+            why = getattr(social, "pile_end", None) if social.pile is None else "there is no way to where you fell from here"
+            self.stop_building(why or "your things are no longer where you fell", wake=True, done=social.pile is None and
+                               why == "you took your things back up")
+            social.fetch = False
+            return i, goal
         if self.building and not hurt and (st := getattr(social, "store", None)):    # (its store: the build verb stores)
             why = self.storing(obs, social, st, mask is None or bool(mask[b]))
             if why is None:
                 return b, goal
+            self.stop_building(why, wake=True, done=why.startswith("stored "))
             social.store = None
-            self.stop_building(why, wake=True)
             return i, goal
         p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
         if p is None and self.building and not hurt and getattr(project, "stuck", None) and mask is not None and not mask[b]:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
+
+    def body_goal(self, kind: str, item, n) -> bool:
+        """What its build verb is for, from the planner's goal: build or home (its bed, home only), store (a known item,
+        n of it or all: what to keep on its back), fetch (its things where it fell). -> the body is steered by it."""
+        store = (item, max(0, self.pack.get(item, 0) - n) if n else 0) if kind == "store" and item and (
+            not self.now.items or item in self.now.items) else None
+        fetch = kind == "fetch" and getattr(self.social, "pile", None) is not None
+        if kind == "fetch" and not fetch:
+            self.ended = "fetch: nothing of yours lies where you fell"
+        elif fetch:                                          # (its call to try again: the ways found shut are tried anew)
+            from .site import no_way
+            no_way(self.social).clear()
+        if self.social is not None:
+            self.social.rest, self.social.store, self.social.put, self.social.fetch = kind == "home", store, 0, fetch
+        return kind in ("build", "home") or bool((store or fetch) and self.social)
 
     @staticmethod
     def storing(obs, social, st, can) -> str | None:
@@ -75,10 +98,16 @@ class Building:
             return f"stored {put} {item} in your chest" if put else f"you carry no {item} to store"
         return None if can else "your chest cannot be reached from here"
 
-    def stop_building(self, why: str, wake: bool = False):
+    def doing(self) -> str:
+        """What its steered body is about, in the planner's words: its build, or a fetch, or a store."""
+        s = self.social
+        return "fetch your things" if getattr(s, "fetch", False) else f"store {s.store[0]}" if getattr(s, "store", None) else BUILD
+
+    def stop_building(self, why: str, wake: bool = False, done=None):
         """The building ends: told and tallied in the next facts, with how the home stands then (built). Ended by the
         body (wake): the planner thinks at once; ended by the planner's own new goal, it already has."""
-        self.building, self.build_end, self.ended = False, why, f"{BUILD}: {why}"
+        self.building, self.build_end, self.build_what, self.build_done = False, why, self.doing(), done
+        self.ended = f"{self.build_what}: {why}"
         self.salient = self.salient or wake
 
     def waits(self) -> bool:
@@ -107,9 +136,10 @@ class Building:
         """The building that ended since the last facts, graded: done when the home stands at 5 of 6 or more."""
         if not self.build_end:
             return
-        how, done = self.stands()
-        self.ended = f"{BUILD}: {how}; {self.build_end}"
-        tally = self.tried.setdefault(BUILD, [0, 0])
+        what = getattr(self, "build_what", BUILD)
+        how, done = self.stands() if what == BUILD else ("", bool(getattr(self, "build_done", False)))
+        self.ended = f"{what}: " + (f"{how}; " if how else "") + self.build_end
+        tally = self.tried.setdefault(what, [0, 0])
         tally[0] += 1
         tally[1] += done
         self.build_end = ""
