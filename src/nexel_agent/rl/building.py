@@ -35,7 +35,8 @@ class Building:
         if not self.building or hurt > 0:
             return i
         if mask is not None and not mask[b]:
-            self.stop_building("nothing more it can lay or make here now", wake=True)
+            from .siting import why
+            self.stop_building(why(self.social) or "nothing more it can lay or make here now", wake=True)
             return i
         return b
 
@@ -65,7 +66,7 @@ class Building:
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
 
-    def body_goal(self, kind: str, item, n) -> bool:
+    def body_goal(self, kind: str, item, n, site=None, new_home=False) -> bool:
         """What its build verb is for, from the planner's goal: build or home (its bed, home only), store (a known item,
         n of it or all: what to keep on its back), fetch (its things where it fell). -> the body is steered by it."""
         store = (item, max(0, self.pack.get(item, 0) - n) if n else 0) if kind == "store" and item and (
@@ -78,6 +79,9 @@ class Building:
             no_way(self.social).clear()
         if self.social is not None:
             self.social.rest, self.social.store, self.social.put, self.social.fetch = kind == "home", store, 0, fetch
+            self.social.site = site if kind in ("build", "home") else getattr(self.social, "site", "nearest")   # (its number)
+            if new_home and kind == "build":                 # (a new home here: the old one left - its call)
+                self.social.home, self.social.site_wait = None, None
         return kind in ("build", "home") or bool((store or fetch) and self.social)
 
     @staticmethod

@@ -646,3 +646,15 @@ def test_while_fetching_or_storing_its_goal_is_told_as_that_not_as_a_build(tmp_p
     obs = {"self": {"x": 0, "y": 0}, "tick": 0}
     assert m.doing() == "fetch your things" and "Your goal now: fetch your things." in m.facts(obs)
     assert '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free"' in m.messages(obs)[0]["content"]
+
+
+def test_where_to_build_and_a_new_home_are_the_planners_levers(tmp_path):
+    from types import SimpleNamespace
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(home=(5, 5), plan=None, site="nearest", site_wait="far", pile=None)
+    m.apply({"goal": "build"})
+    assert m.social.site is None and m.social.home == (5, 5)         # (no number: it is to choose; its home kept)
+    m.apply({"goal": "build", "site": 2, "new_home": True})
+    assert m.social.site == 2 and m.social.home is None              # (a new home here, at the place it chose)
+    m.apply({"goal": "gather", "item": "wood"})
+    assert m.social.site == 2                                         # (another goal leaves it be)

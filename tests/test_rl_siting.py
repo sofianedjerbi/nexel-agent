@@ -1,0 +1,108 @@
+"""Where to live is the planner's (#150 item 5): the places in view are told, it chooses one; a home far off or dug
+into is told, not given up by code. With no planner (the sim), the nearest, as before."""
+
+
+
+from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+from nexel_agent.rl.build import HUT, next_step
+from nexel_agent.rl.core import SimEnv
+from nexel_agent.rl.siting import SHOWN, choose, told
+from test_rl_build import flat_round
+
+
+def _env():
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 8)
+    env.social.home = None
+    env.obs = env.sim.observe(env.a)
+    return env
+
+
+def test_the_planner_is_told_the_places_and_its_choice_is_where_it_builds():
+    env, s = _env(), None
+    s = env.social
+    s.site = None                                                  # (live: the planner's to choose)
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.site_wait == "choose"
+    assert 1 <= len(s.site_options) <= SHOWN
+    line = told(env.obs, s)
+    assert line.startswith("Places to build: 1. ") and '"site": its number' in line, line
+    s.site = len(s.site_options)                                   # (it chooses the last told)
+    want = tuple(s.site_options[-1][:2])
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == want and s.site_wait is None
+
+
+def test_the_build_verb_waits_for_the_choice_and_never_sites_by_itself():
+    env = _env()
+    env.social.site = None
+    assert next_step(env.obs, env.social, ground_ch=GROUND_CH, tool_for=tool_for, dirs=STEP) is None
+    assert env.social.home is None and env.social.site_wait == "choose"
+
+
+def test_with_no_planner_the_nearest_exactly_as_site_chose_it():
+    from nexel_agent.rl.site import site
+    env = _env()
+    assert env.social.site == "nearest"
+    assert choose(env.obs, env.social, GROUND_CH, HUT, frozenset()) == site(env.obs, GROUND_CH, HUT, frozenset())
+
+
+def test_live_memory_waits_for_the_planner_even_through_the_mask():
+    from nexel_agent.rl.actions import legal
+    from nexel_agent.rl.social import SocialMemory
+    assert SocialMemory("Rook", ("wood",)).site == "nearest"        # (no planner: nearest; live with one: None)
+    env = _env()
+    env.social.site = None
+    legal(env.obs, "S", env.social)                                  # (the mask asks the build verb every step)
+    assert env.social.home is None and env.social.site_wait == "choose"
+
+
+def test_a_number_counts_only_against_the_list_it_was_told_and_the_places_are_distinct():
+    env = _env()
+    s = env.social
+    s.site = 1                                                       # (said before any list: no blind pick)
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.site is None
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.home is None
+    feet = [{(x + dx, y + dy) for dx, dy in HUT.clear} for x, y, _ in s.site_options]
+    assert all(not a & b for i, a in enumerate(feet) for b in feet[i + 1:])   # (no two overlap)
+    told(env.obs, s)                                                 # (the list shown to the planner)
+    s.site = 9                                                       # (out of range: told)
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None
+    assert s.site_wait.startswith("no place 9 free: choose 1 to") and "No place 9" in told(env.obs, s)
+
+
+def test_a_home_far_off_is_told_not_given_up_and_home_walks_there():
+    env = _env()
+    s = env.social
+    s.site, s.home = None, (env.a.x + 400, env.a.y)                # (far: past FAR)
+    assert next_step(env.obs, s, ground_ch=GROUND_CH, tool_for=tool_for, dirs=STEP) is None
+    assert s.home == (env.a.x + 400, env.a.y) and s.site_wait == "far" and "Your home is far off" in told(env.obs, s)
+    s.rest = True                                                  # (the planner's goal home: it walks there)
+    step = next_step(env.obs, s, ground_ch=GROUND_CH, tool_for=tool_for, dirs=STEP)
+    assert step is not None and step[0] in ("move_to", "step") and s.home == (env.a.x + 400, env.a.y), step
+    assert s.site_wait is None and told(env.obs, s) is None          # (on its way home: no longer told far)
+
+
+
+def test_the_list_stays_while_the_body_walks_and_the_pick_is_the_place_it_was_shown():
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    first = list(s.site_options)
+    told(env.obs, s)
+    for step in range(1, 7):                                         # (it walks east while the planner thinks)
+        env.a.x += 1
+        env.obs = env.sim.observe(env.a)
+        choose(env.obs, s, GROUND_CH, HUT, frozenset())
+        assert s.site_options == first, (step, s.site_options, first)
+    s.site = 2
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == tuple(first[1][:2])
+
+
+def test_a_number_before_the_list_was_shown_picks_nothing():
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())                  # (a list made, not yet in its facts)
+    s.site = 1
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.home is None

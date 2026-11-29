@@ -23,6 +23,7 @@ from .hearth import TORCH_CH, placed
 from .walls import WALL_BLOCKS
 from .judge import ENCLOSE
 from .social import laid_as, refused
+from .siting import choose, left
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
@@ -98,10 +99,11 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     if (step := mine_out(obs, social)) is not None:
         return step                                          # (down its mine: up first)
     plan = plan_of(social)
+    social.site_wait = None if getattr(social, "site_wait", None) in ("far", "dug") else getattr(social, "site_wait", None)
     if getattr(social, "home", None) is None:
-        social.home = site(obs, ground_ch, plan, frozenset() if plan is HUT else CLEARABLE)
-        if social.home is None:
-            return _look_further(obs, social, plan)
+        social.home = choose(obs, social, ground_ch, plan, frozenset() if plan is HUT else CLEARABLE)   # (siting.py)
+        if social.home is None:                              # (the planner to choose: told; none here: further on)
+            return None if getattr(social, "site_wait", None) else _look_further(obs, social, plan)
         social.search = None
     again = lambda: next_step(obs, social, ground_ch=ground_ch, tool_for=tool_for, dirs=dirs)    # noqa: E731
     hx, hy = social.home
@@ -111,18 +113,16 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     cx, cy, d = plan.away(me, hx, hy, lambda X, Y: _at(obs, "grid", X, Y))
     if d is not None:                                        # (none of it in view: walk home, a view at a time, to its
         dx, dy = cx - me["x"], cy - me["y"]                  # nearest tile - a compound is longer than a view)
-        if d > FAR:                                          # (far off - fallen and back at spawn: a home here)
-            social.home = None
-            return again()
+        if d > FAR and not getattr(social, "rest", False):   # (far off - fallen, back at spawn: the planner's call; home walks)
+            return left(social, "far", again)
         return toward(obs, dx, dy, ground_ch, no_way(social)) or climb_out(obs, social, dx, dy, dirs, tool_for, ground_ch)
     is_laid = laid_by(obs, social, plan)
     fresh(social, sum(map(is_laid, plan.cells)))
     if not flat(obs, hx, hy, plan):                          # (dug into since: the game refuses a wall by a pit)
         pit = _pit(obs, hx, hy, plan)
         earth = next((k for k in EARTH if inv.get(k)), None)
-        if not any(is_laid(c) for c in plan.cells):
-            social.home = None                               # (nothing laid on it yet: another spot)
-            return again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan)   # (none here: on - tower, seed 202)
+        if not any(is_laid(c) for c in plan.cells):          # (nothing laid on it yet: another spot - the planner's call;
+            return left(social, "dug", lambda: again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan))
         if pit is not None and earth:                        # (a home begun is kept and mended: the pit filled, as a
             (px, py), (sx, sy) = pit                         # player fills one, from where it stands, with earth from
             if (me["x"], me["y"]) != (hx + sx, hy + sy):     # the pack; without earth it goes on with what still goes
