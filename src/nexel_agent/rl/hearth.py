@@ -34,4 +34,4 @@ def placed(plan, cell, X, Y, item, land) -> tuple:
         side = next((k for k, (i, j) in SIDES.items() if (dx + i, dy + j) in walls), None)
         return (X, Y, item, land + dz if dz > 0 else None, {"wall": side} if side else {})
     return (X, Y, item) if dz <= 0 else (X, Y, item, land + dz)    # (a roof too, at its cell: on the wall's top block,
-    #   not the game's "a storey over the ground one stands on" - over a wall of blocks it found none, 11180 tries)
+    #   its height named: the game once put an unnamed roof a storey up - over a wall it found none, 11180 tries)
