@@ -240,9 +240,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     from .build import own
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))
     for i, (kind, d, arg) in enumerate(ACTIONS):
-        if kind in ("dig", "dig_at", "dig_down") and mine:     # (a guard, as CALM: its home's tiles dug by its build only)
-            dx, dy = STEP[d or facing] if kind != "dig_down" else (0, 0)
-            if at[0] is not None and (at[0] + dx, at[1] + dy) in mine:
+        if kind in ("dig", "dig_at", "dig_down") and mine:     # (an unconditional guard on its own laid home, sim and live:
+            dx, dy = STEP[d or facing] if kind != "dig_down" else (0, 0)      # trial 5 dug its site 463 times; to be an
+            if at[0] is not None and (at[0] + dx, at[1] + dy) in mine:     # observation and a reward when retrained)
                 m[i] = False
                 continue
         ch, rel, rim = fronts[d] if d else (fch, frel, frim)

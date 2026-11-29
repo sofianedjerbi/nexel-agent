@@ -265,11 +265,14 @@ def test_what_the_aims_are_made_of_is_kept_from_the_bodys_own_crafts():
     beside 16 spears, 17 campfires and 7 bandanas the body made of them. Live, unhit, the body crafts nothing of its
     own (project.CALM): crafts are the planner's goals, its skill spending only what the goal takes. The aims' own
     mask (held) is gone with #150 item 10: it guarded only what CALM already does."""
-    from nexel_agent.rl.project import CALM
+    from nexel_agent.rl.project import body_mask
     env = SimEnv(ep_ticks=10 ** 6, roam=0)
     env.reset(5)
     env.a.inventory.update({"wood": 9, "stone": 3, "fiber": 4})
     obs = env.sim.observe(env.a)
     free = legal(obs)
-    assert free[idx("craft_campfire")] and not (free & CALM)[idx("craft_campfire")]   # (the wood a bed takes: kept)
-    assert not any((free & CALM)[i] for i in range(len(free)) if ACTIONS[i][0] == "craft")
+    crafts = [i for i in range(len(free)) if ACTIONS[i][0] == "craft"]
+    assert free[idx("craft_campfire")]                                # (the game allows it: wood a bed takes)
+    assert not any(body_mask(free, struck=False)[i] for i in crafts)  # (unhit, starving, burnt or fallen: none)
+    assert body_mask(free, struck=True)[idx("craft_campfire")]        # (struck by a being: the body's own, as learned)
+    assert body_mask(None, struck=False) is None
