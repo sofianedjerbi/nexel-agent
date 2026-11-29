@@ -38,7 +38,8 @@ LOOK_TICKS = 600                  # (a way kept for this long: far enough to see
 LOOK_R = 200                      # (a search from a home stays this near it: rl/build.py gives a home up past FAR)
 
 
-NEAR_HOME = 12                # a mine is begun this near its home
+NEAR_HOME = 12                # a mine for its build is begun this near its home (the build's ore carried back; the
+#                               planner's own gather mines where it stands - where to dig is its call, #150)
 
 def _rim(hs, dx, dy) -> bool:
     """Is the tile (dx, dy) from the centre on a hill's rim - a lower tile beside it, diagonals too? The game keeps
@@ -106,7 +107,7 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
             return pick()                # (the pickaxe first, where its stone is: walked home for the mine before it,
             #   then off for stone, then home again - copper, seed 1000, 1600 decisions)
         home = getattr(social, "home", None)
-        if home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
+        if look == "build" and home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
             return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
             #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
         return mine(obs, item, social, dirs, pick)

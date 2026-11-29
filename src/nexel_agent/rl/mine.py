@@ -69,7 +69,7 @@ def _open(obs, social, X, Y, z, tick) -> bool:
 
 
 def _way(social, me, dirs, home):
-    """The way it digs: the one it has, else straight away from its home (or east)."""
+    """The way it digs: the one it has, else straight away from its home, so as not to dig under it (or east)."""
     d = social.__dict__.get("mine_dir")
     if d in dirs:
         return d
@@ -158,3 +158,23 @@ def out(obs, social, dirs=None):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
     return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
     #   known open: the tries are a dig's, and none is dug there - seed 306 stepped into the stone 300 times)
+
+
+
+def told(obs, social, item=None) -> str | None:
+    """The mine's facts for the planner, while it digs one or when its goal takes an ore: its height, how far under
+    where it began, and the heights the goal's ores lie at (the game's ores.py, in the game's own names). Where to
+    dig is its call: an ore is dug where it stands; the body's search below (its way, its depth steps) is technique."""
+    from collections import Counter
+    from .project import bill
+    me, top = obs["self"], getattr(social, "mine_top", None)
+    ores = [k for k in bill(Counter({item: 1}), {}) if k in ORE_OF] if item else []
+    digging = getattr(social, "mine_from", None) is not None
+    if not digging and not ores:
+        return None
+    z = me.get("z", 0)
+    where = f"You are digging a mine, at height {z}" + (f", {top - z} under where you began" if top is not None else "") \
+        if digging else f"You stand at height {z}"
+    lies = "; ".join(f"{k} lies from height {ORE_OF[k].top} down to {ORE_OF[k].bottom}" for k in ores)
+    home = "" if digging or getattr(social, "home", None) is None else ": to mine by your home, go home first"
+    return where + (f"; {lies}; an ore is dug where you stand{home}." if ores else ".")

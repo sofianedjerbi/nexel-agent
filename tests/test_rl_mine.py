@@ -61,3 +61,48 @@ def test_its_coal_got_it_climbs_back_up_its_own_stairway_to_its_home(seed):
             break
         env.step(BUILD)
     assert env.sim.height(a) >= top, (seed, (a.x, a.y, env.sim.height(a)), (fx, fy, top))
+
+
+
+def test_the_planners_gather_mines_where_it_stands_the_builds_by_its_home():
+    """#150 item 6: a mine was always begun near home. Where to dig is the planner's: its own gather (mind sets look
+    True) mines where it stands; the build's own gathering (Project.gather, look 'build') still walks home first."""
+    from nexel_agent.rl.project import Project
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.a.inventory["pickaxe"] = 1
+    obs = env.sim.observe(env.a)
+    s, x0, y0 = env.social, env.a.x, env.a.y
+    s.home = (x0 + 60, y0)                                          # (home 60 tiles east)
+    pr = Project()
+    pr.item = "coal"
+    kind, g = pr.gather(obs, s)
+    assert g.look == "build", g.look
+    walk = pursued(obs, g, s)
+    dx = walk[1].get("x", x0 + {"E": 1, "W": -1}.get(walk[1].get("dir"), 0)) - x0
+    assert walk[0] in ("move_to", "step") and dx > 0, walk          # (strictly toward home)
+    assert s.__dict__.get("mine_from") is None, s.mine_from         # (no mine begun far from home)
+    own = Goal("gather", "coal", None, 0, 0)
+    own.look = True
+    assert pursued(obs, own, s)[0] == "dig"                          # (its own goal: dug here)
+    assert s.mine_from == (x0, y0), s.mine_from
+
+
+@pytest.mark.parametrize("z0", [0, 5])
+def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
+    """Heights in the ores' own frame and the game's item names: told when the goal takes an ore (a torch takes coal)
+    or while it digs; nothing on the land for a goal of wood. A mine begun at height 5 reads 3 under, not -2 down."""
+    from nexel_agent.rl.mine import told
+    s = SimpleNamespace(home=(9, 0))
+    land = {"self": {"x": 0, "y": 0, "z": z0}}
+    assert told(land, s, "wood") is None and told(land, s, None) is None
+    line = told(land, s, "torch")
+    assert line.startswith(f"You stand at height {z0};") and "coal lies from height 2 down to -80" in line, line
+    assert "go home first" in line and "copper" not in line, line
+    assert "copper_ore lies from height -2" in told(land, s, "copper_ingot")
+    assert "go home first" not in told(land, SimpleNamespace(), "torch")             # (no home: nothing to go to)
+    s.mine_from, s.mine_top = (0, 0), z0
+    down = {"self": {"x": 0, "y": 0, "z": z0 - 3}}
+    assert told(down, s, None) == f"You are digging a mine, at height {z0 - 3}, 3 under where you began.", told(down, s, None)
+    assert "go home first" not in told(down, s, "torch")                                # (already down its mine)
