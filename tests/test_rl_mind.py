@@ -616,3 +616,23 @@ def test_a_store_far_off_walks_home_first_and_too_far_is_the_build_verbs_own_mea
     assert Building.storing(obs, social, ("wood", 0), True) is None          # (out of view: it walks home first)
     social.home = (200, 200)                                                  # (Chebyshev 200, the verb's 283: too far)
     assert "too far" in Building.storing(obs, social, ("wood", 0), True)
+
+
+def test_fetch_is_the_planners_goal_and_ends_told(tmp_path):
+    """#150 item 4: its pile was always gone for first, and let go past 240 tiles. Now goal fetch, ended told."""
+    import numpy as np
+    from types import SimpleNamespace
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.project import BUILD
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(pile=None, home=None, plan=None)
+    m.apply({"goal": "fetch"})
+    assert not m.building and "nothing of yours lies where you fell" in m.ended
+    m.social.pile = (900, 0)
+    m.apply({"goal": "fetch"})
+    assert m.building and m.social.fetch
+    ok = np.ones(len(ACTIONS), bool)
+    assert m.drive(None, 7, ok, 0.0, {}, m.social, None) == (BUILD, None)
+    m.social.pile, m.social.pile_end, m.salient = None, "you took your things back up", False
+    assert m.drive(None, 7, ok, 0.0, {}, m.social, None) == (7, None)
+    assert not m.building and m.salient and "you took your things back up" in m.ended and not m.social.fetch

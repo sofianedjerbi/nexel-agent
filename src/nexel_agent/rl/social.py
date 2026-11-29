@@ -42,7 +42,8 @@ class SocialMemory:
         self.pile = None                      # (x, y) where it fell, its things on the ground there (rl/pile.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
-        self.rest, self.store, self.put = False, None, 0   # the planner's: home (its bed), store (item, keep), stored so far
+        self.rest, self.store, self.put, self.fetch = False, None, 0, False   # the planner's: home, store, stored, fetch
+        self.pile_items, self.pile_end, self.carried = None, None, {}   # its things where it fell; how that ended (rl/pile.py)
         self.began: dict = {}                 # name: who struck the first blow of the incident with them
         self.drops: dict = {}                 # name: [(tick, items)] they let fall lately (facts.handed)
         self.where: dict = {}                 # each person: where I last saw them, (x, y, hp)

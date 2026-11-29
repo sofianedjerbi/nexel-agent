@@ -93,8 +93,10 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     """The home's next tool call (tool, args), or None."""
     if social is None:
         return None
-    if (step := to_pile(obs, social, toward, ground_ch, no_way(social)) or mine_out(obs, social)) is not None:
-        return step                                          # (killed: its things where it fell; down its mine: up)
+    if getattr(social, "fetch", False):                      # (the planner's fetch: back for its things, nothing else)
+        return to_pile(obs, social, toward, ground_ch, no_way(social)) or mine_out(obs, social)
+    if (step := mine_out(obs, social)) is not None:
+        return step                                          # (down its mine: up first)
     plan = plan_of(social)
     if getattr(social, "home", None) is None:
         social.home = site(obs, ground_ch, plan, frozenset() if plan is HUT else CLEARABLE)

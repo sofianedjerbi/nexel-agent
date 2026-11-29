@@ -44,6 +44,13 @@ class Building:
         build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
         hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
         from .project import BUILD as b
+        if self.building and not hurt and getattr(social, "fetch", False):    # (its fetch: the build verb walks and picks)
+            if social.pile is not None and (mask is None or mask[b]):
+                return b, goal
+            why = getattr(social, "pile_end", None) if social.pile is None else "there is no way to where you fell"
+            social.fetch = False
+            self.stop_building(why or "your things are no longer where you fell", wake=True)
+            return i, goal
         if self.building and not hurt and (st := getattr(social, "store", None)):    # (its store: the build verb stores)
             why = self.storing(obs, social, st, mask is None or bool(mask[b]))
             if why is None:
@@ -56,6 +63,18 @@ class Building:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
+
+    def body_goal(self, kind: str, item, n) -> bool:
+        """What its build verb is for, from the planner's goal: build or home (its bed, home only), store (a known item,
+        n of it or all: what to keep on its back), fetch (its things where it fell). -> the body is steered by it."""
+        store = (item, max(0, self.pack.get(item, 0) - n) if n else 0) if kind == "store" and item and (
+            not self.now.items or item in self.now.items) else None
+        fetch = kind == "fetch" and getattr(self.social, "pile", None) is not None
+        if kind == "fetch" and not fetch:
+            self.ended = "fetch: nothing of yours lies where you fell"
+        if self.social is not None:
+            self.social.rest, self.social.store, self.social.put, self.social.fetch = kind == "home", store, 0, fetch
+        return kind in ("build", "home") or bool((store or fetch) and self.social)
 
     @staticmethod
     def storing(obs, social, st, can) -> str | None:
