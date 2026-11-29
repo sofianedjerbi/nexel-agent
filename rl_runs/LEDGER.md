@@ -670,3 +670,21 @@ verdict: keep the shipped body (targets: score; 22 min)
 | live-like goal_avoid | 0.245 ± 0.217 | 0.219 ± 0.089 | same |
 
 verdict: keep the shipped body (targets: goals_done; 26 min)
+
+## r67, r67a, r67b, r67c (2026-11-29): no run beat r63 on today's game
+
+- Baseline moved: r63 on today's game (walls of blocks, ac6a1e13) scores 4.84, against 6.13 on 11-26. Rooms 22% -> 2.5%:
+  its rooms were ring's 1-tile boxes of wall items, which the game no longer has.
+- r67 (from r63; the shaping discounted by gamma as Ng et al.'s F, #145; the mine's chain in the goal pools): at 180k it
+  was worse than r63 on the gate (score 4.53 vs 4.84, tools 0.9 vs 1.5, craft goals 50% vs 70%). The mine goals keep it
+  underground. Stopped.
+- r67a (the discount fix alone, mined=0): score 4.3-5.0 around r63's 4.74; failed acts climbed to 30-47%. A tally of
+  the failed acts showed most of them were acts the mask let through though the game refuses them at once: fixed in
+  #146 and #147 (r63's own failed acts 19% -> 5% on held-out worlds, untrained).
+- r67b (+ #146): failed acts 13% -> 24-30% as it trained; it learned the next leaks (watering with no crop, digging
+  at a person, furniture refused): #147.
+- r67c (+ #147, mined=0, --eval-first): start 4.80 (fail 7.9%); then 4.35, 4.52, 4.53; stopped on patience at 480k
+  with its best its start. First strikes rose (0.004 -> 0.014-0.031 per near-minute). Not gated, not shipped.
+- Where it stands: the mask and the env were the bugs worth fixing (the shipped body is better for them, untrained).
+  Training from r63 does not climb on this reward. With the owner's rule of no hand-written decisions (#150), the
+  body's place is the moment's act; what it is paid for, and what overrides it live (forced pursue, CALM), are next.
