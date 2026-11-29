@@ -17,7 +17,9 @@ SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"}   # (a tree,
 #   stops a body under it too, at any depth - nexel-worlds#450: the tunnel and the way up turn from it)
 
 RUN, DEEPER = 16, 3           # a tunnel this long with none of the ore seen goes this many layers lower
-BACK = {"N": "S", "E": "W", "S": "N", "W": "E"}
+DEEPEST = 16                  # and no lower than this under where it began, 8 more each round of its bounds with none
+                              # found (coal round a spawn: 4 to 15 down; a mine to
+                              # -49 took 560 decisions for one coal, and as long to climb out - board seed 603)
 CLOCKWISE = {"N": "E", "E": "S", "S": "W", "W": "N"}
 SIDES = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 MINE_TRIES = 6                # (a tree and its stump on the tile over it are dug first: nexel-worlds#450)
@@ -32,14 +34,18 @@ def pick_for(inv: dict, item: str) -> str | None:
     return max(picks, key=lambda k: TOOLS[k][1], default=None)
 
 
-def _clear(obs, me, dirs, d) -> str:
-    """`d`, or the first way clockwise from it whose next tile has nothing solid on its top (the game's grid)."""
+def _clear(obs, me, dirs, d, social=None) -> str:
+    """`d`, or the first way clockwise from it whose next tile has nothing solid on its top (the game's grid), into
+    stone it has not dug at its head's height before any it has (between two trees over its tunnel it went back and
+    forth in it, 2861 decisions - seed 7)."""
     from .site import _at
-    for _ in range(4):
-        if _at(obs, "grid", me["x"] + dirs[d][0], me["y"] + dirs[d][1]) not in SOLID_CH:
-            return d
-        d = CLOCKWISE[d]
-    return d
+    ways = [d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]]]
+    clear = [w for w in ways if _at(obs, "grid", me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in SOLID_CH]
+    if d in clear:
+        return d                                        # (its way, as it goes or toward an ore it sees)
+    dug = social.up_laid if social is not None else set()
+    fresh = [w for w in clear if (me["x"] + dirs[w][0], me["y"] + dirs[w][1], me.get("z", 0) + 1, "dug") not in dug]
+    return (fresh or clear or [d])[0]
 
 
 def _known_open(obs, social, X, Y, z) -> bool:
@@ -94,16 +100,18 @@ def mine(obs, item, social, dirs, pick_step=None):
         if (dx, dy) != (0, 0):                         # (further: the tunnel turns toward it, down if it lies lower)
             want = (1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1)
             social.mine_dir = next(k for k, v in dirs.items() if v == want)
-    d = social.mine_dir = _clear(obs, me, dirs, _way(social, me, dirs, getattr(social, "home", None)))
+    d = social.mine_dir = _clear(obs, me, dirs, _way(social, me, dirs, getattr(social, "home", None)), social)
     fx, fy = social.__dict__.setdefault("mine_from", (me["x"], me["y"]))
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     if abs(X - fx) + abs(Y - fy) > WALK - 4:            # (no further than a walk back from where it began - a tunnel
-        d = social.mine_dir = BACK[d]                   # 130 tiles long had no walk out, seed 306: it turns back, lower)
+        d = social.mine_dir = CLOCKWISE[d]              # 130 tiles long had no walk out, seed 306: it turns, lower,
+        #                                                 along its bounds into stone not laid bare: back, it ran its own tunnel)
         social.mine_turns = social.__dict__.get("mine_turns", 0) + 1
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     top = social.__dict__.setdefault("mine_top", h)    # (where it began digging: kept till it lets the mine go)
     deeper = DEEPER * (social.__dict__.get("mine_turns", 0) * (WALK // RUN) + (abs(me["x"] - fx) + abs(me["y"] - fy)) // RUN)   # (none found this far on: lower - seed 600's
-    down = h > (o["z"] if o is not None else max(min(ORE_OF[item].top, top) - UNDER - deeper, ORE_OF[item].bottom))   # coal lay at -9 to -13)
+    down = h > (o["z"] if o is not None else max(min(ORE_OF[item].top, top) - UNDER - deeper, top - DEEPEST - 8 * (social.__dict__.get("mine_turns", 0) // 4),   # coal lay
+                                                  ORE_OF[item].bottom))   # at -9 to -13; no deeper than DEEPEST under where it began)
     for z in (h + 2, h + 1, h) if down else (h + 2, h + 1):
         if not _open(obs, social, X, Y, z, tick):
             return "dig", {"dir": d, "z": z, "x": X, "y": Y, "with": pick}
