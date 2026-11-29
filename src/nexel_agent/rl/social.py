@@ -57,11 +57,13 @@ class SocialMemory:
         if "x" in me:
             pile.seen(self, obs)                  # (where it fell, its deaths gone up: its things lie there - rl/pile.py)
             for ev in obs.get("events") or []:     # (a block taken away, heard: no longer laid - a wall of its own knocked
-                if ev.get("type") == "floor" and ev.get("kind") is None and "dx" in ev and ev.get("by") != me.get("name"):   # down
-                    #   under its roof by another, #141: its own digs are kept by the cell each named, achieved)
-                    x, y = me["x"] + ev["dx"], me["y"] + ev["dy"]
+                if ev.get("type") == "floor" and ev.get("kind") is None and "dx" in ev:      # down under its roof, #141)
+                    fx, fy = self.__dict__.get("seen_at") or (me["x"], me["y"]) if ev.get("by") == me.get("name") else (me["x"], me["y"])
+                    x, y = fx + ev["dx"], fy + ev["dy"]     # (its own dig: from where it stood when it sent it - a climb digs,
+                    #   then jumps - at its last look; another's: from here, where it heard it)
                     self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
                     self.built.discard((x, y, ev.get("z")))
+            self.seen_at = (me["x"], me["y"])
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):
@@ -163,9 +165,6 @@ class SocialMemory:
                  why: str | None = None) -> list:
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
-        if tool == "dig" and ok and (cell := cell or args.get("_at")):   # (what it laid there, gone: the game's cell, or
-            self.up_laid -= {(*cell, "block"), (*cell, "thing")}    #   the one its dig at a height named - a climb's,
-            self.built.discard(tuple(cell))                          #   heard only after its jump)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
             self.stored = tool == "store" or bool(args.get("item"))
             self.put += int(args.get("n") or 0) if tool == "store" else 0     # (what the game took, for the planner's store)
