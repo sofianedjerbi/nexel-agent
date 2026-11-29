@@ -250,8 +250,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = rel <= 0 and ch not in SOLID_CH
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
             m[i] = rel >= arg
-        elif kind == "climb":             # (a wall of land in front, one layer or more over your feet)
-            m[i] = rel >= 1 and ch not in SOLID_CH
+        elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
+            m[i] = rel >= 1 and ch not in SOLID_CH and not (social and at[0] is not None and (at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 3, "block") in social.up_laid)
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)

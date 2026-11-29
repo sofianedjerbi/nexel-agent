@@ -289,3 +289,23 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
     assert (args.get("x"), args.get("y")) == (a.x + dx, a.y + dy), args
     env.step(idx("sleep"))
     assert "sleep_bed" in env.ledger.done, (dx, dy, env.ledger.done)
+
+
+
+@pytest.mark.parametrize("high,climbs", [(2, True), (3, False)])
+def test_a_wall_of_blocks_it_put_is_climbed_two_high_at_most(high, climbs):
+    """The game digs a put block only with nothing on top of it (sim/storeys.py "take the block on top of it
+    first"); the climb digs ahead at head height, so its own wall three blocks high is refused, dig and jump both
+    (r68: 526 of each in 3 episodes, at its own house's walls). Land climbs at any height (a pit, a hill)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    for z in range(z0 + 1, z0 + high + 1):
+        sim.set_block(x, y, z, "stone_block", by=a)
+        env.social.up_laid.add((x, y, z, "block"))                  # (what it laid: its memory, as live and the sim keep it)
+    env.obs = sim.observe(a)
+    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs
+    fails = env.ledger.counts["fails"]
+    env.step(idx("climb_N"))                                         # (asked anyway: what the game does)
+    assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
