@@ -27,7 +27,7 @@ from .facts import HOSTILE, Join, Say, dist, events
 from .social import SocialMemory
 from .mind import goal_text
 from .now import Now
-from .project import OWN, PURSUE, Project, body_mask
+from .project import OWN, PURSUE, Project, played
 from .voice import Voice
 
 POLICY = Path(__file__).resolve().parents[3] / "models/rook.npz"     # (the shipped body: models/README.md)
@@ -228,9 +228,10 @@ class LiveBody:
                 mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
                 hitter = self.social.hitter(obs)
                 under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)
-                i = chose = self.pol.act(enc, self.rng, body_mask(mask, self.hurt > 0 and hitter is not None))   # (struck now)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
-                if self.mind and not (self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words)):
+                held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
+                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under))
+                if self.mind and not held:
                     i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
                     if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
                         i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)

@@ -103,11 +103,11 @@ def account(g: Goal, tick: int, end: str = "", have=None) -> str:
 class Goals:
     """In the sim: draws goals, tells when one is done (and pays it, a few times an episode at most)."""
 
-    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA, mined=True):
+    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA, mined=True, look=False):
         """peaceful(): the names of the people about who are not out to hurt the player (the neighbours): the goals
         with a person are drawn among them (help comes when one of them is set upon). where(name): where the player
         last saw them, (x, y, hp) or None (rl/social.py), as the live planner has it."""
-        self.sim, self.a, self.rng, self.gamma, self.mined = sim, a, rng, gamma, mined
+        self.sim, self.a, self.rng, self.gamma, self.mined, self.look = sim, a, rng, gamma, mined, look
         self.peaceful = peaceful or (lambda: [o.name for o in sim.agents.values() if o is not a])
         self.where = where or (lambda name: None)
         self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), 0, 0.0
@@ -128,6 +128,7 @@ class Goals:
         pool = pool if self.mined or kind not in ("gather", "craft") else tuple(k for k in pool if k not in MINED)
         item = rng.choice(pool) if pool else (max(a.inventory, key=a.inventory.get, default=None) if kind == "give" else None)
         self.goal = Goal(kind, item, person, sim.tick, a.count(item) if item else 0)
+        self.goal.look = self.look and kind in ("gather", "craft")    # (its skill looks further, as the planner's: mind.py)
         if kind == "craft":
             self.goal.until += STEP_S * int(left(item, a.inventory, lambda s: sim.near_block(a, s)))
         if person:

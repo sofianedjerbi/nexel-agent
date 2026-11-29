@@ -52,6 +52,13 @@ def run(venv: PipeVecEnv, act, seeds=EVAL_SEEDS) -> dict:
     return eps
 
 
+def goals_done(m: dict) -> float:
+    """The share of the drawn goals done, from metrics' goals line ("gather:3/9 craft:2/5 ..."), as the gate reads it."""
+    import re
+    done = [tuple(map(int, v.split("/"))) for v in re.findall(r"\w+:(\d+/\d+)", m["goals"])]
+    return round(sum(d for d, _ in done) / max(1, sum(n for _, n in done)), 3)
+
+
 def metrics(eps: list) -> dict:
     n = len(eps)
     rates = {a: sum(a in e["achievements"] for e in eps) / n for a in set(NAMES) | set(R6_SET)}

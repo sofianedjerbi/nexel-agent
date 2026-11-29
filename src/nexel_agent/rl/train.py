@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from stable_baselines3.common.callbacks import BaseCallback
 
-from .evaluate import baselines, metrics, names_from, run
+from .evaluate import baselines, goals_done, metrics, names_from, run
 from .net import POLICY_KW, HybridMaskablePPO, HybridPPO, load
 from .progress import GAMMA
 from .vec import PipeVecEnv
@@ -101,8 +101,8 @@ class Check(BaseCallback):
             self.log(f"[live-like] score={lk['score']} ach={lk['ach']} deaths={lk['deaths']}/{lk['n']} crafts_distinct={lk['crafts_distinct']} "
                      f"first_strikes={lk['first_strikes']} multi={lk['multi']} fills={lk['fills']} stock={lk['stock']} rooms={lk['top'].get('room_built', 0)} build={lk.get('build_grade', 0)}/{lk.get('builds_5', 0)} near_min={lk['near_min']} fs/near_min={lk['fs_per_near_min']} fail%={lk['fail_pct']} {gear(lk)}")
         self.kls, self.ents, self.tool_p = [], [], []
-        if m["score"] > self.best:
-            self.best, self.flat = m["score"], 0
+        if (s := goals_done(m) if self.a.select == "goals_done" else m["score"]) > self.best:
+            self.best, self.flat = s, 0
             self.model.save(self.out / "best.zip")
         else:
             self.flat += 1
@@ -179,6 +179,8 @@ def main():
     p.add_argument("--steps", type=int, default=50_000_000)
     p.add_argument("--check", type=int, default=200_000)
     p.add_argument("--patience", type=int, default=3)
+    p.add_argument("--select", choices=("score", "goals_done"), default="goals_done",
+                   help="what picks best.zip and runs out patience (score: mostly the skill's script under played)")
     p.add_argument("--hours", type=float, default=2.0)
     p.add_argument("--resume", default="")
     p.add_argument("--copy-rows", nargs="*", default=[], help="NEW=OLD action names: the new action starts as the old one")
@@ -204,13 +206,15 @@ def main():
     torch.set_num_threads(2)
     out = ROOT / a.run
     out.mkdir(parents=True, exist_ok=True)
-    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}", f"gamma={a.gamma}"] + a.env
+    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}", f"gamma={a.gamma}", "played=1"] + a.env   # (as
+    #   it plays: rl/project.py played; --env played=0 trains on every legal act)
     live = [f"live_seed={a.live_seed}", f"live_pct={a.live_pct}"] if a.live_seed >= 0 else []
     env = PipeVecEnv(a.envs, rng_seed=hash(a.run) % 1000, env_args=ep + live + [f"thin_pct={a.thin_pct}", f"gear_pct={a.gear_pct}", f"home_pct={a.home_pct}"])
     ev = PipeVecEnv(a.eval_envs, env_args=ep)                                       # (held-out worlds as they are)
     ev.live_like = PipeVecEnv(a.eval_envs, env_args=ep + ["thin_pct=100"]) if a.thin_pct else None
     names_from(ev)
-    bfile = ROOT / f"baselines_{a.days:g}d.json"
+    wide = dict(e.split("=", 1) for e in ep).get("played") == "0"
+    bfile = ROOT / f"baselines_{a.days:g}d{'' if wide else '_played'}.json"     # (random_legal over its own choice set)
     base = json.loads(bfile.read_text()) if bfile.exists() else {}
     if "random_legal" not in base:
         base = baselines(ev, ev.spec["n_actions"])
