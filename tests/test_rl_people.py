@@ -117,7 +117,7 @@ def test_attack_back_goes_for_the_hitter():
     assert cmd[1]["target"] == rv.a.id and o["entities"][0]["id"] == f.a.id
 
 
-def test_a_first_blow_is_one_swing_a_fight_back_goes_on():
+def test_a_first_blow_and_a_blow_back_are_each_one_swing():
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, shadow_pct=0)
     env.reset(5)
     f = neighbour_beside(env)
@@ -127,8 +127,8 @@ def test_a_first_blow_is_one_swing_a_fight_back_goes_on():
     assert len(split(cmd)) == 1
     env.social.hit_me[f.a.name] = env.sim.tick                 # (it hit me just now)
     env.social.began[f.a.name] = f.a.name                      # (and began it)
-    cmd = to_command_for(env, "attack")
-    assert cmd[1].get("fight") and len(split(cmd)) > 1
+    cmd = to_command_for(env, "attack")                         # (a blow back: one swing too; swinging on is the
+    assert not cmd[1].get("fight") and len(split(cmd)) == 1     # body's choice each decision - #150 item 9)
 
 
 def test_a_shadowing_neighbour_comes_at_once():
@@ -211,4 +211,4 @@ def test_no_fight_to_the_end_with_someone_it_struck_first():
     cmd = to_command_for(env, "attack")
     assert not cmd[1].get("fight")
     env.social.began[f.a.name] = f.a.name                                          # (had she begun it: a fight back)
-    assert to_command_for(env, "attack")[1].get("fight")
+    assert not to_command_for(env, "attack")[1].get("fight")         # (each swing chosen: #150 item 9)

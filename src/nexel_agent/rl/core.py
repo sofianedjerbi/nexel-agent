@@ -22,7 +22,7 @@ from .goals import Goals
 from .progress import GAMMA
 from .rival import Rival
 from .social import HIT_S, SOCIAL, SocialMemory
-from .verbs import FIGHT, split  # noqa: F401 (rl/live.py imports split from here)
+from .verbs import split  # noqa: F401 (rl/live.py imports split from here)
 
 
 DECIDE = 5                          # ticks: an idle noop waits this long
