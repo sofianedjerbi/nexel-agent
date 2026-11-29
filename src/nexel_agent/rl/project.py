@@ -19,7 +19,7 @@ from .pursue import DROPS
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
 UNASKED = ("craft", "place", "dig", "dig_at", "dig_down", "water", "ring")
-CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack and the land, not a layer: unattacked,
+CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack and the land, not a layer: unless hit,
                                                           # the body crafts, places and digs only for the planner's
                                                           # goal - trial 7: 22 workbenches placed while the build
                                                           # waited; trial 5: its site dug)
