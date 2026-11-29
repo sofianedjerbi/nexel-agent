@@ -144,11 +144,8 @@ class SimEnv:
             if any(max(abs(f.a.x - a.x), abs(f.a.y - a.y)) <= 2 for f in self.folk if f.a.online):
                 L.counts["near_ticks"] = L.counts.get("near_ticks", 0) + 1      # (time a neighbour is within reach)
             if a.deaths > deaths0 or (a.hp < hp0 and not self.fighting()):
-                break                                   # hurt: decide now (in a fight, it goes on: timing only)
+                break                                   # hurt: decide now (a swing waiting for its cooldown: on)
             busy = a.action is not None or a.aside is not None
-            if self.then and self.running[1].result is not None and self.running[0][0] == "attack" \
-                    and not self.running[1].result.get("ok"):
-                self.then = None                        # (the fight is over: the target fell or got away)
             if self.then and self.running[1].result is not None:
                 act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
                 continue
@@ -270,7 +267,7 @@ class SimEnv:
         return near[0] if near and self.rng.random() < 0.4 else self.a
 
     def fighting(self) -> bool:
-        return bool(self.running) and self.running[0][0] == "attack" and (bool(self.then) or self.running[1].result is None)
+        return bool(self.running) and self.running[0][0] == "attack" and self.running[1].result is None   # (a swing under way)
 
     def in_view(self) -> set:
         a, R = self.a, VIEW_R

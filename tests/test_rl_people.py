@@ -201,14 +201,14 @@ def test_attack_picks_a_slot():
 
 def test_no_fight_to_the_end_with_someone_it_struck_first():
     """Live trial 8: it struck the visitor first, she hit back, and a fight to the end killed her, again and again.
-    A fight back goes on only at someone who began it; when it struck first, each blow is one choice."""
+    Every blow is one choice now (#150 item 9), whoever began it."""
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, shadow_pct=0)
     env.reset(5)
     f = neighbour_beside(env)
     t = env.sim.tick
     env.social.i_hit[f.a.name], env.social.began[f.a.name] = t - 5, env.a.name     # (it struck first)
     env.social.hit_me[f.a.name] = t                                                # (she hit back)
-    cmd = to_command_for(env, "attack")
-    assert not cmd[1].get("fight")
-    env.social.began[f.a.name] = f.a.name                                          # (had she begun it: a fight back)
-    assert not to_command_for(env, "attack")[1].get("fight")         # (each swing chosen: #150 item 9)
+    from nexel_agent.rl.core import split
+    assert len(split(to_command_for(env, "attack"))) == 1
+    env.social.began[f.a.name] = f.a.name                                          # (had she begun it: one swing too)
+    assert len(split(to_command_for(env, "attack"))) == 1
