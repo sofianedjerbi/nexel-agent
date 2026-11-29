@@ -268,7 +268,7 @@ def _item(piece, inv):
 def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda c: False) -> list:
     """The pieces it can lay now from `stand`, in the plan's order, as far as the pack goes: [(x, y, item[, z])]. One
     pick of build lays them all (rl/verbs.py split), so a pick pays for what it builds. A roof a storey over the land
-    goes as the game lays one by hand (no z: a storey over the ground one stands on); any other block, and a thing
+    goes at its cell, its height named (hearth.placed); any other block, and a thing
     up a storey, at its height."""
     left, out, going = dict(inv), [], set()
     now = lambda c: is_laid(c) or c in going                                  # noqa: E731
