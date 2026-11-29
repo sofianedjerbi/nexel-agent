@@ -61,11 +61,16 @@ class Building:
     def storing(obs, social, st, can) -> str | None:
         """None while its store goes on; else how it ended, as the game has it (stored counts what it took)."""
         from .build import FAR, laid_by, plan_of
+        from .site import _at
         me, (item, keep), plan, put = obs.get("self") or {}, st, plan_of(social), getattr(social, "put", 0)
-        if social.home is None or not any(c[3] == "chest" and laid_by(obs, social, plan)(c) for c in plan.cells):
+        chests = [c for c in plan.cells if c[3] == "chest"]
+        if social.home is None or not chests:
             return "you have no chest laid in your home to store in"
-        if max(abs(social.home[0] - me.get("x", 0)), abs(social.home[1] - me.get("y", 0))) > FAR:
+        _, _, far = plan.away(me, *social.home, lambda X, Y: _at(obs, "grid", X, Y))    # (as the build verb measures it)
+        if far is not None and far > FAR:
             return "your home is too far to store anything in its chest from here"
+        if far is None and not any(laid_by(obs, social, plan)(c) for c in chests):   # (seen: none laid; out of view, it
+            return "you have no chest laid in your home to store in"                 # walks home first, then knows)
         if me.get("inventory", {}).get(item, 0) <= keep:
             return f"stored {put} {item} in your chest" if put else f"you carry no {item} to store"
         return None if can else "your chest cannot be reached from here"

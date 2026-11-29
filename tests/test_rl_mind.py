@@ -578,7 +578,7 @@ def test_sleep_and_store_are_the_planners_goals(tmp_path):
     assert m.drive(Never(), 7, ok, 0.0, wood, m.social, None) == (7, None)   # (no home: told, nothing sited or dug)
     assert not m.building and "you have no chest laid in your home" in m.ended and m.social.store is None
     chest = (0, 0, 0, "chest")
-    m.social.home, m.social.plan = (1, 1), SimpleNamespace(cells=[chest])
+    m.social.home, m.social.plan = (1, 1), SimpleNamespace(cells=[chest], away=lambda me, hx, hy, seen: (hx, hy, None))
     import nexel_agent.rl.build as build
     real = build.laid_by
     build.laid_by = lambda obs, social, plan: (lambda c: c == chest)
@@ -601,3 +601,18 @@ def test_sleep_and_store_are_the_planners_goals(tmp_path):
         build.laid_by = real
     m.apply({"goal": "gather", "item": "wood"})
     assert m.social.rest is False and m.social.store is None
+
+
+def test_a_store_far_off_walks_home_first_and_too_far_is_the_build_verbs_own_measure():
+    """Out of view the chest is unknown: its body walks home and then knows (no false "no chest" after a restart);
+    too far is measured as the build verb measures it, so a store never makes it give its home up."""
+    from types import SimpleNamespace
+    from nexel_agent.rl.building import Building
+    from nexel_agent.rl.dug import design_of
+    from nexel_agent.rl.plan import of_structure
+    plan = of_structure(design_of({"width": 3, "depth": 3, "door": "south", "furniture": {"chest": [0, 2]}}))
+    social = SimpleNamespace(home=(150, 150), plan=plan, up_laid=set(), seen_laid=set(), put=0)
+    obs = {"self": {"x": 0, "y": 0, "z": 0, "inventory": {"wood": 50}}}
+    assert Building.storing(obs, social, ("wood", 0), True) is None          # (out of view: it walks home first)
+    social.home = (200, 200)                                                  # (Chebyshev 200, the verb's 283: too far)
+    assert "too far" in Building.storing(obs, social, ("wood", 0), True)

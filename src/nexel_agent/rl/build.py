@@ -107,10 +107,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     me, inv = obs["self"], obs["self"].get("inventory", {})
     if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH)) is not None:
         return out
-    cx, cy = min(((hx + x, hy + y) for x, y in plan.clear), key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))
-    if _at(obs, "grid", cx, cy) is None:                     # (none of it in view: walk home, a view at a time, to its
+    cx, cy, d = plan.away(me, hx, hy, lambda X, Y: _at(obs, "grid", X, Y))
+    if d is not None:                                        # (none of it in view: walk home, a view at a time, to its
         dx, dy = cx - me["x"], cy - me["y"]                  # nearest tile - a compound is longer than a view)
-        d = math.hypot(dx, dy)
         if d > FAR:                                          # (far off - fallen and back at spawn: a home here)
             social.home = None
             return again()
