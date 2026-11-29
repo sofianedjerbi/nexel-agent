@@ -7,6 +7,8 @@ import math
 
 from nexel_worlds.gen import CHUNK
 from . import judge
+from .judge3d import GroundView
+from .walls import WALL_BLOCKS
 from .achieve import HOSTILE
 
 
@@ -61,7 +63,8 @@ class Milestones:
                 r += u("light_shelter")
             if {"door", "bed"} <= L.placed and block_near(sim, a, "door", 6) and block_near(sim, a, "bed", 6):
                 r += u("house")
-            v = judge.verdict(sim.world, a.x, a.y) if L.placed & set(sim.ENCLOSE) else None
+            v = judge.verdict(GroundView(sim, sim.world.level(a.x, a.y)), a.x, a.y) if L.placed & {*judge.ENCLOSE, *WALL_BLOCKS} \
+                else None                                    # (its walls of blocks read as walls: rl/judge3d.py)
             if v is not None and v["checks"]["closed"]:     # (walled all round: the game's own reading, rl/judge.py)
                 ch = v["checks"]
                 L.counts["build_grade"] = max(L.counts.get("build_grade", 0), v["grade"])
@@ -70,7 +73,7 @@ class Milestones:
                 r += u("room_with_door") if ch["door"] else 0
                 r += u("bed_in_room") if ch["bed"] else 0
         r += self.ladder(L, "fill", sum((a.x + dx, a.y + dy) in self.mine and sim.world.block(a.x + dx, a.y + dy) in
-                                        sim.ENCLOSE for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy))
+                                        judge.ENCLOSE for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy))
         r += self.ladder(L, "stock", sum(a.count(w) for w in ("stone_wall", "wood_wall")))
         if a.count("axe") and a.count("pickaxe") and a.count("hoe") and (a.count("spear") or a.count("iron_sword")):
             r += u("toolkit")

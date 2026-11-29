@@ -97,10 +97,10 @@ def stamp(sim, s: Structure, x0, y0) -> int:
             sim.world.set_cell(X, Y, lv + dz, True)          # (land in a cell, put: put_land's)
             sim.placed.put(X, Y, lv + dz, p)
         elif dz == 0:
-            sim.world.set(X, Y, block=judge.ENCLOSE[1] if p == "wall" else p)
+            sim.world.set(X, Y, block=WALL_OF["stone_block"] if p == "wall" else p)
         else:
             kind = (sim.floors.get(X, Y, lv + dz) or ("plank",))[0]
-            sim.set_block(X, Y, lv + dz, kind, thing=judge.ENCLOSE[1] if p == "wall" else p)
+            sim.set_block(X, Y, lv + dz, kind, thing=WALL_OF["stone_block"] if p == "wall" else p)
     return lv
 
 

@@ -166,11 +166,15 @@ def test_a_room_it_built():
     for dx in range(-2, 3):
         for dy in range(-2, 3):
             if max(abs(dx), abs(dy)) == 2:
-                sim.set_tile(a.x + dx, a.y + dy, block="door" if (dx, dy) == (0, 2) else "wood_wall")
+                if (dx, dy) == (0, 2):
+                    sim.set_tile(a.x + dx, a.y + dy, block="door")
+                else:                                        # (a wall: two planks, nexel-worlds#463)
+                    sim.set_tile(a.x + dx, a.y + dy, block="none")
+                    sim.wall_of_blocks(a.x + dx, a.y + dy, sim.world.level(a.x + dx, a.y + dy), "plank")
             elif (dx, dy) != (0, 0):
                 sim.set_tile(a.x + dx, a.y + dy, block="none")
     sim.set_tile(a.x + 1, a.y + 1, block="bed")
-    env.ledger.placed.add("wood_wall")                       # (as if it had placed them)
+    env.ledger.placed.add("plank")                           # (as if it had placed them)
     env.step(0)
     assert {"room_built", "room_with_door", "bed_in_room"} <= env.ledger.done
     assert "roofed_room" not in env.ledger.done
