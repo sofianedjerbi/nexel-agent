@@ -1,5 +1,6 @@
-"""The `pursue` verb (#22): the goal's next step, as one game tool call - the "how" of a goal, never the "when" (the
-policy chooses pursue or anything else: flee, eat, fight back, and when to come back to it). Read from the game's own
+"""The `pursue` verb (#22): the goal's next step, as one game tool call - the "how" of the planner's goal. Live, it is
+carried out whenever it has a step, unless the body is under attack or takes one of its own acts (a meal, sleep, a blow
+back: rl/live.py, project.OWN). Read from the game's own
 tables: what a recipe takes and where it is made (tiles.RECIPES), what a block drops (tiles.BLOCKS), the server's
 own path finding (move_to).
 

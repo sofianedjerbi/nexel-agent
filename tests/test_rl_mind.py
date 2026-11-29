@@ -529,3 +529,24 @@ def test_a_drawn_plan_drives_the_body_only_while_the_planner_builds(tmp_path):
     m.building, m.salient = True, False                               # (it leaves its build itself: no second thought)
     m.apply({"goal": "free"})
     assert not m.building and not m.salient
+
+
+def test_the_bodys_own_acts_and_starving_wakes_the_planner_once(tmp_path):
+    """#150 item 2: the body's own acts stand over a goal's skill (never a plain attack or step); starving with
+    nothing to eat is told to the planner at once, once."""
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.project import CALM, OWN
+    own = {ACTIONS[i] for i in range(len(ACTIONS)) if OWN[i]}
+    assert {("eat", None, "berries"), ("sleep", None, None), ("attack", None, "back"), ("pick_up", None, None)} <= own
+    assert not any(a[0] in ("step", "craft", "place", "dig", "give") or a == ("attack", None, None) for a in own)
+    assert all(CALM[i] for i in range(len(ACTIONS)) if OWN[i])     # (its own acts are never what CALM forbids)
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.salient = False
+    m.see({"tick": 1, "self": {"hunger": 0, "inventory": {"wood": 3}}})
+    assert m.salient
+    m.salient = False
+    m.see({"tick": 2, "self": {"hunger": 0, "inventory": {"wood": 3}}})
+    assert not m.salient                                             # (once, not every look)
+    m.see({"tick": 3, "self": {"hunger": 0, "inventory": {"berries": 2}}})
+    m.see({"tick": 4, "self": {"hunger": 0, "inventory": {}}})
+    assert m.salient                                                 # (food eaten, starving again: told again)
