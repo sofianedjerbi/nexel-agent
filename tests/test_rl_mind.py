@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 
+from nexel_agent.rl.goals import Goal
 from nexel_agent.rl.mind import Mind
 
 
@@ -482,3 +483,32 @@ def test_a_line_said_to_it_wakes_the_planner_as_its_prompt_says(tmp_path):
     finally:
         live.events = saved
     assert m.salient and "woken anyway when spoken to" in m.messages({"self": {}, "tick": 0})[0]["content"]
+
+
+def test_a_drawn_plan_drives_the_body_only_while_the_planner_builds(tmp_path):
+    """#150 item 1: the project used to take the body over whenever a plan was drawn, whatever goal the planner set."""
+    import numpy as np
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.project import PURSUE
+    b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
+    asked = []
+
+    class Project:
+        def __init__(self, out):
+            self.out = out
+
+        def act(self, obs, social, build_ok):
+            asked.append(build_ok)
+            return self.out
+
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    goal, gather = Goal("stay", None, "Mira", 0, 0), Goal("gather", "wood", None, 0, 0)
+    masked = np.ones(len(ACTIONS), bool)
+    masked[b] = False
+    m.building = False
+    assert m.drive(Project((PURSUE, gather)), 7, masked, 0.0, {}, None, goal) == (7, goal) and asked == []
+    m.building = True                                                # (its build: the project gathers what it lacks)
+    assert m.drive(Project((PURSUE, gather)), 7, masked, 0.0, {}, None, goal) == (PURSUE, gather) and m.building
+    assert m.drive(Project((PURSUE, gather)), 7, masked, 5.0, {}, None, goal) == (7, goal)   # (hurt: the body's own)
+    assert m.drive(Project(None), 7, np.ones(len(ACTIONS), bool), 0.0, {}, None, goal) == (b, goal)   # (lays it)
+    assert m.drive(Project(None), 7, masked, 0.0, {}, None, goal) == (7, goal) and not m.building     # (nothing more)

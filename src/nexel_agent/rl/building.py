@@ -39,6 +39,15 @@ class Building:
             return i
         return b
 
+    def drive(self, project, i: int, mask, hurt: float, obs: dict, social, goal):
+        """(action, goal) while the planner's build is on: the project carries its choice to the end, the material the
+        build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
+        hurt: the body's own action and goal - a drawn plan never takes the body over a goal the planner set (#150)."""
+        from .actions import ACTIONS
+        b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
+        p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
+        return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
+
     def stop_building(self, why: str):
         """The building ends: told and tallied in the next facts, with how the home stands then (built)."""
         self.building, self.build_end, self.ended = False, why, f"{BUILD}: {why}"

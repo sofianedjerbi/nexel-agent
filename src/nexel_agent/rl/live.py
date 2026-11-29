@@ -26,7 +26,7 @@ from .facts import HOSTILE, Join, Say, dist, events
 from .social import SocialMemory
 from .mind import goal_text
 from .now import Now
-from .project import BUILD, CALM, PURSUE, Project
+from .project import CALM, PURSUE, Project
 from .voice import Voice
 
 POLICY = Path(__file__).resolve().parents[3] / "models/rook.npz"     # (the shipped body: models/README.md)
@@ -230,10 +230,8 @@ class LiveBody:
                 i = chose = self.pol.act(enc, self.rng, mask & CALM if mask is not None and not self.hurt else mask)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
                 if self.mind and not (self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words)):
-                    i = self.mind.steer(i, mask, self.hurt)        # (a home not begun is drawn first: rl/architect.py)
-                    p = self.project.act(obs, self.social, mask is None or bool(mask[BUILD])) if not self.hurt else None
-                    i, goal = (p[0], p[1] or goal) if p else (i, goal)       # (the project owns the body; hurt, reflexes)
-                    if not p and not self.hurt and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
+                    i, goal = self.mind.drive(self.project, i, mask, self.hurt, obs, self.social, goal)   # (its build, if it chose one)
+                    if not self.hurt and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
                         i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)
                 i = chose if ACTIONS[chose][0] == "eat" else i      # (the body's own meal stands: live trial 10, food at
                 kind = ACTIONS[i][0]                                 # 1 of 20, 30 fruit carried, a project at the helm)
