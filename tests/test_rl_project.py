@@ -359,3 +359,19 @@ def test_it_trains_on_the_choices_it_plays_with():
     assert (played(free, g, True, True) == free).all()                              # (struck: its own choice)
     talk = Goal("stay", None, "Neighbour0", 0, 0)
     assert (played(free, talk, False, False) == (free & CALM)).all()
+
+
+def test_with_played_the_sims_gather_and_craft_goals_look_further_as_the_planners_do():
+    """Live, the planner's gather and craft goals look further when none is in view (rl/mind.py); with played the
+    sim's drawn goals do the same, so the states it trains in are the ones it plays in. Without, as before."""
+    from nexel_agent.rl.core import SimEnv
+    for played_, want in ((1, True), (0, False)):
+        env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=played_)
+        seen = set()
+        env.reset(3)
+        for _ in range(60):
+            env.goals.draw()
+            g = env.goals.goal
+            if g.kind in ("gather", "craft"):
+                seen.add(bool(getattr(g, "look", False)))
+        assert seen == {want}, (played_, seen)

@@ -79,7 +79,7 @@ class SimEnv:
         self.rival = Rival(self.sim, self.a, seed, pick=self.pick_target) if self.rivals else None
         self.rival_on = False
         self.goals = Goals(self.sim, self.a, random.Random(seed * 7 + 5), lambda: [f.a.name for f in self.folk],
-                           lambda n: self.social.where.get(n), self.gamma, bool(self.mined)) if self.use_goals else None
+                           lambda n: self.social.where.get(n), self.gamma, bool(self.mined), bool(self.played)) if self.use_goals else None
         town: list = []
         self.folk = [Folk(self.sim, self.a, seed + k, f"Neighbour{k}", town) for k in range(self.n_folk)]
         town += self.folk

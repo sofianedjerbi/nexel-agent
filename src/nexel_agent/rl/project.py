@@ -33,8 +33,9 @@ def body_mask(mask, struck: bool):
 
 def played(mask, goal, struck: bool, under: bool):
     """What the body chooses among as it plays: body_mask, and while a gather or craft goal's skill has a step and
-    nothing hits it, its own acts or that skill (live.py lets nothing else stand). The sim trains on the same, so
-    the policy PPO improves is the one that plays (no learning spent on choices live never lets stand)."""
+    nothing hits it, its own acts or that skill (live.py replaces any other choice by the skill; a drawn build on hold
+    passes goal None). The sim trains on the same (SimEnv played, its goals looking further as the planner's do), so
+    the policy PPO improves is the one that plays. It restates live's CALM and forced skill: no rule of its own."""
     m = body_mask(mask, struck)
     if m is None or under or goal is None or goal.kind not in ("gather", "craft") or not m[PURSUE]:
         return m

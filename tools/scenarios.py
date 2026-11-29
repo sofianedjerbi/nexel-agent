@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from nexel_agent.rl.core import SimEnv                       # noqa: E402
 from nexel_agent.rl.goals import Goal                        # noqa: E402
 from nexel_agent.rl.npolicy import NumpyPolicy                # noqa: E402
-from nexel_agent.rl.project import BUILD, CALM, OWN, PURSUE, Project    # noqa: E402
+from nexel_agent.rl.project import BUILD, OWN, PURSUE, Project, played    # noqa: E402
 
 POLICY = Path(__file__).resolve().parents[1] / "models" / "rook.npz"
 SCENARIOS = {                                  # name: (goal kind, item, how many more in the pack)
@@ -56,8 +56,10 @@ def run_goal(pol, kind, item, n, seed, controller, budget):
     for d in range(1, budget + 1):
         enc = env.encoded()
         mask = enc["mask"]
-        if controller == "skills+own":                     # (as live: the body under CALM, its own acts stand)
-            chose = pol.act(enc, rng, mask & CALM)
+        if controller == "skills+own":                     # (as live: what it chooses among, its own acts stand)
+            hitter = env.social.hitter(env.obs)
+            goal = env.goals.goal if env.goals else None
+            chose = pol.act(enc, rng, played(mask, goal, env.hurt > 0 and hitter is not None, env.hurt > 0 or hitter is not None))
             i = chose if OWN[chose] or not mask[PURSUE] else PURSUE
         else:
             i = PURSUE if controller == "skills" and mask[PURSUE] else pol.act(enc, rng, mask)
