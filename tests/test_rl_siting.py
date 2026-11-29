@@ -26,7 +26,7 @@ def test_the_planner_is_told_the_places_and_its_choice_is_where_it_builds():
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.site_wait == "choose"
     assert 1 <= len(s.site_options) <= SHOWN
     line = told(env.obs, s)
-    assert line.startswith("Places to build in view: 1. ") and '"site": its number' in line, line
+    assert line.startswith("Places to build: 1. ") and '"site": its number' in line, line
     s.site = len(s.site_options)                                   # (it chooses the last told)
     want = tuple(s.site_options[-1][:2])
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == want and s.site_wait is None
@@ -49,7 +49,7 @@ def test_with_no_planner_the_nearest_exactly_as_site_chose_it():
 def test_live_memory_waits_for_the_planner_even_through_the_mask():
     from nexel_agent.rl.actions import legal
     from nexel_agent.rl.social import SocialMemory
-    assert SocialMemory("Rook", ("wood",)).site is None             # (live: the planner's to choose)
+    assert SocialMemory("Rook", ("wood",)).site == "nearest"        # (no planner: nearest; live with one: None)
     env = _env()
     env.social.site = None
     legal(env.obs, "S", env.social)                                  # (the mask asks the build verb every step)
@@ -64,6 +64,7 @@ def test_a_number_counts_only_against_the_list_it_was_told_and_the_places_are_di
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.home is None
     feet = [{(x + dx, y + dy) for dx, dy in HUT.clear} for x, y, _ in s.site_options]
     assert all(not a & b for i, a in enumerate(feet) for b in feet[i + 1:])   # (no two overlap)
+    told(env.obs, s)                                                 # (the list shown to the planner)
     s.site = 9                                                       # (out of range: told)
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None
     assert s.site_wait.startswith("no place 9 free: choose 1 to") and "No place 9" in told(env.obs, s)
@@ -80,3 +81,28 @@ def test_a_home_far_off_is_told_not_given_up_and_home_walks_there():
     assert step is not None and step[0] in ("move_to", "step") and s.home == (env.a.x + 400, env.a.y), step
     assert s.site_wait is None and told(env.obs, s) is None          # (on its way home: no longer told far)
 
+
+
+def test_the_list_stays_while_the_body_walks_and_the_pick_is_the_place_it_was_shown():
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    first = list(s.site_options)
+    told(env.obs, s)
+    for step in range(1, 7):                                         # (it walks east while the planner thinks)
+        env.a.x += 1
+        env.obs = env.sim.observe(env.a)
+        choose(env.obs, s, GROUND_CH, HUT, frozenset())
+        assert s.site_options == first, (step, s.site_options, first)
+    s.site = 2
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == tuple(first[1][:2])
+
+
+def test_a_number_before_the_list_was_shown_picks_nothing():
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())                  # (a list made, not yet in its facts)
+    s.site = 1
+    assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.home is None

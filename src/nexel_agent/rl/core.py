@@ -84,7 +84,6 @@ class SimEnv:
         if self.folk and rng.random() * 100 < self.shadow_pct:
             self.folk[0].shadow()
         self.social = SocialMemory(self.a.name, PACK)
-        self.social.site = "nearest"                    # (no planner in the sim: the nearest place, rl/siting.py)
         self.social.home = home
         self.build_phi = judge.Potential(self.gamma)
         if home:

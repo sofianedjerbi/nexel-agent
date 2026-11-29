@@ -25,24 +25,25 @@ def choose(obs, social, ground_ch, plan, clearable):
     valid = {p for _, p, _ in site(obs, ground_ch, plan, clearable, every=True)}
     told = getattr(social, "site_options", None) or []
     ok = [(x, y, n) for x, y, n in told if (x, y) in valid or not seen(obs, plan, x, y)]   # (still free, or unseen)
-    if isinstance(pick, int) and told:
+    if isinstance(pick, int) and told and getattr(social, "site_told", False):   # (a list it was shown, only)
         social.site = None                                   # (a number counts once, against the list it was told)
         if 1 <= pick <= len(told) and told[pick - 1] in ok:
             social.site_options, social.site_wait = None, None
             return tuple(told[pick - 1][:2])
         social.site_wait = f"no place {pick} free: choose 1 to {len(told)}" if pick > len(told) else "that place is no longer free"
     if not told or len(ok) < len(told):                      # (told once, kept while it thinks: a place gone, told anew)
-        social.site_options = distinct(site(obs, ground_ch, plan, clearable, every=True), plan) or None
+        social.site_options, social.site_told = distinct(site(obs, ground_ch, plan, clearable, every=True), plan) or None, False
     social.site = None                                       # (a pick counts only against a list it was told)
-    if not str(getattr(social, "site_wait", "") or "").startswith(("no place", "that place")):
-        social.site_wait = "choose" if social.site_options else None
+    if not social.site_options or not str(getattr(social, "site_wait", "") or "").startswith(("no place", "that place")):
+        social.site_wait = "choose" if social.site_options else None     # (none left: it looks further, untold)
     return None
 
 
 def seen(obs, plan, x, y) -> bool:
-    """Is all of the place's footprint in view?"""
-    from .site import _at
-    return all(_at(obs, "grid", x + dx, y + dy) is not None for dx, dy in plan.clear)
+    """Is all of the place's footprint where site() judges places: one ring inside the view's edge (rl/site.py)?"""
+    from nexel_worlds.sim.constants import VIEW_R
+    me = obs["self"]
+    return all(abs(x + dx - me["x"]) < VIEW_R - 1 and abs(y + dy - me["y"]) < VIEW_R - 1 for dx, dy in plan.clear)
 
 
 def distinct(places, plan) -> list:
@@ -84,7 +85,8 @@ def told(obs, social) -> str | None:
         places = "; ".join(f"{k}. {compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "")
                            for k, (x, y, n) in enumerate(social.site_options, 1))
         head = "" if why == "choose" else why[0].upper() + why[1:] + ". "
-        return f"{head}Places to build in view: {places}; to build, your goal build (or home) with \"site\": its number."
+        social.site_told = True                              # (shown: a number now counts against it)
+        return f"{head}Places to build: {places}; to build, your goal build (or home) with \"site\": its number."
     if why in ("far", "dug"):
         return ("Your home is far off" if why == "far" else "Your home's site was dug into before anything was laid") \
             + ": go home (goal home), or build a new home here (goal build with \"new_home\": true)."

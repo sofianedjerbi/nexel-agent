@@ -170,7 +170,7 @@ class LiveBody:
             self.http = httpx.AsyncClient()
             self.mind = Mind(self.a.name, self.a.persona, self.a.model_url, self.http,
                              Path(self.a.memory or f"agents/{self.a.name}/memory.json"), self.now)
-            self.mind.where, self.mind.social = self.social.where, self.social   # (the body's own memory: where it saw each person, its home)
+            self.mind.where, self.mind.social, self.social.site = self.social.where, self.social, None   # (its memory; where to live: the planner's)
             self.draft = architect.Drafting(architect.model(self.a.model_url), self.mind.path.with_name("plan.json"),
                                   self.a.persona) if getattr(self.a, "architect", 1) else None
             self.voice = self.mind.voice = Voice(self.a.name, self.a.persona, self.a.model_url, self.http,
