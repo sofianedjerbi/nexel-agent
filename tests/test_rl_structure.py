@@ -6,16 +6,21 @@ import pytest
 from nexel_agent.rl import architect, judge3d
 from nexel_agent.rl.structure import UPSTAIRS_FURNITURE, Structure, footprint
 
-HOME = {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
+HOME = {"bed": [0, 0], "torch": [1, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
 DESIGNS = {
     "house": {"width": 3, "depth": 3, "door": "south", "furniture": HOME, "roof": {"style": "gable", "eaves": "plank"}},
     "two storeys": {"width": 3, "depth": 3, "door": "south", "storeys": 2, "roof": {"style": "gable", "eaves": "plank"},
-                    "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [1, 0, 1], "chair": [0, 0, 1]}},
+                    "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "torch": [1, 0], "table": [1, 0, 1], "chair": [0, 0, 1]}},
     "round base": {"shape": "round", "radius": 4, "door": "south", "roof": False, "furniture": {"campfire": [3, 3]}},
     "round home": {"shape": "round", "radius": 3, "door": "south", "furniture": HOME, "roof": {"style": "hip", "eaves": "plank"}},
     "tower": {"width": 3, "depth": 3, "door": "south", "storeys": 3, "roof": {"style": "gable", "eaves": "plank"},
-              "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [0, 0, 1], "chair": [1, 0, 2]}},
+              "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "torch": [1, 0], "table": [0, 0, 1], "chair": [1, 0, 2]}},
 }
+
+
+# The same builds without their torches: for the tests of how a build is laid (sites, ways, stairs), where mining coal
+# for a torch (rl/mine.py) is another test's (tests/test_rl_mine.py), not a cost in their decisions.
+UNLIT = {k: {**v, "furniture": {n: a for n, a in v.get("furniture", {}).items() if n != "torch"}} for k, v in DESIGNS.items()}
 
 
 @pytest.mark.parametrize("name", DESIGNS)

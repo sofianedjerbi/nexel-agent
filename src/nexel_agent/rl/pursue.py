@@ -96,8 +96,8 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         return up                        # (down its own mine, and after something else: up first)
     if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
         tier = ORE_OF[item].tier
-        return mine(obs, item, social, dirs, craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
-                                                   tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
+        return mine(obs, item, social, dirs, lambda: craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
+                                                           tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None

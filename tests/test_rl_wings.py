@@ -9,10 +9,12 @@ from nexel_agent.rl.structure import Structure
 
 WINGS = {"T": {"shape": "wings", "wings": [[0, 0, 7, 3], [2, 3, 3, 3]], "door": "south",
                "roof": {"style": "gable", "material": "dirt", "ridge": "plank"},
-               "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [6, 0], "table": [3, 4]}},
+               "furniture": {"bed": [0, 0], "torch": [1, 0], "campfire": [2, 0], "chest": [6, 0], "table": [3, 4]}},
          "cross": {"shape": "wings", "wings": [[0, 2, 7, 3], [2, 0, 3, 7]], "door": "south",
                    "roof": {"style": "hip", "material": "plank", "eaves": "stone_block"},
-                   "furniture": {"bed": [2, 2], "campfire": [4, 2], "chest": [3, 0], "table": [0, 3]}}}
+                   "furniture": {"bed": [2, 2], "torch": [3, 2], "campfire": [4, 2], "chest": [3, 0], "table": [0, 3]}}}
+UNLIT = {k: {**v, "furniture": {n: a for n, a in v.get("furniture", {}).items() if n != "torch"}} for k, v in WINGS.items()}
+# (the same without their torches: for how a build is laid, tests/test_rl_project.py - test_rl_structure.py UNLIT)
 
 
 @pytest.mark.parametrize("name", WINGS)

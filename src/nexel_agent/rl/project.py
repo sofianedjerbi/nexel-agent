@@ -8,8 +8,9 @@ set every 20 s, with the learned body (paid for crafting every thing once) actin
 from collections import Counter
 
 import numpy as np
+from nexel_worlds.ores import ORE_OF
 
-from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES
+from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES, TORCHES
 
 from .actions import ACTIONS
 from .goals import Goal
@@ -23,7 +24,8 @@ CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (what the learned bo
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "wood_wall", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
-_BUILT = {b.char for b in BLOCKS if b.name in set(PLACEABLE.values())}
+_BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values()}}   # (a torch hung on a wall too:
+#   not the land's - a house to light went looking for torches growing, 1089 decisions)
 LAND = {k for k, chars in DROPS.items() if chars - _BUILT}      # (what the land gives: a tree wood, a rock stone - not
                                                                 # a wall dug back up)
 
@@ -94,7 +96,7 @@ class Project:
         self.item = None
         plan = plan_of(social)
         need = lacking(plan, laid_by(obs, social, plan), inv) if getattr(social, "home", None) else Counter()
-        need = Counter({k: n for k, n in need.items() if DROPS.get(k)})    # (earth, stone blocks: dug from the land,
+        need = Counter({k: n for k, n in need.items() if DROPS.get(k) or k in ORE_OF})    # (ore: mined; earth, stone blocks: dug from the land,
         if need and getattr(social, "stored", False) and build_ok:
             return BUILD, None                  # (what it stored in its chest: taken back by the build verb first)
         if not need or social.home is None:     # not gathered yet - #89; all in the pack: the builder lays it, as

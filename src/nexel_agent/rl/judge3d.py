@@ -142,7 +142,7 @@ def judge_at(sim, s: Structure, x0, y0, lv) -> dict:
             "storeys": [r and {k: r[k]["failed"] for k in r} for r in per]}
 
 
-WHY = {"roofed": "not covered (a floor or the roof over it)", "lit": "no light (a campfire)", "bed": "no bed",
+WHY = {"roofed": "not covered (a floor or the roof over it)", "lit": "no light inside: torches hung on its walls (a roofed home's campfire stands outside, by the door)", "bed": "no bed",
        "chest": "no chest", "seat": "no table or chair", "roof_over": "the roof stops at the walls",
        "closed": "the walls do not close it", "door": "no door in its walls",
        "reachable": "a piece is not reached on foot from its door (furniture blocks the way)",
@@ -187,7 +187,9 @@ def built(spec, seed=5, picks=800) -> dict:
     from .plan import of_structure
     from .dug import design_of
     s = design_of(spec)
-    kit = Counter("stone_wall" if p == "wall" else p for *_, p in s.cells() if p != "dig")
+    from .project import AS_ITEM
+    kit = Counter("stone_wall" if p == "wall" else AS_ITEM.get(p, p) for *_, p in s.cells() if p != "dig")   # (a floor
+    #   is laid with planks: a pack of "floor" laid it with the roof's planks, and the roof stood short - torch-lit homes)
     kit["pickaxe"] = 1
     kit.pop("till", None)
     kit["hoe"] = 1

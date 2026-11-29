@@ -8,8 +8,7 @@ piece is made of (tiles.RECIPES, through pursue: a piece the pack lacks is made,
 is laid already (the observation's grid, and its roofs). Its one memory is where the home is: social.home, chosen once,
 on flat open ground near where it stands. None: no step to take now (nowhere flat in view, nothing it can lay or make).
 
-The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan: its
-pieces from the grid's top-left and the floor tiles it is laid from, each piece from the nearest one in reach."""
+The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
 import math
 
@@ -23,6 +22,7 @@ from .chest import from_chest, to_chest
 from .mine import out as mine_out
 from .pile import to_pile
 from .floor import FLOORS
+from .hearth import TORCH_CH, placed
 from .judge import ENCLOSE
 from .social import laid_as
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
@@ -88,7 +88,7 @@ def laid(obs, X, Y, piece) -> bool:
         return ch in TILLED_CH or ch in SOWN_CH
     if piece == "seed":
         return ch in SOWN_CH
-    return ch in WALL_CH if piece == "wall" else ch in DOOR_CH if piece == "door" else ch == CH.get(piece)
+    return ch in WALL_CH if piece == "wall" else ch in DOOR_CH if piece == "door" else ch in TORCH_CH if piece == "torch" else ch == CH.get(piece)
 
 
 def next_step(obs, social, *, ground_ch, tool_for, dirs):
@@ -175,9 +175,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if piece != "dig" and (_item(piece, inv) is None or inv.get(piece, 0) < getattr(plan, "flights", {}).get((dx, dy), 0)):
             if (step := from_chest(obs, social, hx, hy, land, plan, is_laid, open_)) is not None:
                 return step                                  # (what it stored at home: taken back first)
-            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social))):
+            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social)):
                 return step                                  # (no hoe: one made)
-            step = next((s for w in (WALLS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social)))), None)
+            step = next((s for w in (WALLS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social))), None)
             if step is not None:
                 return step
             continue
@@ -296,5 +296,5 @@ def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0) -> list:
             continue
         left[item] -= 1
         going.add(cell)
-        out.append((X, Y, item) if dz <= 0 or (piece == "roof" and dz == STOREY) else (X, Y, item, land + dz))
+        out.append(placed(plan, cell, X, Y, item, land))   # (a torch hung on the wall beside it: rl/hearth.py)
     return out
