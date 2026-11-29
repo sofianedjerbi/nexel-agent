@@ -3,8 +3,8 @@ to, asked, hit, given something) one small local model is given the facts - what
 text the words get: rl/voice.py Now), what it carries, its own standing aims and how far it is from each, the goal it
 is on and since when, what happened between it and each person (outcomes only) - and answers with JSON: the next goal
 for the policy, who with, what item, a line to say, its aims, who it calls an ally, what someone told it a thing
-takes (the game's own recipes it reads itself; a person is who it asks for the rest); aims, allies, the records and
-what it was told are kept in memory.json across sessions. Whether to do what someone asks, to refuse, to team up or to
+takes (the game's own recipes it reads itself; a person is who it asks for the rest), a note of its own; aims, allies,
+the records, what it was told and its notes (rl/notes.py) are kept in memory.json across sessions. Whether to do what someone asks, to refuse, to team up or to
 break off is the model's call from those facts; nothing here says what to do when. The policy pursues the goal and
 answers danger by itself, at its own pace (rl/live.py)."""
 
@@ -18,6 +18,7 @@ from nexel_worlds.tiles import RECIPES
 from .facts import Attack, Give, Say, counted, dist, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
+from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge
 from .pursue import DROPS
@@ -52,6 +53,7 @@ class Mind(Building):
         mem = json.loads(self.path.read_text()) if self.path.exists() else {}
         self.aims = list(mem.get("aims", []))                  # what it wants to own or build, its own choice
         self.agenda = Agenda(mem.get("agenda", []))            # goals set aside, kept across sessions too
+        self.notes = Notes(mem.get("notes", []))               # what it chose to remember, in its own words
         self.told = dict(mem.get("told", {}))                  # item: what a person told it that takes, in their words
         self.now = now or Now(name)       # (what is happening to it: fed by the live body; it keeps the records)
         self.relations = self.now.relations                  # name: {ally, record}
@@ -164,8 +166,7 @@ class Mind(Building):
             lines += [line] if line else []                    # (night coming; its things where it fell: rl/pile.py)
         if self.ended:
             lines.append(f"Your last goal: {self.ended}.")
-        if aside := self.agenda.line():
-            lines.append(aside)
+        lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")
@@ -225,7 +226,7 @@ class Mind(Building):
                 '{"why": "one sentence first: what you want most now, and the quickest way to it from these facts", '
                 '"aims": ["1 to 3 items you want to own or build, from your character (kept: repeat them, or change them)"], '
                 '"goal": "gather|craft|give|ask|stay|help|avoid|build|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "build": "the build you want, in your own words (what, how big, its roof, of what): your body builds it to the end, gathering what it takes; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", '
-                '"relation_update": {"PERSON": {"ally": true|false}}, '
+                '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, a few words, or empty", "forget": [numbers of your notes no longer true], '
                 '"learned": {"ITEM": {"by": "who told you", "what": "what they said it takes or where it is found, short"}}}. '
                 "The line you say, if any: " + CHAT_STYLE)
         return [{"role": "system", "content": sys_}, {"role": "user", "content": self.facts(obs) + "\n/no_think"}]
@@ -285,6 +286,7 @@ class Mind(Building):
             aims = [k for a in said for k in named(a, [*self.now.items, HOME])] if self.now.items else \
                 [HOME if a.strip().lower() == HOME else item_name(a) for a in said]
             self.aims = list(dict.fromkeys(a for a in aims if a))[:3]   # game's items it names; a phrase is no item)
+        self.notes.write(d.get("note"), d.get("forget"))
         for who, upd in (d.get("relation_update") or {}).items():
             who = self.names.get(str(who).lower())              # (people it has seen only)
             if isinstance(upd, dict) and who and "ally" in upd:
@@ -294,5 +296,5 @@ class Mind(Building):
             if by and by != self.name and item_name(item) and str(t.get("what") or "").strip():
                 self.told[item_name(item)] = f'{by}: "{str(t["what"]).strip()[:80]}"'
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"aims": self.aims, "agenda": self.agenda.saved(), "people": self.relations, "told": self.told,
+        self.path.write_text(json.dumps({"aims": self.aims, "agenda": self.agenda.saved(), "people": self.relations, "told": self.told, "notes": self.notes.saved(),
                                          **({"home": list(self.home)} if self.home else {})}, indent=1))
