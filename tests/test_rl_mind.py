@@ -574,12 +574,30 @@ def test_sleep_and_store_are_the_planners_goals(tmp_path):
             raise AssertionError("the project gathers nothing while it stores")
     ok, shut = np.ones(len(ACTIONS), bool), np.ones(len(ACTIONS), bool)
     shut[BUILD] = False
-    assert m.drive(Never(), 7, ok, 0.0, {"self": {"inventory": {"wood": 50}}}, m.social, None) == (BUILD, None)
-    m.salient = False
-    assert m.drive(Never(), 7, shut, 0.0, {"self": {"inventory": {"wood": 50}}}, m.social, None) == (7, None)
-    assert not m.building and m.salient and "no chest of yours within reach to store the wood in" in m.ended
-    m.apply({"goal": "store", "item": "wood", "n": 30})
-    m.drive(Never(), 7, ok, 0.0, {"self": {"inventory": {"wood": 20}}}, m.social, None)
-    assert not m.building and "stored the wood in your chest" in m.ended and m.social.store is None
+    wood = {"self": {"x": 0, "y": 0, "inventory": {"wood": 50}}}
+    assert m.drive(Never(), 7, ok, 0.0, wood, m.social, None) == (7, None)   # (no home: told, nothing sited or dug)
+    assert not m.building and "you have no chest laid in your home" in m.ended and m.social.store is None
+    chest = (0, 0, 0, "chest")
+    m.social.home, m.social.plan = (1, 1), SimpleNamespace(cells=[chest])
+    import nexel_agent.rl.build as build
+    real = build.laid_by
+    build.laid_by = lambda obs, social, plan: (lambda c: c == chest)
+    try:
+        m.apply({"goal": "store", "item": "wood", "n": 30})
+        assert m.drive(Never(), 7, ok, 0.0, wood, m.social, None) == (BUILD, None)
+        m.salient = False
+        assert m.drive(Never(), 7, shut, 0.0, wood, m.social, None) == (7, None)
+        assert not m.building and m.salient and "your chest cannot be reached from here" in m.ended
+        m.apply({"goal": "store", "item": "wood", "n": 30})
+        m.social.put = 30
+        m.drive(Never(), 7, ok, 0.0, {"self": {"x": 0, "y": 0, "inventory": {"wood": 20}}}, m.social, None)
+        assert not m.building and "stored 30 wood in your chest" in m.ended and m.social.store is None
+        m.apply({"goal": "store", "item": "stone"})                     # (none carried: told so, not "stored")
+        m.drive(Never(), 7, ok, 0.0, wood, m.social, None)
+        assert "you carry no stone to store" in m.ended
+        m.apply({"goal": "store"})                                      # (no item: no store, no build)
+        assert not m.building and m.social.store is None
+    finally:
+        build.laid_by = real
     m.apply({"goal": "gather", "item": "wood"})
     assert m.social.rest is False and m.social.store is None

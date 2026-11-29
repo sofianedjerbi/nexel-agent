@@ -45,19 +45,30 @@ class Building:
         hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
         from .project import BUILD as b
         if self.building and not hurt and (st := getattr(social, "store", None)):    # (its store: the build verb stores)
-            if (obs.get("self") or {}).get("inventory", {}).get(st[0], 0) <= st[1]:
-                social.store = None
-                self.stop_building(f"stored the {st[0]} in your chest", wake=True)
-            elif mask is not None and not mask[b]:
-                self.stop_building(f"no chest of yours within reach to store the {st[0]} in", wake=True)
-            else:
+            why = self.storing(obs, social, st, mask is None or bool(mask[b]))
+            if why is None:
                 return b, goal
+            social.store = None
+            self.stop_building(why, wake=True)
             return i, goal
         p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
         if p is None and self.building and not hurt and getattr(project, "stuck", None) and mask is not None and not mask[b]:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
+
+    @staticmethod
+    def storing(obs, social, st, can) -> str | None:
+        """None while its store goes on; else how it ended, as the game has it (stored counts what it took)."""
+        from .build import FAR, laid_by, plan_of
+        me, (item, keep), plan, put = obs.get("self") or {}, st, plan_of(social), getattr(social, "put", 0)
+        if social.home is None or not any(c[3] == "chest" and laid_by(obs, social, plan)(c) for c in plan.cells):
+            return "you have no chest laid in your home to store in"
+        if max(abs(social.home[0] - me.get("x", 0)), abs(social.home[1] - me.get("y", 0))) > FAR:
+            return "your home is too far to store anything in its chest from here"
+        if me.get("inventory", {}).get(item, 0) <= keep:
+            return f"stored {put} {item} in your chest" if put else f"you carry no {item} to store"
+        return None if can else "your chest cannot be reached from here"
 
     def stop_building(self, why: str, wake: bool = False):
         """The building ends: told and tallied in the next facts, with how the home stands then (built). Ended by the

@@ -31,6 +31,7 @@ def test_nothing_is_stored_unasked_and_what_the_planner_says_is():
     _store(env, "wood", 16)
     X, Y, kept = _chest(env)
     assert kept.get("wood") and env.a.inventory["wood"] == 16 and set(kept) == {"wood"}, (kept, dict(env.a.inventory))
+    assert env.social.put == kept["wood"]                            # (what the game took, as the planner is told)
     assert env.a.inventory.get("berries") == 30 and env.social.stored
 
 
@@ -63,4 +64,4 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     _, _, now = _chest(env)
     assert all(env.sim.put_at(wx, wy, z) for z in (lv + 1, lv + 2)), [env.sim.floors.get(wx, wy, z) for z in (lv + 1, lv + 2)]   # (laid again,
     assert set(picks) == {BUILD} and len(picks) < 20, picks            # from the chest: never off to gather wood)
-    assert now.get("wood", 0) < kept["wood"] and env.a.inventory["wood"] > 0   # (taken out; not put back unasked)
+    assert not now and not env.social.stored and env.a.inventory["wood"] > 0   # (all taken out; not put back unasked)

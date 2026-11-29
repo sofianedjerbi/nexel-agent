@@ -42,6 +42,7 @@ class SocialMemory:
         self.pile = None                      # (x, y) where it fell, its things on the ground there (rl/pile.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
+        self.rest, self.store, self.put = False, None, 0   # the planner's: home (its bed), store (item, keep), stored so far
         self.began: dict = {}                 # name: who struck the first blow of the incident with them
         self.drops: dict = {}                 # name: [(tick, items)] they let fall lately (facts.handed)
         self.where: dict = {}                 # each person: where I last saw them, (x, y, hp)
@@ -154,6 +155,7 @@ class SocialMemory:
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
             self.stored = tool == "store" or bool(args.get("item"))
+            self.put += int(args.get("n") or 0) if tool == "store" else 0     # (what the game took, for the planner's store)
         if tool == "place" and ok and "x" in args:          # (what it laid where the view does not show: rl/build.py)
             if args.get("item") == "stairs":
                 self.up_laid.add((args["x"], args["y"], "stairs"))
