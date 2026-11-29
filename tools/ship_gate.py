@@ -109,7 +109,8 @@ def main():
     ap.add_argument("--env", nargs="*", default=[], help="k=v for the eval envs (as in train.py)")
     a = ap.parse_args()
     t0 = time.time()
-    ep = ["ep_ticks=9000", "death_ends=1", *a.env]           # (as train.py's held-out checks: 0.75 day, death ends it)
+    ep = ["ep_ticks=9000", "death_ends=1", "played=1", *a.env]   # (as train.py's held-out checks: 0.75 day, death ends
+    #   it, the body choosing among what live lets stand: rl/project.py played)
     lush = PipeVecEnv(a.envs, env_args=ep)
     like = PipeVecEnv(a.envs, env_args=[*ep, "thin_pct=100"])
     names_from(lush)

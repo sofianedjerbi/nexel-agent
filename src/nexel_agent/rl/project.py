@@ -31,11 +31,22 @@ def body_mask(mask, struck: bool):
     return mask if mask is None or struck else mask & CALM
 
 
+def played(mask, goal, struck: bool, under: bool):
+    """What the body chooses among as it plays: body_mask, and while a gather or craft goal's skill has a step and
+    nothing hits it, its own acts or that skill (live.py lets nothing else stand). The sim trains on the same, so
+    the policy PPO improves is the one that plays (no learning spent on choices live never lets stand)."""
+    m = body_mask(mask, struck)
+    if m is None or under or goal is None or goal.kind not in ("gather", "craft") or not m[PURSUE]:
+        return m
+    return m & PLAYED
+
+
 OWN_KINDS = ("eat", "sleep", "wear", "pick_up")          # the body's own acts: its choice stands over a goal's skill (a
 OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTIONS])   # meal, sleep, armour, a pile
 #                                                          at its feet, a blow back; never a plain attack, a step, or a
 #                                                          gift - who gets what is the planner's call)
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
+PLAYED = OWN | (np.arange(len(ACTIONS)) == PURSUE)   # (a gather or craft goal's moment: its own acts, or the skill)
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
 _BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *WALL_OF.values()}}   # (a torch

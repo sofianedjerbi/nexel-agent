@@ -204,7 +204,8 @@ def main():
     torch.set_num_threads(2)
     out = ROOT / a.run
     out.mkdir(parents=True, exist_ok=True)
-    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}", f"gamma={a.gamma}"] + a.env
+    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}", f"gamma={a.gamma}", "played=1"] + a.env   # (as
+    #   it plays: rl/project.py played; --env played=0 trains on every legal act)
     live = [f"live_seed={a.live_seed}", f"live_pct={a.live_pct}"] if a.live_seed >= 0 else []
     env = PipeVecEnv(a.envs, rng_seed=hash(a.run) % 1000, env_args=ep + live + [f"thin_pct={a.thin_pct}", f"gear_pct={a.gear_pct}", f"home_pct={a.home_pct}"])
     ev = PipeVecEnv(a.eval_envs, env_args=ep)                                       # (held-out worlds as they are)
