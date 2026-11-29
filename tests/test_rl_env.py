@@ -289,3 +289,76 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
     assert (args.get("x"), args.get("y")) == (a.x + dx, a.y + dy), args
     env.step(idx("sleep"))
     assert "sleep_bed" in env.ledger.done, (dx, dy, env.ledger.done)
+
+
+
+
+def _lay(env, x, y, z, item):
+    """A piece laid with the game's own place, and kept in mind as the env keeps it (social.achieved)."""
+    a, args = env.a, {"x": x, "y": y, "z": z, "item": item}
+    a.inventory[item] = a.inventory.get(item, 0) + 1
+    act = env.sim.submit(a, "place", dict(args))
+    while act.result is None:
+        env.sim.step()
+    assert act.result.get("ok"), (args, act.result)
+    env.social.achieved("place", args, True, env.sim.tick, 99.0)
+
+
+@pytest.mark.parametrize("item,high,climbs", [("plank", 2, True), ("plank", 3, False), ("stone_block", 3, True)])
+def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, high, climbs):
+    """The game digs a built cell (a plank, a roof) only with nothing on top of it (sim/storeys.py "take the block on
+    top of it first"); the climb digs ahead at head height, so its own plank wall three high is refused, dig and jump
+    both (r68: 3020 refused digs in 21 episodes, all at its own house). Stone and earth laid are land, as the land a
+    pit or a hill is: climbed at any height. After a climb's dig took its top plank, that plank is no longer kept."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    for ty in (y, y - 1):                                            # (the wall in front, and the tile behind it)
+        sim.set_tile(x, ty, block="none")                            # (its flower picked: nothing in the way)
+        for z in range(z0 + 1, z0 + high + 1):
+            _lay(env, x, ty, z, item)
+    env.obs = sim.observe(a)
+    env.social.see(env.obs)                                          # (as each step of the env sees)
+    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (item, high, env.social.built)
+    fails = env.ledger.counts["fails"]
+    env.step(idx("climb_N"))                                         # (asked anyway: what the game does)
+    assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
+    if climbs and item == "plank":
+        assert (x, y, z0 + 2) not in env.social.built and (x, y, z0 + 2, "block") not in env.social.up_laid
+        assert (x, y - 1, z0 + 2) in env.social.built and (x, y - 1, z0 + 2, "block") in env.social.up_laid   # (stands)
+
+
+def _do(env, tool, args):
+    """A tool sent as the env sends it: from its last look, the result told (achieved), then the next look."""
+    sim, a = env.sim, env.a
+    env.social.see(sim.observe(a))
+    act = sim.submit(a, tool, dict(args))
+    while act.result is None:
+        sim.step()
+    res = act.result
+    env.social.achieved(tool, args, bool(res.get("ok")), sim.tick, 99.0, res.get("to"), res.get("cell"), res.get("error"))
+    env.obs = sim.observe(a)
+    env.social.see(env.obs)
+    return res
+
+
+def test_its_own_dig_forgets_the_block_the_game_took_and_only_that():
+    """A plank dug with no height named (the game picks it) is forgotten; a dig that took the chair standing on a
+    plank keeps the plank, which stands (the game's event says what went: storeys.py take_block)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    sim.set_tile(x, y, block="none")
+    for z in (z0 + 1, z0 + 2):
+        _lay(env, x, y, z, "plank")
+    assert _do(env, "dig", {"dir": "N"}).get("ok")
+    gone = [z for z in (z0 + 1, z0 + 2) if sim.floors.get(x, y, z) is None]
+    assert gone and all((x, y, z) not in env.social.built for z in gone), (gone, env.social.built)
+    assert all((x, y, z) in env.social.built for z in (z0 + 1, z0 + 2) if z not in gone)
+    top = max(z for z in (z0 + 1, z0 + 2) if z not in gone)
+    sim.set_block(x, y, top, "plank", "chair", by=a)                # (a chair stood on its plank: the cell's own thing)
+    res = _do(env, "dig", {"dir": "N", "z": top})
+    assert res.get("ok") and "chair" in (res.get("got") or {}), res
+    assert sim.floors.get(x, y, top) is not None and (x, y, top) in env.social.built, (sim.floors.get(x, y, top), env.social.built)
