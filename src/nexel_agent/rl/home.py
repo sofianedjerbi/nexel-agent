@@ -17,17 +17,27 @@ from . import judge
 from .actions import LEVEL
 from .build import HUT, WALLS, plan_of
 from .facts import compass, counted
+from .walls import HIGH, WALL_OF
 
 _BLOCK, _GROUND = {b.name for b in BLOCKS}, {g.name for g in GROUNDS}
 NIGHT, SOON_S = .75, 300     # night: the day's last quarter (the game's is_night: glooms patrol); told from 5 min before
-PIECE_ITEM = {"wall": "wood_wall", "door": "door", "roof": "roof"}     # (the blueprint's pieces as items; furniture is its own)
+PIECE_ITEM = {"wall": "plank", "door": "door", "roof": "roof"}     # (a wall: its blocks, planks - rl/walls.py)     # (the blueprint's pieces as items; furniture is its own)
+
+
+def mine_walls(obs, social):
+    """(the blocks it laid, its home's floor): its own walls of blocks, as it knows them (the view shows a tile's top)."""
+    if social is None or not getattr(social, "home", None):
+        return set(), None
+    from .build import home_level
+    return getattr(social, "up_laid", set()), home_level(obs, social, plan_of(social))
 
 
 class Seen:
     """The observation as a world, for the judge: block, ground, roof and level of a tile in view."""
 
-    def __init__(self, obs: dict):
+    def __init__(self, obs: dict, social=None):
         me, legend = obs["self"], obs.get("legend") or {}
+        self.up, self.floor = mine_walls(obs, social)
         self.x0, self.y0 = me["x"] - VIEW_R, me["y"] - VIEW_R
         self.names = [[legend.get(ch, "") for ch in row] for row in obs.get("grid") or []]
         self.heights, self.roofs = obs.get("heights"), obs.get("roofs")
@@ -38,6 +48,8 @@ class Seen:
 
     def block(self, x, y):
         n = self._at(self.names, x, y)
+        if n not in _BLOCK and self.floor is not None and all((x, y, self.floor + h, "block") in self.up for h in HIGH):
+            return WALL_OF["plank"]                     # (a wall of its own, its blocks laid: under a roof, none is seen)
         return n if n in _BLOCK else "none"
 
     def ground(self, x, y):
@@ -63,7 +75,7 @@ def stands(world, x, y, piece) -> bool:
 def lacks(obs: dict, home, social=None) -> dict:
     """What the home still lacks, beyond the pack: the blueprint's pieces not standing, as items, those not carried
     made of what their recipe takes (one step down: wood, fiber, stone), all as {item: n}."""
-    world, have = Seen(obs), dict((obs.get("self") or {}).get("inventory") or {})
+    world, have = Seen(obs, social), dict((obs.get("self") or {}).get("inventory") or {})
     pieces: dict = {}
     plan = plan_of(social)
     if plan is not HUT and social is not None and getattr(social, "home", None):   # (a drawn build: each cell not done)
@@ -79,7 +91,7 @@ def lacks(obs: dict, home, social=None) -> dict:
         for dx, dy, p in plan.pieces:
             if not stands(world, home[0] + dx, home[1] + dy, p):
                 item = PIECE_ITEM.get(p, p)
-                pieces[item] = pieces.get(item, 0) + 1
+                pieces[item] = pieces.get(item, 0) + (len(HIGH) if p == "wall" else 1)    # (a wall: its two blocks)
     out: dict = {}
     for item, n in pieces.items():
         short, r = n - have.get(item, 0), RECIPES.get(item)
@@ -98,7 +110,7 @@ def reading(obs: dict, home, social=None) -> dict:
     """What the judge and the blueprint say of the home, as facts (what told() words, and the brain view shows):
     {"at", "where", "far": out of sight, "verdict": v1 (rl/judge.py verdict, its report left out), "told": v1 in words,
     "sense", "looks": v2 and v3 ({"grade", "of", "failed"}, a closed home only), "lacks": {item: n}}."""
-    me, world = obs["self"], Seen(obs)
+    me, world = obs["self"], Seen(obs, social)
     x, y = home
     r = {"at": [x, y], "where": compass(x - me["x"], y - me["y"]),
          "far": max(abs(x - me["x"]), abs(y - me["y"])) > VIEW_R - 2}
@@ -167,7 +179,7 @@ def day(obs: dict, home, social=None) -> str | None:
         return f"{when}; you have no home to go to: a bed is where you wake after dying."
     me = obs["self"]
     where = compass(home[0] - me["x"], home[1] - me["y"])
-    world = Seen(obs)
+    world = Seen(obs, social)
     has = any(stands(world, home[0] + dx, home[1] + dy, p) for dx, dy, p in plan_of(social).pieces if p == "bed") or \
         judge.report(world, *inside(home, social)).get("contents", {}).get("bed", 0) > 0
     bed = "a bed" if has else "no bed yet: aim for one, and sleep in it"

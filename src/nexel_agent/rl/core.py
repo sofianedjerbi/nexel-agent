@@ -51,6 +51,11 @@ class SimEnv:
         self.thin_pct = thin_pct          # the share of starts laid out like the live save near its players (thin_land)
         self.sim = None
 
+    def ground(self, home):
+        """The world as the judge reads a home's ground storey: walls of blocks as walls (rl/judge3d.py GroundView)."""
+        from .judge3d import GroundView
+        return GroundView(self.sim, self.sim.world.level(*home) if home else 0)
+
     def reset(self, seed: int):
         rng = random.Random(seed)
         world = self.live_seed if self.live_seed >= 0 and rng.random() * 100 < self.live_pct else seed
@@ -81,7 +86,8 @@ class SimEnv:
         self.social.home = home
         self.build_phi = judge.Potential()
         if home:
-            self.build_phi.prime(self.sim.world, home)
+            self.social.up_laid |= starts.laid_walls(self.sim, home)     # (its walls, blocks it laid: rl/walls.py)
+            self.build_phi.prime(self.ground(home), home)
         self.piles, self.taken, self.struck = {}, {}, {}           # packs dropped by people who died here, what it picked up of them
         self.sim.listeners.append(self.on_event)
         self.t0 = self.sim.tick
@@ -212,7 +218,7 @@ class SimEnv:
             L.counts["visit_" + self.rival.outcome] = L.counts.get("visit_" + self.rival.outcome, 0) + 1
             self.rival.outcome = None
         r += self.marks.update(L, lost > 0, died)
-        r += self.build_phi.step(sim.world, self.social.home, (a.x, a.y), results)     # (rl/judge.py)
+        r += self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)     # (rl/judge.py)
         if self.social.traded_back():
             r += L.unlock("traded")
         self.last = i

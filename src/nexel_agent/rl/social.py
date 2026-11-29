@@ -7,7 +7,7 @@ from nexel_worlds.sim.constants import SAY_R, sec
 from . import pile
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
 
-CELL_ITEMS = ("plank", "roof", "stone_block", "dirt")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
+CELL_ITEMS = ("plank", "roof", "stone_block", "dirt", "wall")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
 
 
 def laid_as(item) -> str:
@@ -49,6 +49,10 @@ class SocialMemory:
         tick, me = obs["tick"], obs.get("self") or {}
         if "x" in me:
             pile.seen(self, obs)                  # (where it fell, its deaths gone up: its things lie there - rl/pile.py)
+            for ev in obs.get("events") or []:     # (a block taken away, heard: no longer laid - a wall of its own knocked
+                if ev.get("type") == "floor" and ev.get("kind") is None and "dx" in ev:      # down under its roof, #141)
+                    x, y = me["x"] + ev["dx"], me["y"] + ev["dy"]
+                    self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):

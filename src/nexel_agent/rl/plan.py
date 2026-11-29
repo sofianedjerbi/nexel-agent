@@ -8,7 +8,7 @@ from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.storeys import STOREY
 
 R = reach_of("use")                 # (the game's reach: its table's and a tile of lead, height counted)
-BLOCKS = ("plank", "roof", "stone_block", "dirt")      # what goes in a cell (stone and earth: land in a cell, up a
+BLOCKS = ("plank", "roof", "stone_block", "dirt", "wall")      # what goes in a cell (stone and earth: land in a cell, up a
 #                                                       storey only); the rest stands on the land or on a block
 SHELL = ("wall", "door", "fence")
 
@@ -17,7 +17,8 @@ class Plan:
     def __init__(self, cells, stands, spare=(), clear=None, from_=None, ways=None, part=None):
         self.cells, self.stands, self.spare = list(cells), tuple(stands), tuple(spare)
         self.from_, self.ways = dict(from_ or {}), dict(ways or {})   # (a stand: the cells that open the way to it)
-        ground = [(x, y) for x, y, z, p in self.cells if z == 0] + [(x, y) for x, y, z in self.stands if z == 0]
+        ground = [(x, y) for x, y, z, p in self.cells if z == 0 or (p == "wall" and z < STOREY)] + \
+            [(x, y) for x, y, z in self.stands if z == 0]                    # (a wall's tile is the site's: its blocks over it)
         self.clear = set(clear) if clear is not None else set(ground)
         self.rim = {(x + i, y + j) for x, y in self.clear for i in (-1, 0, 1) for j in (-1, 0, 1)} - self.clear
         self.under = {(x, y, z) for x, y, z, p in self.cells if p in BLOCKS}   # (a block on one: laid after it)
@@ -26,13 +27,13 @@ class Plan:
         self.part = dict(part or {})                          # (a compound's: which part a cell is of)
         self.shells = {}                                      # ((part, dz): its walls and doors at that height)
         for c in self.cells:
-            if c[3] in SHELL:
-                self.shells.setdefault((self.part.get(c, 0), c[2]), []).append(c)
+            if c[3] in SHELL:                                 # (a wall's blocks: its storey's, at the floor they stand on)
+                self.shells.setdefault((self.part.get(c, 0), c[2] - c[2] % STOREY if c[3] == "wall" else c[2]), []).append(c)
 
     @property
     def pieces(self) -> list:
         """(dx, dy, piece) of what is laid on the land and the roof over it (the hut's terms: rl/home.py, judge.laid)."""
-        return [(x, y, p) for x, y, z, p in self.cells if z == 0 or (p == "roof" and z == STOREY)]
+        return [(x, y, p) for x, y, z, p in self.cells if z == 0 or (p == "roof" and z == STOREY) or (p == "wall" and z == 1)]   # (a wall once)
 
     @property
     def ground(self) -> list:
@@ -92,7 +93,8 @@ class Plan:
 
 def of_pieces(pieces, stands, spare=()) -> Plan:
     """A plan on the land, from (dx, dy, piece): the hut's, a grid's. Its roof goes a storey over the land."""
-    return Plan([(x, y, STOREY if p == "roof" else 0, p) for x, y, p in pieces], [(x, y, 0) for x, y in stands],
+    from .walls import raised
+    return Plan(raised([(x, y, STOREY if p == "roof" else 0, p) for x, y, p in pieces]), [(x, y, 0) for x, y in stands],
                 [(x, y, 0) for x, y in spare])
 
 

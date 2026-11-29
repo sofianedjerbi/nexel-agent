@@ -8,8 +8,7 @@ rectangle or a round, drawn by code and laid as the game builds up (nexel_worlds
                   stepping up a layer a row to a ridge along its long side, or a hip stepping up on all four (a dome
                   on a round); shingles, planks, stone or earth blocks, the eaves and the ridge in another if chosen
 
-A cell is (dx, dy, dz, piece): dz the layers over the home's land, a thing standing there or a block in that cell, in
-the order the game holds them (over the walls first, then each beside one laid). Judged storey by storey (rl/judge.py)."""
+A cell is (dx, dy, dz, piece): dz the layers over the home's land, a thing or a block there, in the order the game holds them."""
 
 import math
 
@@ -19,6 +18,7 @@ from nexel_worlds.tiles import PLACEABLE
 from . import blueprint as bp
 from .floor import with_floor
 from .hearth import yard
+from .walls import raised
 from .wings import gable as _gable, wings as _wings
 
 SHAPES = ("rect", "round", "wings")      # (wings: rectangles joined, an L, a T, a cross)
@@ -135,7 +135,7 @@ class Structure:
             under = {p for p, t in self.storeys[-1].items() if t in ("wall", "door")}
             out += [(x, y, STOREY * self.n + i, m) for i, layer in enumerate(self.layers(_held(_around(foot), under)))
                     for x, y, m in layer]
-        return out
+        return raised(out)                               # (each wall its two blocks: rl/walls.py)
 
     def layers(self, base) -> list:
         """The roof's layers, the lowest first: [[(x, y, material)]]. Flat, one; a gable, each a row in from the long
@@ -170,8 +170,8 @@ class Structure:
         return [layer for layer in out if layer]
 
     def cost(self) -> int:
-        """The walls and blocks it takes (floors, roof): what is gathered and made most."""
-        return sum(p == "wall" or p in ROOF_MATERIALS for *_, p in self.cells())
+        cs = self.cells()                                # (the walls, a tile once, and the roof's blocks: made most)
+        return len({(x, y, z - z % STOREY) for x, y, z, p in cs if p == "wall"}) + sum(p in ROOF_MATERIALS for *_, p in cs)
 
     def stands(self) -> tuple:
         """(stands, spare): the floor each storey's door leads to (dx, dy, dz: the height one stands at) and the path;

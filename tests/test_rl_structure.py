@@ -249,7 +249,7 @@ def test_the_mind_adds_a_garden_beside_its_home_once_it_stands(tmp_path):
     whole = design_of({"parts": [DESIGNS["house"], {**GARDEN, "at": "east"}]})
     env.a.inventory.clear()
     from nexel_agent.rl.floor import FLOORS
-    env.a.inventory.update(Counter("stone_wall" if p == "wall" else FLOORS.get(p, p) for *_, p in whole.cells() if p != "till"))
+    env.a.inventory.update(Counter("plank" if p == "wall" else FLOORS.get(p, p) for *_, p in whole.cells() if p != "till"))
     env.a.inventory.update({"hoe": 1})
     b = next(i for i, a in enumerate(ACTIONS) if a[0] == "build")
 
@@ -400,7 +400,9 @@ def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     social = SimpleNamespace(home=(env.a.x + 2, env.a.y + 2), plan=None, up_laid=set())
-    env.sim.world.set(env.a.x + 1, env.a.y + 1, block="stone_wall")              # (a piece of the hut, laid)
+    lv = env.sim.world.level(env.a.x + 1, env.a.y + 1)                          # (a piece of the hut laid: a wall's block,
+    env.sim.set_block(env.a.x + 1, env.a.y + 1, lv + 1, "plank")                # as the game said - walls are blocks, #141)
+    social.up_laid.add((env.a.x + 1, env.a.y + 1, lv + 1, "block"))
     obs = env.sim.observe(env.a)
     d = architect.Drafting(lambda msgs: json.dumps({**DESIGNS["round home"], "roof": {"style": "hip", "eaves": "plank"}}), tmp_path / "plan.json")
     assert not d.holds(social, True, obs)                                            # (no words: the hut goes on)

@@ -33,7 +33,7 @@ def test_a_start_with_a_home_kit_holds_the_hut_pieces():
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, home_pct=100)
     env.reset(7)
     inv = env.a.inventory
-    assert inv.get("door", 0) + inv.get("roof", 0) + inv.get("stone_wall", 0) + inv.get("wood_wall", 0) > 10
+    assert inv.get("door", 0) + inv.get("roof", 0) + inv.get("plank", 0) + inv.get("stone_block", 0) > 10   # (walls: blocks)
 
 
 def test_a_pit_dug_in_the_spot_makes_it_choose_another():
@@ -87,8 +87,11 @@ def test_a_home_begun_is_one_build_from_done():
     env.a.inventory.clear()
     home = starts.with_a_home_begun(env.sim, env.a, random.Random(1))
     env.social.home = home
+    env.social.up_laid |= starts.laid_walls(env.sim, home)       # (its walls, as the env's start keeps them: rl/core.py)
     env.obs = env.sim.observe(env.a)
-    v = judge.verdict(env.sim.world, home[0] + 1, home[1] + 1)
+    from nexel_agent.rl.judge3d import GroundView           # (its walls are blocks: read as the walls they stand for)
+    w = GroundView(env.sim, env.sim.world.level(home[0] + 1, home[1] + 1))
+    v = judge.verdict(w, home[0] + 1, home[1] + 1)
     assert v["checks"]["closed"] and v["checks"]["door"]
     env.step(BUILD)
-    assert judge.verdict(env.sim.world, home[0] + 1, home[1] + 1)["grade"] == 6
+    assert judge.verdict(w, home[0] + 1, home[1] + 1)["grade"] == 6

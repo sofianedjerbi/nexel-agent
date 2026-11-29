@@ -10,8 +10,41 @@ from nexel_worlds.sim.storeys import STOREY
 from . import judge
 from .floor import floor_of
 from .structure import LAND_IN_CELL, Structure
+from .walls import HIGH, WALL_OF, walled
 
 LIGHT = ("campfire", "torch")
+
+
+def block_wall(sim, x, y, z):
+    """The wall a tile stands for in a room whose floor is at z: blocks put two high (rl/walls.py), named as the game's
+    walls were (planks a wood wall, stone a stone wall); None."""
+    if not walled(lambda h: sim.put_at(x, y, h), z):
+        return None
+    kinds = {(sim.floors.get(x, y, z + h) or ("stone_block",))[0] for h in HIGH}    # (built: its kind; land put: stone)
+    return WALL_OF[kinds.pop()] if len(kinds) == 1 and kinds <= set(WALL_OF) else None   # (of a wall's stuff: two steps of a
+    #   flight, stairs, are no wall - the two storeys' flight read as a stray wall beside it)
+
+
+class GroundView:
+    """The ground storey of a build in a sim world: the world, a tile walled by blocks read as the wall it stands for."""
+
+    def __init__(self, sim, z):
+        self.sim, self.z = sim, z
+
+    def __getattr__(self, k):
+        return getattr(self.sim.world, k)
+
+    def block(self, x, y):
+        b = self.sim.world.block(x, y)
+        return b if b != "none" else block_wall(self.sim, x, y, self.z) or b
+
+    def roof(self, x, y):                                 # (over a wall of blocks the roof is on its top block: the
+        if block_wall(self.sim, x, y, self.z):            # game reads that as the stack's top, not a roof over it)
+            return int(self.sim.world.solid(x, y, self.z + STOREY))
+        return self.sim.world.roof(x, y)
+
+    def level(self, x, y):                                # (a wall of blocks stands on the room's floor, as a wall did)
+        return self.z if block_wall(self.sim, x, y, self.z) else self.sim.world.level(x, y)
 
 
 class StoreyView:
@@ -22,13 +55,14 @@ class StoreyView:
 
     def block(self, x, y):
         c = self.sim.floors.get(x, y, self.z)
-        return c[1] if c else "none"
+        return c[1] if c and c[1] != "none" else block_wall(self.sim, x, y, self.z) or "none"
 
     def ground(self, x, y):
         return "grass" if self.sim.floors.get(x, y, self.z) else "water"      # (no floor: nothing to stand on)
 
-    def roof(self, x, y):
-        return int(any(self.sim.world.solid(x, y, z) for z in range(self.z + 1, self.z + STOREY + 1)))
+    def roof(self, x, y):                                 # (over a wall of blocks: the cell a storey up)
+        lo = self.z + STOREY if block_wall(self.sim, x, y, self.z) else self.z + 1
+        return int(any(self.sim.world.solid(x, y, z) for z in range(lo, self.z + STOREY + 1)))
 
     def level(self, x, y):
         return self.z
@@ -57,10 +91,11 @@ def stamp(sim, s: Structure, x0, y0) -> int:
             sim.world.set(X, Y, ground="floor" if p == "floor" else "cobble")
         elif p == "stairs":
             continue                                      # (the way up is the structure's: s.stairs)
-        elif p in ("plank", "roof"):
-            sim.set_block(X, Y, lv + dz, p, thing=(sim.floors.get(X, Y, lv + dz) or (None, "none"))[1])
+        elif p in ("plank", "roof", "wall"):             # (a wall: its blocks, planks - rl/walls.py)
+            sim.set_block(X, Y, lv + dz, "plank" if p == "wall" else p, thing=(sim.floors.get(X, Y, lv + dz) or (None, "none"))[1])
         elif p in ("stone_block", "dirt"):
-            sim.world.set_cell(X, Y, lv + dz, True)          # (land in a cell: put_land's)
+            sim.world.set_cell(X, Y, lv + dz, True)          # (land in a cell, put: put_land's)
+            sim.placed.put(X, Y, lv + dz, p)
         elif dz == 0:
             sim.world.set(X, Y, block=judge.ENCLOSE[1] if p == "wall" else p)
         else:
@@ -100,7 +135,7 @@ def judge_at(sim, s: Structure, x0, y0, lv) -> dict:
     from .dug import DEPTH, DugView
     inside = sorted(s.inside)
     dug = hasattr(s, "digs")
-    views = [DugView(sim, lv - DEPTH)] if dug else [sim.world if k == 0 else StoreyView(sim, lv + STOREY * k) for k in range(s.n)]
+    views = [DugView(sim, lv - DEPTH)] if dug else [GroundView(sim, lv) if k == 0 else StoreyView(sim, lv + STOREY * k) for k in range(s.n)]
     per = []
     for k, v in enumerate(views):
         fx, fy = next(p for p in inside if p not in s.storeys[k])            # (a free floor tile: the judge reads from it)
@@ -188,7 +223,7 @@ def built(spec, seed=5, picks=800) -> dict:
     from .dug import design_of
     s = design_of(spec)
     from .project import AS_ITEM
-    kit = Counter("stone_wall" if p == "wall" else AS_ITEM.get(p, p) for *_, p in s.cells() if p != "dig")   # (a floor
+    kit = Counter(AS_ITEM.get(p, p) for *_, p in s.cells() if p != "dig")   # (a floor
     #   is laid with planks: a pack of "floor" laid it with the roof's planks, and the roof stood short - torch-lit homes)
     kit["pickaxe"] = 1
     kit.pop("till", None)

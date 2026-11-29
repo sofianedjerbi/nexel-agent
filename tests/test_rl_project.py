@@ -42,8 +42,8 @@ def test_the_bill_is_the_least_raw_material_a_demand_takes():
 
     from nexel_agent.rl.project import bill
     assert bill(Counter({"roof": 107}), {}) == {"wood": 54}
-    assert bill(Counter({"wood_wall": 4}), {}) == {"wood": 6 + 4}          # (2 crafts of 3 wood, a workbench of 4)
-    assert bill(Counter({"wood_wall": 4}), {"workbench": 1, "wood": 2}) == {"wood": 4}
+    assert bill(Counter({"chest": 2}), {}) == {"wood": 12 + 4}             # (2 crafts of 6 wood, a workbench of 4 once)
+    assert bill(Counter({"chest": 2}), {"workbench": 1, "wood": 2}) == {"wood": 10}   # (walls are blocks now: #141)
     assert bill(Counter({"roof": 3, "plank": 3}), {"roof": 1}) == {"wood": 1 + 2}
 
 
@@ -100,7 +100,7 @@ def test_a_flight_waits_for_its_doors_column():
     plan = of_structure(design_of(DESIGNS["tower"]))
     top = [c for c in plan.cells if c[3] == "stairs"][-1]
     after = plan.after[top]
-    assert any(c[3] == "plank" and c[2] == 6 for c in after) and any(c[3] == "wall" and c[2] == 3 for c in after)
+    assert any(c[3] == "plank" and c[2] == 6 for c in after) and any(c[3] == "wall" and c[2] == 4 for c in after)   # (the storey's wall: its lower block, a layer over its floor at 3)
     assert not any(c[3] == "door" for c in after)       # (Theorem 2: a door or nothing; waiting on it, seed 107 deadlocked)
     assert not plan.held(top, lambda c: c not in after) and plan.held(top, lambda c: True)
 
