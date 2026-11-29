@@ -82,10 +82,10 @@ def test_the_build_skips_a_refused_cell_never_reads_it_laid_and_tells_the_planne
         if built(env.obs, s) is None:
             break
         env.step(idx("build"))
-        grew.add(s.__dict__.get("laid_n"))
+        grew.add(s.__dict__.get("laid_n", "start"))
     tried = sum((p.get("x"), p.get("y"), p.get("z")) == key for p in placed)
     assert 1 <= tried <= REFUSED * len(grew), (tried, len(grew))    # (REFUSED tries each time the build grew, no more)
     assert sum(laid_by(env.obs, s, HUT)(w) for w in walls) >= 1      # (the others laid)
     assert not laid_by(env.obs, s, HUT)(c)                         # (never read as laid)
     line = told(env.obs, s.home, reading(env.obs, s.home, s))
-    assert "The game refused: plank" in line and "ladder" in line, line
+    assert "The game refused: plank" in line and "ladder" in line and "choosing build again tries them again" in line, line
