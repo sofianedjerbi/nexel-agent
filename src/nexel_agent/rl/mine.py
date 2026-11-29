@@ -158,3 +158,16 @@ def out(obs, social, dirs=None):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
     return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
     #   known open: the tries are a dig's, and none is dug there - seed 306 stepped into the stone 300 times)
+
+
+def told(obs, social, goal_item=None) -> str | None:
+    """The mine's facts for the planner, when it is down one or after an ore: how deep it is, how far its home, and
+    the depths each ore lies at (the game's ores.py) - where and how deep to dig is its call."""
+    me, home = obs["self"], getattr(social, "home", None)
+    down = me.get("z", 0) < 0 or getattr(social, "mine_from", None) is not None
+    if not down and goal_item not in ORE_OF:
+        return None
+    from .facts import compass
+    ores = "; ".join(f"{k.replace('_ore', '')} from {o.top} down to {o.bottom}" for k, o in ORE_OF.items())
+    return (f"You are {-me.get('z', 0)} layers down" if down else "You stand on the land") \
+        + (f", your home {compass(home[0] - me['x'], home[1] - me['y'])}" if home else "") + f"; ore lies at these heights: {ores}."

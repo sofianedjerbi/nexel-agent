@@ -61,3 +61,24 @@ def test_its_coal_got_it_climbs_back_up_its_own_stairway_to_its_home(seed):
             break
         env.step(BUILD)
     assert env.sim.height(a) >= top, (seed, (a.x, a.y, env.sim.height(a)), (fx, fy, top))
+
+
+def test_the_planners_gather_mines_where_it_stands_the_builds_by_its_home():
+    """#150 item 6: a mine was always begun near home. Where to dig is the planner's: its own gather mines where it
+    stands (told how far home is); the build's own gathering (rl/project.py, look 'build') still mines by its home."""
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.mine import told
+    from nexel_agent.rl.pursue import gather
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.a.inventory["pickaxe"] = 1
+    env.obs = env.sim.observe(env.a)
+    s = env.social
+    s.home = (env.a.x + 60, env.a.y)                                # (home 60 tiles east)
+    for_build = gather(env.obs, "coal", GROUND_CH, tool_for, STEP, look="build", social=s)
+    own = gather(env.obs, "coal", GROUND_CH, tool_for, STEP, look=True, social=s)          # (begins its mine here)
+    assert own and own[0] == "dig", own                              # (its own goal: dug here)
+    assert for_build and for_build[0] in ("move_to", "step") and (for_build[1].get("x", env.a.x) >= env.a.x), for_build
+    line = told(env.obs, s, "coal")
+    assert "60 tiles E" in line and "coal from 2 down to -80" in line, line
