@@ -26,3 +26,12 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
             return "move_to", {"x": sx, "y": sy, "z": sz}       # stand the game read that floor, not the bed - 7000 tries)
         return "sleep", {"x": hx + dx, "y": hy + dy}
     return None
+
+
+def in_reach(obs, ch, r) -> dict | None:
+    """Where the nearest tile showing `ch` within r of it is, as the game's x, y (its sleep takes a bed in reach that
+    way, height counted; sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
+    me, vr = obs["self"], len(obs["grid"]) // 2
+    at = [(abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if obs["grid"][vr + dy][vr + dx] == ch]
+    return {"x": me["x"] + min(at)[1], "y": me["y"] + min(at)[2]} if at else None
+
