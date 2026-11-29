@@ -180,7 +180,7 @@ class SimEnv:
                     if sim.tick - self.struck.get(hit.a.name, -10 ** 9) > HIT_S:             # (a new incident: a first strike)
                         L.counts["first_strikes"] = L.counts.get("first_strikes", 0) + 1
                 self.struck[hit.a.name] = sim.tick
-            if p[1] == "place" and res.get("ok") and p[2].get("item") in self.sim.ENCLOSE:
+            if p[1] == "place" and res.get("ok") and p[2].get("item") in judge.ENCLOSE:
                 self.marks.mine.add(p[2].get("_at"))
                 own = L.counts["own_now"] = L.counts.get("own_now", 0) + 1
                 L.counts["multi_place"] = L.counts.get("multi_place", 0) or int(own >= 2)    # (2+ in one decision)

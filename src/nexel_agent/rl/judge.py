@@ -12,7 +12,10 @@ from nexel_worlds.sim.core import Simulation
 from nexel_worlds.sim.wild import LIGHT, LIGHT_R
 from nexel_worlds.tiles import BLOCKS, DIRS, GROUNDS
 
-ENCLOSE = Simulation.ENCLOSE
+from .walls import WALL_OF
+
+ENCLOSE = (*WALL_OF.values(), *(k for k in Simulation.ENCLOSE if k not in WALL_OF.values()))   # (a wall of blocks
+#   as the views name it - judge3d.py block_wall -, then the game's own: its door and gate since nexel-worlds#463)
 CAP, SIDE, COMPACT = 160, 14, 0.6           # (as the game's sheltered: past CAP tiles it is open land; a room's box)
 _SOLID = {b.name: b.solid for b in BLOCKS}
 _WALK = {g.name: g.walkable for g in GROUNDS}

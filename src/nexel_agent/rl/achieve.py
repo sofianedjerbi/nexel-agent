@@ -9,6 +9,7 @@ from nexel_worlds.sim.core import Simulation
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.tiles import ARMOR, BLOCKS, FOOD, RECIPES
 from .actions import PLACE
+from .judge import ENCLOSE
 from .facts import HOSTILE  # noqa: F401  (core.py, milestones.py take it from here)
 from .progress import left
 from .social import SOCIAL
@@ -41,7 +42,7 @@ DEEP = {k: min(4.0, max(1.0, left(k, {}, lambda s: False) / 4)) for k in RECIPES
 # Another one made while one sits unused in the pack (a mailbox, a chair, a trough, a bench) costs a little: it burned
 # the wood a tool needed, and r47 made 3 in 4 of its crafts again. Free to make again: what recipes take (stone, plank,
 # rope...) and the pieces of a room (the game's ENCLOSE), which are needed by the dozen.
-KEEP = {k for r in RECIPES.values() for k in r.inputs} | set(Simulation.ENCLOSE)
+KEEP = {k for r in RECIPES.values() for k in r.inputs} | set(ENCLOSE)
 WASTE = 0.05
 KNOWN = tuple(a for a in ACHIEVEMENTS if a.startswith(("collect_", "craft_", "place_", "eat_", "defeat_")) or a in BY_ACT)
 
