@@ -266,3 +266,21 @@ def test_another_one_while_one_sits_in_the_pack_costs_a_little():
     assert L.result("craft", {"recipe": "mailbox"}, {"ok": True}, have=lambda k: 1) == 0          # (the last one went)
     L.result("craft", {"recipe": "plank"}, {"ok": True}, have=lambda k: 4)
     assert L.result("craft", {"recipe": "plank"}, {"ok": True}, have=lambda k: 8) == 0
+
+
+def test_sleep_is_offered_only_with_a_bed_beside_it_and_lies_down_that_way():
+    """The game's sleep lies down in the bed on the tile beside it, the way it is sent (sim/needs.py): one two tiles
+    off is "grass, not a bed". r68 learned sleep from a bed in reach and was refused 95 times in 3 episodes."""
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    sim.set_tile(a.x + 2, a.y, block="bed")                        # (two tiles east: in reach, not beside)
+    env.obs = sim.observe(a)
+    assert not env.encoded()["mask"][idx("sleep")]
+    sim.set_tile(a.x + 2, a.y, block="none")
+    sim.set_tile(a.x, a.y - 1, block="bed")                        # (beside it, north, while it faces south)
+    env.obs = sim.observe(a)
+    assert env.encoded()["mask"][idx("sleep")]
+    tool, args = to_command(idx("sleep"), env.obs, "S", env.social, None)
+    assert (tool, args["dir"]) == ("sleep", "N"), args

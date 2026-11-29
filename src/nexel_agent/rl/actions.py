@@ -132,8 +132,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         #   or a flight, is the body's own choice at its next decision - no fight to the end decided here, #150)
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
-    if kind == "sleep":
-        return "sleep", {"dir": facing}
+    if kind == "sleep":                                     # (the game lies it down in the bed that way: its own, beside)
+        return "sleep", {"dir": next((d for d in (facing, *DIRS) if _front(obs, d)[0] == _STATION_CH["bed"]), facing)}
     if kind in ("feed", "milk"):
         near = _near(obs, FARM if kind == "feed" else ("cow",))
         food = next((f for f in FEED if inv.get(f)), None)
@@ -284,8 +284,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = r is not None and not short(r, inv) and (not r.station or r.station in (me.get("stations") or ()))
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
-        elif kind == "sleep":
-            m[i] = _STATION_CH["bed"] in near
+        elif kind == "sleep":             # (the game's sleep: a bed on the tile beside it, that way - not one in reach)
+            m[i] = any(fronts[d][0] == _STATION_CH["bed"] for d in DIRS)
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":
