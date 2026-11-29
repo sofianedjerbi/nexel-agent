@@ -472,9 +472,12 @@ def test_a_line_said_to_it_wakes_the_planner_as_its_prompt_says(tmp_path):
     body = SimpleNamespace(mind=m, voice=SimpleNamespace(hear=hear), a=SimpleNamespace(name="Rook"), now=Now("Rook"),
                            doing=lambda: "")
     import nexel_agent.rl.live as live
-    live.events, saved = (lambda obs: [Say("Mira", "hello all"), Say("Mira", "Rook, wood?")]), live.events
+    body.now.see, saved = (lambda obs: None), live.events
     try:
-        body.now.see = lambda obs: None
+        live.events = lambda obs: [Say("Mira", "hello all")]           # (others talking: no)
+        LiveBody.listen(body, None, {})
+        assert not m.salient
+        live.events = lambda obs: [Say("Mira", "Rook, wood?")]         # (said to it: at once)
         LiveBody.listen(body, None, {})
     finally:
         live.events = saved
