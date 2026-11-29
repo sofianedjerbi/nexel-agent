@@ -1,9 +1,10 @@
-"""The progress shaping (rl/progress.py): a long recipe chain pays as it goes, and over a goal it sums to nothing - a
-goal that ends undone pays back all it paid, and what was dropped is paid back at once."""
+"""The progress shaping (rl/progress.py): a long recipe chain pays as it goes, and over a goal its discounted sum is
+nothing (Ng et al.: F = gamma x the new potential less the old, so the sum telescopes) - a goal that ends undone pays
+back all it paid, what was dropped is paid back at once, and holding it half done pays nothing."""
 
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.goals import Goal
-from nexel_agent.rl.progress import UNIT, left
+from nexel_agent.rl.progress import GAMMA, UNIT, left
 
 
 def goals_with(item):
@@ -27,19 +28,30 @@ def test_progress_pays_as_it_goes_and_a_loss_is_paid_back():
     gain = g.step([], {}, None)
     assert gain > 0
     env.a.inventory["wood"] = 0
-    assert abs(g.step([], {}, None) + gain) < 1e-9            # (dropped: paid back)
+    assert abs(gain + GAMMA * g.step([], {}, None)) < 1e-9    # (dropped: paid back, a step later)
 
 
 def test_a_goal_that_ends_undone_sums_to_nothing():
     env, g = goals_with("axe")
-    total = g.step([], {}, None)
+    total, t = g.step([], {}, None), 1
     for k in ("wood", "stone"):
         env.a.inventory[k] = 2
-        total += g.step([], {}, None)
-    assert total >= 2 * UNIT
+        total, t = total + GAMMA ** t * g.step([], {}, None), t + 1
+    assert total >= 2 * UNIT * GAMMA ** t
     g.goal.until = env.sim.tick                               # (time is up: another goal)
-    total += g.step([], {}, None)
+    total += GAMMA ** t * g.step([], {}, None)
     assert abs(total) < 1e-9
+
+
+def test_holding_a_goal_half_done_pays_nothing():
+    env, g = goals_with("axe")
+    total, t = g.step([], {}, None), 1
+    env.a.inventory["wood"] = 2
+    for _ in range(500):                                      # (half way, and it stays there)
+        total, t = total + GAMMA ** t * g.step([], {}, None), t + 1
+    g.goal.until = env.sim.tick
+    total += GAMMA ** t * g.step([], {}, None)
+    assert abs(total) < 1e-9                                  # (undiscounted F paid (1 - gamma) x phi a step for it)
 
 
 def test_a_long_recipe_gets_the_time_it_takes():

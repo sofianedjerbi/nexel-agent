@@ -7,12 +7,14 @@ import math
 
 from nexel_worlds.sim.constants import sec
 
-from .progress import left, potential
+from .progress import GAMMA, left, potential
 
 KINDS = ("free", "gather", "craft", "give", "ask", "stay", "help", "avoid")
 WITH_PERSON = ("give", "ask", "stay", "help", "avoid")
-GATHER = ("wood", "stone", "fiber", "berries", "dirt", "stone_block", "seed", "flower", "fruit")
-CRAFT = ("plank", "workbench", "torch", "campfire", "spear", "axe", "pickaxe", "stone", "path", "door", "fence", "rope", "ladder", "stairs")
+GATHER = ("wood", "stone", "fiber", "berries", "dirt", "stone_block", "seed", "flower", "fruit",
+          "coal", "copper_ore", "iron_ore")                     # (and the mine's, #131: the policy keeps to its pursue)
+CRAFT = ("plank", "workbench", "torch", "campfire", "spear", "axe", "pickaxe", "stone", "path", "door", "fence", "rope", "ladder", "stairs",
+         "copper_ingot")
 ASK = ("wood", "stone", "berries", "fiber", "plank")
 REWARD = 1.0                    # once, when done (r38 paid 2, 6 an episode: blows on neighbours went 9 -> 62, in help fights)
 MAX_PER_EPISODE = 4             # goal rewards in one episode, at most
@@ -87,11 +89,11 @@ def account(g: Goal, tick: int, end: str = "") -> str:
 class Goals:
     """In the sim: draws goals, tells when one is done (and pays it, a few times an episode at most)."""
 
-    def __init__(self, sim, a, rng, peaceful=None, where=None):
+    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA):
         """peaceful(): the names of the people about who are not out to hurt the player (the neighbours): the goals
         with a person are drawn among them (help comes when one of them is set upon). where(name): where the player
         last saw them, (x, y, hp) or None (rl/social.py), as the live planner has it."""
-        self.sim, self.a, self.rng = sim, a, rng
+        self.sim, self.a, self.rng, self.gamma = sim, a, rng, gamma
         self.peaceful = peaceful or (lambda: [o.name for o in sim.agents.values() if o is not a])
         self.where = where or (lambda name: None)
         self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), 0, 0.0
@@ -122,10 +124,10 @@ class Goals:
     def step(self, results, got_from: dict, rival) -> float:
         """results: the player's actions that came back [(tool, args, result)]; got_from: {giver: {item: n}} since
         the last look; rival: the sparring partner (help). Returns the goal reward, with the progress shaping: the
-        potential's change (a new goal's starts at 0, so the one that ended is paid back)."""
+        potential's change, discounted (a new goal's starts at 0, so the one that ended is paid back)."""
         r = self.paid_now(results, got_from, rival)
         phi = potential(self.goal, self.a.inventory, lambda s: self.sim.near_block(self.a, s), GATHER_N)
-        r, self.phi = r + phi - self.phi, phi
+        r, self.phi = r + self.gamma * phi - self.phi, phi       # (Ng et al.'s F: rl/progress.py GAMMA)
         return r
 
     def paid_now(self, results, got_from: dict, rival) -> float:

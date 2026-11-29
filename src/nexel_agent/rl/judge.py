@@ -262,8 +262,8 @@ class Potential:
     PIECE = 0.05                # and for each piece of the home's blueprint laid (rl/build.py): a ring of walls pays
     #                             as it rises, not only once it closes (r53 picked build 0.4% of the times it could)
 
-    def __init__(self):
-        self.at, self.phi = None, 0.0
+    def __init__(self, gamma=1.0):
+        self.at, self.phi, self.gamma = None, 0.0, gamma
 
     def prime(self, world, home):
         """Start from what stands (a home begun at the start pays nothing for walls it did not lay)."""
@@ -271,7 +271,7 @@ class Potential:
 
     def step(self, world, home, me: tuple, results) -> float:
         if not any(t in ("place", "dig") and r.get("ok") for t, _, r in results):
-            return 0.0
+            return (self.gamma - 1) * self.phi           # (unread, the same potential: F = gamma x phi - phi)
         at = (home[0] + 1, home[1] + 1) if home else self.at or me
         v = verdict(world, *at)
         if not home and not v["checks"]["closed"] and at != me:     # (the old spot is gone: where it stands now?)
@@ -279,5 +279,5 @@ class Potential:
         if v["checks"]["closed"] and not home:
             self.at = at
         phi = self.UNIT * v["grade"] + (self.PIECE * laid(world, home) if home else 0.0)
-        r, self.phi = phi - self.phi, phi
+        r, self.phi = self.gamma * phi - self.phi, phi
         return r

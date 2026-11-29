@@ -41,6 +41,12 @@ def test_the_build_potential_pays_as_it_grows_and_back_when_torn_down():
     assert p.step(sim.world, None, (a.x + 9, a.y), [("dig", {}, {"ok": True})]) == -2 * judge.Potential.UNIT
 
 
+def test_the_build_potential_is_discounted_as_the_policy_is():
+    p = judge.Potential(0.99)
+    p.phi = 0.5                                               # (a build half done, read before)
+    assert abs(p.step(None, None, (0, 0), []) - (0.99 - 1) * 0.5) < 1e-12   # (nothing laid: F = gamma x phi - phi)
+
+
 def test_each_piece_of_the_home_laid_pays():
     from nexel_agent.rl.build import PLAN
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
@@ -174,4 +180,5 @@ def test_a_home_begun_pays_only_for_what_it_adds():
     phi0 = env.build_phi.phi
     assert phi0 > 0
     r = env.build_phi.step(env.ground(env.social.home), env.social.home, (env.a.x, env.a.y), [("dig", {}, {"ok": True})])   # (as the env reads it)
-    assert abs(r) < 1e-9                                  # (nothing changed: nothing paid for the walls it found)
+    assert abs(r - (env.gamma - 1) * phi0) < 1e-9         # (nothing changed: nothing paid for the walls it found,
+    #                                                         but gamma x phi - phi, Ng et al.'s F for a potential held)
