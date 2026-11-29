@@ -8,7 +8,6 @@ on flat open ground near where it stands. None: no step to take now (nowhere fla
 
 The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
-import math
 
 from nexel_worlds.sim.constants import VIEW_R
 from nexel_worlds.sim.observe import ITEMS, WATER, YOU
