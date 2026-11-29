@@ -130,7 +130,8 @@ class LiveBody:
         self.now.see(obs)
         for ev in events(obs) if self.voice else ():
             if isinstance(ev, Say) and ev.src != self.a.name:
-                self.voice.hear(ev.src, ev.text[:200], self.doing)
+                if self.voice.hear(ev.src, ev.text[:200], self.doing) and self.mind:
+                    self.mind.salient = True                     # (said to it: the planner thinks at once, as told)
             elif isinstance(ev, Join) and ev.name != self.a.name and ev.name in self.now.relations:
                 self.voice.news(f"{ev.name}, whom you know, joined the game", self.doing)     # (it may greet, or not)
 
@@ -142,8 +143,7 @@ class LiveBody:
         return r
 
     def heard(self, who, kind, item):
-        """What a line said to it does, as the words model told it (rl/acts.py): it wakes the planner; an ask is recorded."""
-        self.mind and setattr(self.mind, "salient", True)
+        """What a line said to it does, as the words model told it (rl/acts.py): an ask is recorded (social, now)."""
         if kind == "ask" and item:
             self.social.heard_ask(who, item, self.tick)
             self.now.ask(who, self.a.name, item)

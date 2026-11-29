@@ -466,6 +466,16 @@ def test_a_line_said_to_it_wakes_the_planner_as_its_prompt_says(tmp_path):
     from nexel_agent.rl.live import LiveBody
     m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
     m.salient = False
-    body = SimpleNamespace(mind=m, social=None, tick=0, now=None, a=None)
-    LiveBody.heard(body, "Mira", "chat", None)
+    from nexel_agent.rl.facts import Say
+    from nexel_agent.rl.voice import Now
+    hear = lambda who, text, doing: text.startswith("Rook")          # noqa: E731  (the voice's own test of "said to it")
+    body = SimpleNamespace(mind=m, voice=SimpleNamespace(hear=hear), a=SimpleNamespace(name="Rook"), now=Now("Rook"),
+                           doing=lambda: "")
+    import nexel_agent.rl.live as live
+    live.events, saved = (lambda obs: [Say("Mira", "hello all"), Say("Mira", "Rook, wood?")]), live.events
+    try:
+        body.now.see = lambda obs: None
+        LiveBody.listen(body, None, {})
+    finally:
+        live.events = saved
     assert m.salient and "woken anyway when spoken to" in m.messages({"self": {}, "tick": 0})[0]["content"]

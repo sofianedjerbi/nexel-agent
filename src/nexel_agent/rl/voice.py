@@ -158,17 +158,18 @@ class Voice:
         self.write(t)
         return out
 
-    def hear(self, who: str, text: str, doing=lambda: ""):
+    def hear(self, who: str, text: str, doing=lambda: "") -> bool:
         """Someone spoke. Into the talk with them; said to it, into the inbox: one answer at a time takes all that came
-        in meanwhile."""
+        in meanwhile. -> said to it (the planner is woken by that, whatever the words model makes of it)."""
         self.note(who, who, text)
         if not self.addressed(who, text):
-            return
+            return False
         self.heard_at = self.to_me[who] = time.monotonic()
         self.inbox.append((who, text, self.heard_at))
         if not self.answering:
             self.answering = True
             asyncio.get_running_loop().create_task(self.answer(doing))
+        return True
 
     async def speak(self, line: str, to: str | None = None, reply: bool = False):
         """The one way a line goes out. Held back (None) when it is too soon after its last line, when it is a line
