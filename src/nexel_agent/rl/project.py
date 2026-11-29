@@ -85,15 +85,15 @@ class Project:
     BATCH = 24                               # (gathered in one go before going back to lay: a trip, not a walk a piece)
 
     def __init__(self):
-        self.item, self.until = None, 0      # (the material being gathered, and how many to hold before laying again)
+        self.item, self.until, self.stuck = None, 0, None    # (the material gathered, how many to hold; what it lacks out of reach)
 
     def act(self, obs: dict, social, build_ok: bool):
         from .build import laid_by, plan_of
         if getattr(social, "plan", None) is None:
             return None
         inv = obs["self"].get("inventory", {})
-        if self.item and inv.get(self.item, 0) < self.until:
-            return self.gather(obs, social, build_ok)
+        if self.item and inv.get(self.item, 0) < self.until and (step := self.gather(obs, social, build_ok)) is not None:
+            return step                         # (on its trip; that item out of reach now: what it lacks, chosen again)
         self.item = None
         plan = plan_of(social)
         need = lacking(plan, laid_by(obs, social, plan), inv) if getattr(social, "home", None) else Counter()
@@ -102,12 +102,16 @@ class Project:
             return BUILD, None                  # (what it stored in its chest: taken back by the build verb first)
         if not need or social.home is None:     # not gathered yet - #89; all in the pack: the builder lays it, as
             return (BUILD, None) if build_ok else None              # built() proves; no spot yet: it chooses one)
-        self.item = max(need, key=lambda k: (need[k], k))
-        self.until = inv.get(self.item, 0) + min(need[self.item], self.BATCH)
-        return self.gather(obs, social, build_ok)
+        for item in sorted(need, key=lambda k: (-need[k], k)):   # (the most lacked first; out of its reach, the next)
+            self.item, self.until = item, inv.get(item, 0) + min(need[item], self.BATCH)
+            if (step := self.gather(obs, social, build_ok)) is not None:
+                self.stuck = None
+                return step
+        self.stuck = dict(need)                 # (none of what it lacks within its reach: told to the planner, Building.drive)
+        return None
 
     def gather(self, obs, social, build_ok=False):
-        """The gather verb after the item, or None when it has no way to it here (none in sight: the project waits);
+        """The gather verb after the item, or None when it has no way to it here (Project.act tries the next one);
         shut in a pocket, the build verb, which digs its way out first (rl/site.py way_out - live trial 12)."""
         from .actions import pursued, shut_in
         g = Goal("gather", self.item, None, obs.get("tick", 0), obs["self"].get("inventory", {}).get(self.item, 0))

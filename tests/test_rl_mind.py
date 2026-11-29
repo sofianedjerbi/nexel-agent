@@ -510,5 +510,14 @@ def test_a_drawn_plan_drives_the_body_only_while_the_planner_builds(tmp_path):
     m.building = True                                                # (its build: the project gathers what it lacks)
     assert m.drive(Project((PURSUE, gather)), 7, masked, 0.0, {}, None, goal) == (PURSUE, gather) and m.building
     assert m.drive(Project((PURSUE, gather)), 7, masked, 5.0, {}, None, goal) == (7, goal)   # (hurt: the body's own)
+    assert asked == [False]                                          # (told the build verb cannot act; hurt: not asked)
     assert m.drive(Project(None), 7, np.ones(len(ACTIONS), bool), 0.0, {}, None, goal) == (b, goal)   # (lays it)
+    assert asked[-1] is True
     assert m.drive(Project(None), 7, masked, 0.0, {}, None, goal) == (7, goal) and not m.building     # (nothing more)
+    m.building, m.salient = True, False                              # (what it lacks is out of its reach: told why)
+    stuck = Project(None)
+    stuck.stuck = {"plank": 12, "stone": 4}
+    assert m.drive(stuck, 7, masked, 0.0, {}, None, goal) == (7, goal) and not m.building and m.salient
+    assert "it lacks 12 plank, 4 stone, none within its reach" in m.ended
+    m.social = type("S", (), {"plan": object()})()                    # (a drawn build, not its goal: told it waits)
+    assert "Your drawn build waits: it is laid only while your goal is build." in m.facts({"self": {}, "tick": 0})

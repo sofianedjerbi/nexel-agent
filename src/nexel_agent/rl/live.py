@@ -231,7 +231,7 @@ class LiveBody:
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
                 if self.mind and not (self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words)):
                     i, goal = self.mind.drive(self.project, i, mask, self.hurt, obs, self.social, goal)   # (its build, if it chose one)
-                    if not self.hurt and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
+                    if not self.hurt and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
                         i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)
                 i = chose if ACTIONS[chose][0] == "eat" else i      # (the body's own meal stands: live trial 10, food at
                 kind = ACTIONS[i][0]                                 # 1 of 20, 30 fruit carried, a project at the helm)

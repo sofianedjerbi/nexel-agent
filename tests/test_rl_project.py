@@ -315,3 +315,18 @@ def test_fallen_into_a_hollow_it_cuts_steps_out():
     from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["round home"], 704, 1500)
     assert not left, (n, left[:4])
+
+
+def test_what_it_lacks_out_of_reach_gives_way_to_the_next_and_all_out_of_reach_is_told(monkeypatch):
+    """#150: the most-lacked material with no way to it no longer ends the build while another is in reach."""
+    import nexel_agent.rl.project as project
+    monkeypatch.setattr(project, "lacking", lambda plan, is_laid, inv: project.Counter({"plank": 30, "stone": 8}))
+    monkeypatch.setattr("nexel_agent.rl.build.laid_by", lambda obs, social, plan: (lambda c: False))
+    social = SimpleNamespace(plan=object(), home=(0, 0), stored=False)
+    obs = {"self": {"inventory": {}}, "tick": 0}
+    p = Project()
+    reach = {"stone"}
+    monkeypatch.setattr(Project, "gather", lambda self, obs, social, build_ok=False: ("go", self.item) if self.item in reach else None)
+    assert p.act(obs, social, False) == ("go", "stone") and p.stuck is None
+    reach.clear()
+    assert p.act(obs, social, False) is None and p.stuck == {"plank": 30, "stone": 8}
