@@ -253,6 +253,8 @@ class SimEnv:
         act = self.sim.submit(self.a, tool, args)
         if tool == "place":                                 # (where its own piece went: the fill steps count only those)
             args = {**args, "_at": at}
+        elif tool == "dig" and "z" in args and ("x" in args or d):   # (the cell a dig at a height takes: a climb's, before its jump)
+            args = {**args, "_at": (args["x"], args["y"], args["z"]) if "x" in args else (self.a.x + d[0], self.a.y + d[1], args["z"])}
         self.running = (cmd, act)
         self.then = then
         self.pending.append((act, tool, args, target.kind if target else ""))

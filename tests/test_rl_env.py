@@ -314,9 +314,10 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
     env.reset(5)
     sim, a = env.sim, env.a
     x, y, z0 = a.x, a.y - 1, sim.height(a)
-    sim.set_tile(x, y, block="none")                                 # (its flower picked: nothing in the way)
-    for z in range(z0 + 1, z0 + high + 1):
-        _lay(env, x, y, z, item)
+    for ty in (y, y - 1):                                            # (the wall in front, and the tile behind it)
+        sim.set_tile(x, ty, block="none")                            # (its flower picked: nothing in the way)
+        for z in range(z0 + 1, z0 + high + 1):
+            _lay(env, x, ty, z, item)
     env.obs = sim.observe(a)
     env.social.see(env.obs)                                          # (as each step of the env sees)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (item, high, env.social.built)
@@ -325,3 +326,4 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
     assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
     if climbs and item == "plank":
         assert (x, y, z0 + 2) not in env.social.built and (x, y, z0 + 2, "block") not in env.social.up_laid
+        assert (x, y - 1, z0 + 2) in env.social.built and (x, y - 1, z0 + 2, "block") in env.social.up_laid   # (stands)
