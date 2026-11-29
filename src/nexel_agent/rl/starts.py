@@ -53,17 +53,31 @@ def with_a_home_begun(sim, a, rng):
     roof, the bed and the fire in the pack, so one build finishes it - and a wall dug out of it is a loss it feels
     (the build potential starts from what stands). -> the home (rl/build.py's top-left), or None (no flat spot)."""
     from .actions import GROUND_CH
-    from .build import PLAN, WALLS, site
+    from .build import PLAN, site
+    from .walls import HIGH
     home = site(sim.observe(a), GROUND_CH - {"~", "$"})
     if home is None:
         return None
     hx, hy = home
+    lv = sim.world.level(hx, hy)
     for dx, dy, piece in PLAN:
-        if piece in ("wall", "door"):
-            sim.world.set(hx + dx, hy + dy, block=rng.choice(WALLS) if piece == "wall" else "door")
+        if piece == "door":
+            sim.world.set(hx + dx, hy + dy, block="door")
+        elif piece == "wall":                            # (a wall: its blocks, planks two high - rl/walls.py)
+            for h in HIGH:
+                sim.set_block(hx + dx, hy + dy, lv + h, "plank", thing="none")
     for item, n in (("roof", sum(p == "roof" for _, _, p in PLAN)), ("bed", 1), ("campfire", 1)):
         a.add(item, n)
     return home
+
+
+def laid_walls(sim, home) -> set:
+    """The blocks of a home begun's walls, as its builder keeps what it laid (social.up_laid: the game said so)."""
+    from .build import PLAN
+    from .walls import HIGH
+    hx, hy = home
+    lv = sim.world.level(hx, hy)
+    return {(hx + dx, hy + dy, lv + h, "block") for dx, dy, piece in PLAN if piece == "wall" for h in HIGH}
 
 
 def with_a_home_kit(sim, a, rng):
@@ -72,9 +86,10 @@ def with_a_home_kit(sim, a, rng):
     of a wall or the door: r58 laid 28 pieces round a gap and left to make the door, and the room never closed."""
     from .build import PLAN
     kit = {}
+    from .walls import HIGH, WALL_BLOCKS
     for _, _, piece in PLAN:
-        item = rng.choice(("stone_wall", "wood_wall")) if piece == "wall" else piece
-        kit[item] = kit.get(item, 0) + 1
+        item = rng.choice(WALL_BLOCKS) if piece == "wall" else piece
+        kit[item] = kit.get(item, 0) + (len(HIGH) if piece == "wall" else 1)     # (a wall: its two blocks)
     if rng.random() < 0.5:                               # (short of what a room stands without: the walls and the
         short = rng.choice(sorted(k for k in kit if k in ("roof", "bed", "campfire")))      # door close it)
         kit[short] = max(0, kit[short] - rng.randint(1, kit[short]))

@@ -83,6 +83,135 @@ def run_build(seed, budget):
     return d if all(laid_by(env.obs, env.social, plan)(c) for c in plan.cells) else None
 
 
+LIT = {**HOUSE, "furniture": {**HOUSE["furniture"], "torch": [1, 0]}}
+
+
+def _project(env, budget):
+    """The project executor (rl/project.py) on its home's plan until done or the budget: the decisions taken."""
+    p = Project()
+    for d in range(1, budget + 1):
+        a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+        if a is None:
+            return d
+        env.goals.goal = a[1]
+        env.step(a[0])
+    return budget
+
+
+def _whole(env):
+    from nexel_agent.rl.build import laid_by, plan_of
+    plan = plan_of(env.social)
+    return env.social.home is not None and all(laid_by(env.obs, env.social, plan)(c) for c in plan.cells)
+
+
+def run_home(seed, budget, spec=HOUSE, pack=None):
+    """A home from `pack` (empty: everything gathered, mined, made): the env and the decisions, or None if not whole."""
+    from nexel_agent.rl.dug import design_of
+    from nexel_agent.rl.plan import of_structure
+    env = env_for(seed)
+    env.social.plan = of_structure(design_of(spec))
+    env.a.inventory.update(pack or {})
+    env.obs = env.sim.observe(env.a)
+    d = _project(env, budget)
+    return env, (d if _whole(env) else None)
+
+
+def run_lit(seed, budget):
+    """The lit home (#135): whole, its torch hung on a wall (the game's torch_n/e/s/w), its campfire outside the door."""
+    from nexel_agent.rl.structure import Structure
+    env, d = run_home(seed, budget, LIT)
+    if d is None:
+        return None
+    hx, hy = env.social.home
+    s, w = Structure(LIT), env.sim.world
+    torch = [w.block(hx + x, hy + y) for (x, y), t in s.storeys[0].items() if t == "torch"]
+    fire = [w.block(hx + x, hy + y) for (x, y) in s.yard]
+    return d if torch and all(t.startswith("torch_") for t in torch) and fire == ["campfire"] else None
+
+
+def run_bed(seed, budget):
+    """Its bed lain in, once its home stands: the game's spawn is the bed (it wakes there after dying)."""
+    env, d = run_home(seed, budget)
+    if d is None:
+        return None
+    hx, hy = env.social.home
+    bed = next((hx + x, hy + y) for x, y, _, p in env.social.plan.cells if p == "bed")
+    return d if env.a.spawn and tuple(env.a.spawn[:2]) == bed else None
+
+
+def run_chest(seed, budget):
+    """Its home laid from a full pack (120 wood, 60 stone, 30 fiber): what it carries past a working stack (16) is in
+    its chest after."""
+    from nexel_agent.rl.chest import KEEP
+    env, d = run_home(seed, budget, pack={"wood": 120, "stone": 60, "fiber": 30})
+    if d is None:
+        return None
+    hx, hy = env.social.home
+    X, Y = next((hx + x, hy + y) for x, y, _, p in env.social.plan.cells if p == "chest")
+    kept = env.sim.world.meta.get((X, Y), {}).get("items", {})
+    return d if kept and all(env.a.inventory.get(k, 0) <= KEEP for k in kept) else None
+
+
+def run_mine(seed, budget, n=4):
+    """Coal out of the stone, from the surface with a wooden pickaxe (rl/mine.py): n coal in the pack."""
+    env = env_for(seed)
+    env.a.inventory.update({"wood_pickaxe": 1})
+    env.obs = env.sim.observe(env.a)
+    for d in range(1, budget + 1):
+        g = Goal("gather", "coal", None, env.obs["tick"], env.a.inventory.get("coal", 0))
+        g.look = True
+        env.goals.goal = g
+        env.step(PURSUE)
+        if env.a.inventory.get("coal", 0) >= n:
+            return env, d
+    return env, None
+
+
+def run_climb(seed, budget):
+    """Its coal mined, back up its own mine to its home on the land (the walk, or steps cut up): decisions to the
+    height it began at."""
+    env, d = run_mine(seed, 1500)
+    if d is None:
+        return None
+    top, (fx, fy) = env.social.mine_top, env.social.mine_from
+    env.social.home = (fx + 3, fy + 3)
+    for k in range(1, budget + 1):
+        if env.sim.height(env.a) >= top:
+            return k
+        env.step(BUILD)
+    return None
+
+
+def run_pile(seed, budget):
+    """Killed carrying 40 stone blocks, 12 wood and an axe, woken 9 tiles off: all of it taken back up."""
+    env = env_for(seed)
+    a = env.a
+    a.inventory.update({"stone_block": 40, "wood": 12, "axe": 1})
+    env.obs = env.sim.observe(a)
+    env.social.see(env.obs)
+    fell = (a.x, a.y)
+    env.sim.kill_agent(a, "bitten", None)
+    a.x, a.y = fell[0] + 9, fell[1] + 4
+    env.obs = env.sim.observe(a)
+    env.social.see(env.obs)
+    for d in range(1, budget + 1):
+        if a.inventory.get("stone_block") == 40 and a.inventory.get("axe") == 1:
+            return d
+        env.step(BUILD)
+    return None
+
+
+HOME = {                                       # name: (run, budget): the home and its skills (#135), the project's
+    "build house from nothing": (lambda s, b: run_home(s, b)[1], 4000),
+    "lit house from nothing": (run_lit, 5000),
+    "sleep in its bed": (run_bed, 4000),
+    "store in its chest": (run_chest, 4000),
+    "mine coal": (lambda s, b: run_mine(s, b)[1], 1500),
+    "climb out of its mine": (run_climb, 400),
+    "take back its pile": (run_pile, 80),
+}
+
+
 def wilson(k, n, z=1.96):
     if n == 0:
         return [0.0, 0.0]
@@ -115,6 +244,11 @@ def main():
     if not a.only or "build" in a.only:
         out["build house"] = {"project": summary([run_build(s, 4000) for s in seeds])}
         print("build house", out["build house"]["project"]["success"], flush=True)
+    for name, (run, budget) in HOME.items():
+        if a.only and a.only not in name:
+            continue
+        out[name] = {"project": summary([run(s, budget) for s in seeds])}
+        print(name, out[name]["project"]["success"], "of", len(seeds), out[name]["project"]["median_decisions"], flush=True)
     Path(a.out).write_text(json.dumps({"seeds": seeds, "budget": a.budget, "results": out}, indent=1))
 
 

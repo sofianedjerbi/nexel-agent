@@ -8,10 +8,7 @@ rectangle or a round, drawn by code and laid as the game builds up (nexel_worlds
                   stepping up a layer a row to a ridge along its long side, or a hip stepping up on all four (a dome
                   on a round); shingles, planks, stone or earth blocks, the eaves and the ridge in another if chosen
 
-A cell is (dx, dy, dz, piece): dz the layers over the home's land, a thing standing at that height (on the land, or
-on a floor block there) or a block in that cell. Blocks go down in the order the game holds them: over the walls
-first (a block rests on a wall a storey under it), then each beside one laid. Judged storey by storey with the
-judge's own rules (rl/judge.py), on a view of each storey of a sim world it is stamped in (StoreyView)."""
+A cell is (dx, dy, dz, piece): dz the layers over the home's land, a thing or a block there, in the order the game holds them."""
 
 import math
 
@@ -20,6 +17,8 @@ from nexel_worlds.tiles import PLACEABLE
 
 from . import blueprint as bp
 from .floor import with_floor
+from .hearth import yard
+from .walls import raised
 from .wings import gable as _gable, wings as _wings
 
 SHAPES = ("rect", "round", "wings")      # (wings: rectangles joined, an L, a T, a cross)
@@ -94,6 +93,7 @@ class Structure:
         self.sides = sides[:self.n]
         self.storeys = [self._storey(k) for k in range(self.n)]
         self.path = self._line(self.doors[0], SIDE[door], max(0, min(int(spec.get("path", 2)), 3)))
+        self.yard = yard(self, SIDE[door])           # (a roofed home's campfire: outside, by the door - rl/hearth.py)
         self.stairs = []          # (the tile beside the door, the steps, where they are laid from: beside the second
         for k in range(1, self.n):                       # step, in reach of the first; the game runs them out, k)
             d = SIDE[self.sides[k]]
@@ -123,7 +123,7 @@ class Structure:
 
     def cells(self) -> list:
         """(dx, dy, dz, piece) from the walls' top-left, in the order laid (see the module's table)."""
-        out = with_floor(self, [(x, y, 0, p) for (x, y), p in _shell_first(self.storeys[0])]) + [(x, y, 0, "path") for x, y in self.path]
+        out = with_floor(self, [(x, y, 0, p) for (x, y), p in _shell_first(self.storeys[0])]) + [(x, y, 0, "path") for x, y in self.path] + [(x, y, 0, p) for (x, y), p in self.yard.items()]
         foot = self.inside | self.ring
         for k in range(1, self.n):
             under = {p for p, t in self.storeys[k - 1].items() if t in ("wall", "door")}
@@ -135,7 +135,7 @@ class Structure:
             under = {p for p, t in self.storeys[-1].items() if t in ("wall", "door")}
             out += [(x, y, STOREY * self.n + i, m) for i, layer in enumerate(self.layers(_held(_around(foot), under)))
                     for x, y, m in layer]
-        return out
+        return raised(out)                               # (each wall its two blocks: rl/walls.py)
 
     def layers(self, base) -> list:
         """The roof's layers, the lowest first: [[(x, y, material)]]. Flat, one; a gable, each a row in from the long
@@ -170,8 +170,8 @@ class Structure:
         return [layer for layer in out if layer]
 
     def cost(self) -> int:
-        """The walls and blocks it takes (floors, roof): what is gathered and made most."""
-        return sum(p == "wall" or p in ROOF_MATERIALS for *_, p in self.cells())
+        cs = self.cells()                                # (the walls, a tile once, and the roof's blocks: made most)
+        return len({(x, y, z - z % STOREY) for x, y, z, p in cs if p == "wall"}) + sum(p in ROOF_MATERIALS for *_, p in cs)
 
     def stands(self) -> tuple:
         """(stands, spare): the floor each storey's door leads to (dx, dy, dz: the height one stands at) and the path;
@@ -182,7 +182,7 @@ class Structure:
         st += [(x, y, 0) for x, y in self.path]
         flights = {p for _, steps, _, _ in self.stairs for p in steps}
         spare = [(x, y, 0) for x, y in sorted(_around(self.inside | self.ring) - self.inside - self.ring)
-                 if (x, y) not in flights and (x, y) not in self.path]
+                 if (x, y) not in flights and (x, y) not in self.path and (x, y) not in self.yard]
         spare += [(x, y, 0) for _, _, feet, _ in self.stairs for x, y in feet]
         return tuple(st), tuple(spare)
 
@@ -197,7 +197,7 @@ class Structure:
 
     def clear(self) -> set:
         """The tiles that must be open ground for it: what stands on the land, the path, the stairs and their foot."""
-        return self.inside | self.ring | set(self.path) | {p for _, steps, at, _ in self.stairs for p in (*steps, *at)}
+        return self.inside | self.ring | set(self.path) | set(self.yard) | {p for _, steps, at, _ in self.stairs for p in (*steps, *at)}
         # (where each flight is laid from too: a tree or the builder's own bench there left the tower on seed 107 unclimbed)
 
     def grid(self, k=0) -> list:

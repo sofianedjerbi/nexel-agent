@@ -20,8 +20,8 @@ def _chest(obs, hx, hy, land, plan, is_laid, open_):
         if cell[3] != "chest" or not is_laid(cell) or (stand := plan.stand_for(cell, open_, is_laid)) is None:
             continue
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]
-        here = (me["x"], me["y"]) == (sx, sy) and (not stand[2] or me.get("z") == sz)
-        return (hx + cell[0], hy + cell[1]), None if here else ("move_to", {"x": sx, "y": sy, **({"z": sz} if stand[2] else {})})
+        here = (me["x"], me["y"], me.get("z", 0)) == (sx, sy, sz)     # (at its height too: rl/bed.py)
+        return (hx + cell[0], hy + cell[1]), None if here else ("move_to", {"x": sx, "y": sy, "z": sz})
     return None
 
 

@@ -117,9 +117,10 @@ def climb_out(obs, social, tx, ty, dirs, tool_for, ground_ch):
     return None
 
 
-def _bump(obs, X, Y, plan, ground_ch):
+def _bump(obs, X, Y, plan, ground_ch, laid=frozenset()):
     """A tile of the site higher than its land, with a lower one of it beside to dig it down from: ((x, y, its
-    level), (x, y) the tile beside, the way from there to it), or None (the inverse of _pit)."""
+    level), (x, y) the tile beside, the way from there to it), or None (the inverse of _pit). Not one whose top is a
+    block it laid (`laid`: social.up_laid - its walls are blocks, #141, and read as a bump were dug back out)."""
     lv = next((h for p in (*plan.ground, *sorted(plan.clear)) if (h := _land(obs, X, Y, plan, *p)) is not None), None)
     if lv is None:
         return None
@@ -127,7 +128,7 @@ def _bump(obs, X, Y, plan, ground_ch):
     for dx, dy in sorted(plan.clear):
         h = _land(obs, X, Y, plan, dx, dy)
         if h is None or h <= lv or (dx, dy) in plan.dug_tiles or (dx, dy) in getattr(plan, "steps", ()) \
-                or _at(obs, "grid", X + dx, Y + dy) not in ground_ch:
+                or _at(obs, "grid", X + dx, Y + dy) not in ground_ch or (X + dx, Y + dy, h, "block") in laid:
             continue                                         # (bare land: not a flight of its stairs, nothing on it)
         for d, (i, j) in ways.items():                       # (from a tile at the land's level, open, in view)
             sx, sy = X + dx - i, Y + dy - j
@@ -216,6 +217,17 @@ def walked_nowhere(social, to: dict, me: dict) -> bool:
     return False
 
 
+def noted(social, out):
+    """`out` (way_out's step), kept in mind: shut in, then out of it - the walks found shut from inside are tried again
+    (social.freed: the gather looks again at once - a pocket of old walls dug through, then no way to any wood)."""
+    if social is not None and out is not None:
+        social.shut = True
+    elif social is not None and social.__dict__.pop("shut", False):
+        no_way(social).clear()
+        social.freed = True
+    return out
+
+
 def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passable=frozenset()):
     """Walled in - its own wall, a rock, a bush round the open ground it stands on, the pocket closed inside its view
     (the T on seed 7: every walk "no path", 199 times; live trial 12: a hut's stone walls begun before the design came
@@ -226,7 +238,8 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
     if not grid:
         return None
     here, open_ = (me["x"], me["y"]), ground_ch | LIQUID_CH | set(passable) | {YOU}   # (water is swum: no wall)
-    pocket, todo = {here}, [here]
+    lv = (lambda p: level_at(obs, *p)) if obs.get("heights") else (lambda p: 0)   # noqa: E731  (blocks put two high
+    pocket, todo = {here}, [here]                            # over the ground are a wall too: walls are blocks, #141)
     while todo:
         x, y = todo.pop()
         for dx, dy in dirs.values():
@@ -234,7 +247,7 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
             ch = _at(obs, "grid", *q)
             if ch is None:
                 return None                                  # (the ground goes on out of view: no pocket)
-            if q not in pocket and ch in open_:
+            if q not in pocket and ch in open_ and lv(q) <= lv((x, y)) + 1:
                 pocket.add(q)
                 todo.append(q)
     rim = sorted(((p, q) for p in pocket for q in ((p[0] + dx, p[1] + dy) for dx, dy in dirs.values())
@@ -246,7 +259,8 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
     if (sx, sy) != here:
         return "move_to", {"x": sx, "y": sy}
     d = next(k for k, v in dirs.items() if v == (qx - sx, qy - sy))
-    return "dig", {"dir": d, **({"with": w} if (w := tool_for(obs, d)) else {})}
+    top = {"z": lv((qx, qy))} if lv((qx, qy)) > lv(here) + 1 else {}     # (a wall of blocks: its top one first)
+    return "dig", {"dir": d, **top, **({"with": w} if (w := tool_for(obs, d)) else {})}
 
 
 SEARCH = tuple((dx * k, dy * k) for k in (1, 2)                # (a view's walk each way in turn, then two views)

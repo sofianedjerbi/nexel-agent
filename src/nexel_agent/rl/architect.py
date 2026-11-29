@@ -39,10 +39,12 @@ material: a craftsman's roof mixes them (planks round stone, a stone ridge on sh
 A flat roof of shingles or planks cannot mix (its eaves would stand as high as it, a ring round it): pitch it.
 
 A good home, as the game judges it: every storey closed with its door and covered; 6 to 40 tiles inside the ground
-storey of a one-storey home; a bed, a campfire within 3 tiles of the bed (light, a station), a chest, a table or
+storey of a one-storey home; a bed, a torch within 3 tiles of it (light: it is hung on the wall beside its tile), a
+campfire (a station to cook and smelt at: in a roofed home it is set outside, by the door), a chest, a table or
 chair; each piece reached on foot from its storey's door; a roof of two materials or more, seen from above; the
 wall with the door an odd number of tiles long (the door at its middle, the build mirror-symmetric). A base is a round or a yard left open (no roof): closed, a door
-or gate, a campfire in it. Every wall, plank and roof tile is gathered and made by hand: at most {budget} in all
+or gate, a campfire in it. A wall is blocks, two high on its tile (planks, or stone where the pack has no planks), the
+roof resting on its top one. Every wall tile, plank and roof tile is gathered and made by hand: at most {budget} in all
 (a 3 by 3 one-storey home with a flat roof takes 64, under a gable about 130; each storey more about 40; a gable or
 hip is one and a half to twice its flat roof, each step standing on the block under it; stone or earth a deck more).
 
@@ -181,8 +183,8 @@ def model(url: str, *, max_tokens: int = 600, temperature: float = 0.4):
     return ask
 
 
-STUFF = ("wood", "stone", "fiber", "plank", "roof", "stone_block", "dirt", "wood_wall", "stone_wall", "door", "fence",
-         "gate", "bed", "campfire", "chest", "table", "chair", "workbench", "seed", "hoe", "pickaxe", "stairs")
+STUFF = ("wood", "stone", "fiber", "plank", "roof", "stone_block", "dirt", "door", "fence",
+         "gate", "bed", "campfire", "torch", "coal", "chest", "table", "chair", "workbench", "seed", "hoe", "pickaxe", "stairs")
 
 
 def carried(obs) -> str:

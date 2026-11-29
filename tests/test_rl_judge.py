@@ -173,5 +173,5 @@ def test_a_home_begun_pays_only_for_what_it_adds():
     assert env.social.home
     phi0 = env.build_phi.phi
     assert phi0 > 0
-    r = env.build_phi.step(env.sim.world, env.social.home, (env.a.x, env.a.y), [("dig", {}, {"ok": True})])
+    r = env.build_phi.step(env.ground(env.social.home), env.social.home, (env.a.x, env.a.y), [("dig", {}, {"ok": True})])   # (as the env reads it)
     assert abs(r) < 1e-9                                  # (nothing changed: nothing paid for the walls it found)

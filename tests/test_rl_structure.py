@@ -6,16 +6,21 @@ import pytest
 from nexel_agent.rl import architect, judge3d
 from nexel_agent.rl.structure import UPSTAIRS_FURNITURE, Structure, footprint
 
-HOME = {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
+HOME = {"bed": [0, 0], "torch": [1, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
 DESIGNS = {
     "house": {"width": 3, "depth": 3, "door": "south", "furniture": HOME, "roof": {"style": "gable", "eaves": "plank"}},
     "two storeys": {"width": 3, "depth": 3, "door": "south", "storeys": 2, "roof": {"style": "gable", "eaves": "plank"},
-                    "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [1, 0, 1], "chair": [0, 0, 1]}},
+                    "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "torch": [1, 0], "table": [1, 0, 1], "chair": [0, 0, 1]}},
     "round base": {"shape": "round", "radius": 4, "door": "south", "roof": False, "furniture": {"campfire": [3, 3]}},
     "round home": {"shape": "round", "radius": 3, "door": "south", "furniture": HOME, "roof": {"style": "hip", "eaves": "plank"}},
     "tower": {"width": 3, "depth": 3, "door": "south", "storeys": 3, "roof": {"style": "gable", "eaves": "plank"},
-              "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "table": [0, 0, 1], "chair": [1, 0, 2]}},
+              "furniture": {"campfire": [2, 0], "chest": [0, 2], "bed": [0, 0], "torch": [1, 0], "table": [0, 0, 1], "chair": [1, 0, 2]}},
 }
+
+
+# The same builds without their torches: for the tests of how a build is laid (sites, ways, stairs), where mining coal
+# for a torch (rl/mine.py) is another test's (tests/test_rl_mine.py), not a cost in their decisions.
+UNLIT = {k: {**v, "furniture": {n: a for n, a in v.get("furniture", {}).items() if n != "torch"}} for k, v in DESIGNS.items()}
 
 
 @pytest.mark.parametrize("name", DESIGNS)
@@ -244,7 +249,7 @@ def test_the_mind_adds_a_garden_beside_its_home_once_it_stands(tmp_path):
     whole = design_of({"parts": [DESIGNS["house"], {**GARDEN, "at": "east"}]})
     env.a.inventory.clear()
     from nexel_agent.rl.floor import FLOORS
-    env.a.inventory.update(Counter("stone_wall" if p == "wall" else FLOORS.get(p, p) for *_, p in whole.cells() if p != "till"))
+    env.a.inventory.update(Counter("plank" if p == "wall" else FLOORS.get(p, p) for *_, p in whole.cells() if p != "till"))
     env.a.inventory.update({"hoe": 1})
     b = next(i for i, a in enumerate(ACTIONS) if a[0] == "build")
 
@@ -395,7 +400,9 @@ def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     social = SimpleNamespace(home=(env.a.x + 2, env.a.y + 2), plan=None, up_laid=set())
-    env.sim.world.set(env.a.x + 1, env.a.y + 1, block="stone_wall")              # (a piece of the hut, laid)
+    lv = env.sim.world.level(env.a.x + 1, env.a.y + 1)                          # (a piece of the hut laid: a wall's block,
+    env.sim.set_block(env.a.x + 1, env.a.y + 1, lv + 1, "plank")                # as the game said - walls are blocks, #141)
+    social.up_laid.add((env.a.x + 1, env.a.y + 1, lv + 1, "block"))
     obs = env.sim.observe(env.a)
     d = architect.Drafting(lambda msgs: json.dumps({**DESIGNS["round home"], "roof": {"style": "hip", "eaves": "plank"}}), tmp_path / "plan.json")
     assert not d.holds(social, True, obs)                                            # (no words: the hut goes on)

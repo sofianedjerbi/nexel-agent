@@ -5,6 +5,7 @@ its own: every tile of the ring walled, the gate a door. A home's rules (6 to 40
 
 from .judge import ENCLOSE
 from .structure import SIDE, Structure, door_at
+from .walls import raised
 
 MARGIN = 2                  # open ground between the parts (their paths counted) and the wall, a walk round inside
 
@@ -25,7 +26,7 @@ class Rampart(Structure):
 
     def cells(self) -> list:
         shell = sorted(self.storeys[0].items(), key=lambda kv: (kv[1] != "wall", kv[0][1], kv[0][0]))
-        return [(x, y, 0, p) for (x, y), p in shell] + [(x, y, 0, "path") for x, y in self.path]
+        return raised([(x, y, 0, p) for (x, y), p in shell]) + [(x, y, 0, "path") for x, y in self.path]   # (rl/walls.py)
 
     def stands(self) -> tuple:
         """Inside, the tile in from the gate; the path; spare, round the ring outside."""
@@ -43,7 +44,10 @@ class Rampart(Structure):
 
 def rampart_at(sim, s: Rampart, x0, y0) -> dict:
     """The wall as it stands in `sim` at (x0, y0): closed (every ring tile a wall or the gate) and its gate a door."""
-    blocks = {p: sim.world.block(x0 + p[0], y0 + p[1]) for p in s.ring}
+    from .judge3d import GroundView                       # (a wall of blocks read as the wall it stands for: rl/walls.py)
+    gx, gy = s.doors[0]
+    w = GroundView(sim, sim.world.level(x0 + gx, y0 + gy))
+    blocks = {p: w.block(x0 + p[0], y0 + p[1]) for p in s.ring}
     gaps = sum(b not in ENCLOSE for b in blocks.values())
     failed = (["closed"] if gaps else []) + ([] if blocks[s.doors[0]] in ("door", "gate") else ["gate"])
     return {"ok": True, "grade": 2 - len(failed), "of": 2, "failed": failed, "kind": "wall",

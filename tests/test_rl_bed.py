@@ -38,3 +38,24 @@ def test_the_planner_sends_it_home_and_the_body_goes_by_the_build_verb():
     m.see(OBS)
     asyncio.run(m.think(OBS))
     assert m.building and m.steer(3, np.ones(len(ACTIONS), bool), 0.0) == b
+
+
+
+def test_under_an_upper_floor_it_sleeps_from_the_ground_storey_not_the_floor_over_it():
+    """Two storeys, seed 7: stood on the upper floor over the bed's stand, the game read that floor, not the bed, and
+    it tried 7000 times. Its stand is its height too: from up there it walks down to it before it sleeps."""
+    from types import SimpleNamespace
+
+    from test_rl_structure import UNLIT
+
+    from nexel_agent.rl.bed import to_bed
+    from nexel_agent.rl.dug import design_of
+    from nexel_agent.rl.plan import of_structure
+    plan = of_structure(design_of(UNLIT["two storeys"]))
+    bed = next(c for c in plan.cells if c[3] == "bed")
+    stand = plan.stand_for(bed)
+    me = {"x": 10 + stand[0], "y": 10 + stand[1], "spawn": None}
+    up = to_bed({"self": {**me, "z": stand[2] + 3}}, 10, 10, 0, plan, lambda c: True, lambda s: True)
+    assert up == ("move_to", {"x": me["x"], "y": me["y"], "z": stand[2]}), up
+    here = to_bed({"self": {**me, "z": stand[2]}}, 10, 10, 0, plan, lambda c: True, lambda s: True)
+    assert here == ("sleep", {"x": 10 + bed[0], "y": 10 + bed[1]}), here

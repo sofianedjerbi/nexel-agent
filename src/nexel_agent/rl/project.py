@@ -8,11 +8,13 @@ set every 20 s, with the learned body (paid for crafting every thing once) actin
 from collections import Counter
 
 import numpy as np
+from nexel_worlds.ores import ORE_OF
 
-from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES
+from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES, TORCHES
 
 from .actions import ACTIONS
 from .goals import Goal
+from .walls import WALL_OF
 from .pursue import DROPS
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
@@ -22,8 +24,9 @@ CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (what the learned bo
                                                           # workbenches placed while the build waited; trial 5: its site dug)
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
-AS_ITEM = {"wall": "wood_wall", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
-_BUILT = {b.char for b in BLOCKS if b.name in set(PLACEABLE.values())}
+AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
+_BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *WALL_OF.values()}}   # (a torch
+#   hung on a wall, a wall from an old save: not the land's - a house went looking for torches, planks growing)
 LAND = {k for k, chars in DROPS.items() if chars - _BUILT}      # (what the land gives: a tree wood, a rock stone - not
                                                                 # a wall dug back up)
 
@@ -94,7 +97,7 @@ class Project:
         self.item = None
         plan = plan_of(social)
         need = lacking(plan, laid_by(obs, social, plan), inv) if getattr(social, "home", None) else Counter()
-        need = Counter({k: n for k, n in need.items() if DROPS.get(k)})    # (earth, stone blocks: dug from the land,
+        need = Counter({k: n for k, n in need.items() if DROPS.get(k) or k in ORE_OF})    # (ore: mined; earth, stone blocks: dug from the land,
         if need and getattr(social, "stored", False) and build_ok:
             return BUILD, None                  # (what it stored in its chest: taken back by the build verb first)
         if not need or social.home is None:     # not gathered yet - #89; all in the pack: the builder lays it, as
@@ -110,6 +113,10 @@ class Project:
         g = Goal("gather", self.item, None, obs.get("tick", 0), obs["self"].get("inventory", {}).get(self.item, 0))
         g.look = True                         # (none in view: it walks to look further - rl/pursue.py gather)
         if pursued(obs, g, social) is None:
-            self.item = None
-            return (BUILD, None) if build_ok and shut_in(obs, social) else None
+            if build_ok and shut_in(obs, social):
+                self.item = None
+                return BUILD, None
+            if not social.__dict__.pop("freed", False) or pursued(obs, g, social) is None:   # (just out of a pocket: its
+                self.item = None                                                            # walks shut in it, again)
+                return None
         return PURSUE, g

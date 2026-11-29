@@ -37,6 +37,8 @@ LOOK_TICKS = 600                  # (a way kept for this long: far enough to see
 LOOK_R = 200                      # (a search from a home stays this near it: rl/build.py gives a home up past FAR)
 
 
+NEAR_HOME = 12                # a mine is begun this near its home
+
 def _rim(hs, dx, dy) -> bool:
     """Is the tile (dx, dy) from the centre on a hill's rim - a lower tile beside it, diagonals too? The game keeps
     nothing there ("cliff_edge": the cross on seed 109 put its bench down there 199 times)."""
@@ -95,9 +97,13 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
     if item not in ORE_OF and (up := out(obs, social)) is not None:
         return up                        # (down its own mine, and after something else: up first)
     if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
+        home = getattr(social, "home", None)
+        if home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
+            return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
+            #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
         tier = ORE_OF[item].tier
-        return mine(obs, item, social, dirs, craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
-                                                   tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
+        return mine(obs, item, social, dirs, lambda: craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
+                                                           tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None

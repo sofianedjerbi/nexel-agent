@@ -29,12 +29,16 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     assert kept.get("wood")
     from nexel_agent.rl.project import BUILD, Project
     hx, hy = env.social.home
-    wx, wy = next((hx + dx, hy + dy) for dx, dy, dz, p in env.social.plan.cells if p == "wall" and dz == 0)
-    env.sim.world.set(wx, wy, block="none")                             # (a wall of its home knocked down)
-    env.a.inventory.pop("wood_wall", None)
-    env.a.inventory.pop("stone_wall", None)
+    wx, wy = next((hx + dx, hy + dy) for dx, dy, dz, p in env.social.plan.cells if p == "wall" and dz == 1)
+    from nexel_agent.rl.build import home_level, plan_of
+    lv = home_level(env.obs, env.social, plan_of(env.social))           # (its land: the inside's level reads its roof)
+    for z in (lv + 1, lv + 2):                                          # (a wall of its home knocked down: its two
+        env.sim.set_block(wx, wy, z, None, cause="dig")                 # blocks, heard - walls are blocks, #141)
+    env.a.inventory.pop("plank", None)
+    env.a.inventory.pop("stone_block", None)
     env.a.inventory["wood"] = 0                                         # (and nothing left to make one of on its back)
     env.obs = env.sim.observe(env.a)
+    env.social.see(env.obs)                                             # (the look, as the env takes each: it hears it)
     p, picks = Project(), []
     for _ in range(400):
         a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
@@ -44,6 +48,6 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
         env.goals.goal = a[1]
         env.step(a[0])
     _, _, now = _chest(env)
-    assert env.sim.world.block(wx, wy) in ("wood_wall", "stone_wall"), env.sim.world.block(wx, wy)   # (laid again,
+    assert all(env.sim.put_at(wx, wy, z) for z in (lv + 1, lv + 2)), [env.sim.floors.get(wx, wy, z) for z in (lv + 1, lv + 2)]   # (laid again,
     assert set(picks) == {BUILD} and len(picks) < 20, picks            # from the chest: never off to gather wood)
     assert 0 < now.get("wood", 0) < kept["wood"] and env.a.inventory["wood"] == KEEP   # (and the rest put back)

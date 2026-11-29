@@ -56,7 +56,7 @@ def test_its_coal_got_it_climbs_back_up_its_own_stairway_to_its_home(seed):
     top, (fx, fy) = social.mine_top, social.mine_from
     assert env.sim.height(a) < top and a.inventory.get("coal", 0) >= 4
     social.home = (fx + 3, fy + 3)                         # (its home on the land, by where it began digging)
-    for _ in range(200):
+    for _ in range(400):                                   # (a walk, or steps cut up: 4 actions a layer)
         if env.sim.height(a) >= top or not env.encoded()["mask"][BUILD]:
             break
         env.step(BUILD)

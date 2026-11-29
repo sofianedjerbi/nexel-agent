@@ -8,7 +8,7 @@ from nexel_agent.rl import architect
 
 LIVE12 = {"shape": "round", "radius": 4, "storeys": 2, "door": "east",
           "roof": {"style": "gable", "material": "roof", "eaves": "plank", "ridge": "stone_block"},
-          "furniture": {"bed": [[2, 2]], "campfire": [[3, 3]], "chest": [[1, 1]], "table": [[2, 4]], "chair": [[3, 4]],
+          "furniture": {"bed": [[2, 2]], "torch": [[3, 2]], "campfire": [[3, 3]], "chest": [[1, 1]], "table": [[2, 4]], "chair": [[3, 4]],
                         "workbench": [[4, 3]]},
           "path": 3, "garden": True, "beds": "rows", "underground": False, "walled": False, "parts": []}
 

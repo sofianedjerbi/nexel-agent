@@ -142,7 +142,7 @@ def test_live_a_drawing_short_of_full_marks_leaves_the_hut(tmp_path):
 
 
 DESIGN = {"width": 3, "depth": 3, "door": "south", "path": 2,
-          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
+          "furniture": {"bed": [0, 0], "torch": [1, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
 
 
 @pytest.mark.parametrize("door", blueprint.SIDES)
@@ -153,8 +153,8 @@ def test_a_design_chosen_is_drawn_whole_whatever_its_doors_side(door):
 
 def test_a_design_that_cannot_be_drawn_is_told_why_and_two_of_a_piece_go_down():
     for bad, why in (({"width": 30}, "width and depth"), ({"door": "up"}, "door is one of"),
-                     ({"furniture": {"bed": [5, 0]}}, "outside"), ({"furniture": {"sofa": [0, 0]}}, "no such furniture"),
-                     ({"furniture": {"bed": [0, 0], "chest": [0, 0]}}, "another piece")):
+                     ({"furniture": {"bed": [5, 0], "torch": [6, 0]}}, "outside"), ({"furniture": {"sofa": [0, 0]}}, "no such furniture"),
+                     ({"furniture": {"bed": [0, 0], "torch": [1, 0], "chest": [0, 0]}}, "another piece")):
         reply = json.dumps({**DESIGN, **bad})
         j = blueprint.judged(architect.grid_of(reply))
         assert not j["ok"] and why in j["error"], (bad, j)

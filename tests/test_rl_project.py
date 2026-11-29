@@ -42,8 +42,8 @@ def test_the_bill_is_the_least_raw_material_a_demand_takes():
 
     from nexel_agent.rl.project import bill
     assert bill(Counter({"roof": 107}), {}) == {"wood": 54}
-    assert bill(Counter({"wood_wall": 4}), {}) == {"wood": 6 + 4}          # (2 crafts of 3 wood, a workbench of 4)
-    assert bill(Counter({"wood_wall": 4}), {"workbench": 1, "wood": 2}) == {"wood": 4}
+    assert bill(Counter({"chest": 2}), {}) == {"wood": 12 + 4}             # (2 crafts of 6 wood, a workbench of 4 once)
+    assert bill(Counter({"chest": 2}), {"workbench": 1, "wood": 2}) == {"wood": 10}   # (walls are blocks now: #141)
     assert bill(Counter({"roof": 3, "plank": 3}), {"roof": 1}) == {"wood": 1 + 2}
 
 
@@ -74,7 +74,7 @@ def test_the_build_the_mind_names_is_kept_whatever_its_goal_till_another_or_none
 
 
 def test_a_flight_of_stairs_is_counted_a_stairs_item_a_step():
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     s = design_of(DESIGNS["tower"])
     plan = of_structure(s)
     steps = sum(len(st) for _, st, _, _ in s.stairs)
@@ -96,18 +96,18 @@ def test_a_plank_laid_up_a_storey_is_not_read_as_the_wall_standing_on_it():
 
 
 def test_a_flight_waits_for_its_doors_column():
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     plan = of_structure(design_of(DESIGNS["tower"]))
     top = [c for c in plan.cells if c[3] == "stairs"][-1]
     after = plan.after[top]
-    assert any(c[3] == "plank" and c[2] == 6 for c in after) and any(c[3] == "wall" and c[2] == 3 for c in after)
+    assert any(c[3] == "plank" and c[2] == 6 for c in after) and any(c[3] == "wall" and c[2] == 4 for c in after)   # (the storey's wall: its lower block, a layer over its floor at 3)
     assert not any(c[3] == "door" for c in after)       # (Theorem 2: a door or nothing; waiting on it, seed 107 deadlocked)
     assert not plan.held(top, lambda c: c not in after) and plan.held(top, lambda c: True)
 
 
 @pytest.mark.parametrize("seed", [9])
 def test_from_an_empty_pack_a_tower_of_three_storeys_stands(seed):
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["tower"], seed, 2000)
     assert left == [], (n, len(left), left[:4])
 
@@ -135,7 +135,7 @@ def test_a_thought_that_fails_is_kept_with_its_cause(tmp_path):
 def test_inside_its_own_site_the_builder_steps_off_to_put_a_bench_down():
     """The round home, seed 9: standing inside the site, every tile round it the home's, the bench had nowhere to
     go; the walls were skipped and 80 stayed unlaid with the wood in hand."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["round home"], 9, 1500)
     assert left == [], (n, len(left))
 
@@ -149,7 +149,7 @@ def test_a_clearing_dig_refused_from_one_side_is_tried_from_another():
 
 
 def test_from_an_empty_pack_the_tower_stands_where_its_site_had_land_in_the_way():
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["tower"], 21, 6000)
     assert left == [], (n, len(left))
 
@@ -157,14 +157,14 @@ def test_from_an_empty_pack_the_tower_stands_where_its_site_had_land_in_the_way(
 def test_no_site_has_land_under_the_eaves_closer_than_a_storey():
     """The round home, seed 21: a hill one layer up under its eaves; the game refuses a block "too low over the floor:
     leave room to stand under it", 199 times. The site check now leaves a storey under every overhanging cell."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["round home"], 21, 3000)
     assert left == [], (n, len(left))
 
 
 def test_walled_in_by_its_own_wall_rocks_and_a_bush_the_builder_digs_its_way_out():
     """The T on seed 7: its own wall east, rocks south and west, a berry bush north; every walk "no path" 199 times."""
-    from test_rl_wings import WINGS
+    from test_rl_wings import UNLIT as WINGS
     spec = {**WINGS["T"], "roof": {"style": "gable", "material": "roof", "ridge": "plank"}}
     env, left, n = run(spec, 7, 2000)
     assert left == [], (n, len(left))
@@ -172,7 +172,7 @@ def test_walled_in_by_its_own_wall_rocks_and_a_bush_the_builder_digs_its_way_out
 
 def test_a_bench_is_not_put_down_on_a_hills_rim():
     """The cross on seed 109: the game keeps nothing on a hill's edge ("cliff_edge"); the bench went there 199 times."""
-    from test_rl_wings import WINGS
+    from test_rl_wings import UNLIT as WINGS
     spec = {**WINGS["cross"], "roof": {"style": "hip", "material": "roof", "eaves": "plank"}}
     env, left, n = run(spec, 109, 2000)
     assert left == [], (n, len(left))
@@ -180,7 +180,7 @@ def test_a_bench_is_not_put_down_on_a_hills_rim():
 
 def test_where_a_flight_is_laid_from_is_part_of_the_site():
     """The tower on seed 107: a tree and the builder's own bench on the two tiles its first flight is laid from."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     s = design_of(DESIGNS["tower"])
     assert all(p in s.clear() for _, _, at, _ in s.stairs for p in at)
     env, left, n = run(DESIGNS["tower"], 107, 2000)
@@ -214,7 +214,7 @@ def test_a_station_is_never_put_on_its_last_way_out():
 def test_a_stand_with_no_way_to_it_is_given_up_for_another():
     """The T's gabled roof on seed 100: a ring's walk to its stand had no path, ordered 2585 times, 80 roof cells
     left. A ring's walk counts as a walk: shut, the stand is left for another."""
-    from test_rl_wings import WINGS
+    from test_rl_wings import UNLIT as WINGS
     env, left, n = run({**WINGS["T"], "roof": {"style": "gable", "material": "roof", "ridge": "plank"}}, 100, 2000)
     assert not left, (n, left[:4])
 
@@ -222,7 +222,7 @@ def test_a_stand_with_no_way_to_it_is_given_up_for_another():
 def test_a_site_found_uneven_is_looked_past_not_given_up():
     """The tower on seed 202: the site found was not flat, dropped, and no other in view - the builder said nothing to
     do and the executor stopped at its first decision. It looks further instead."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["tower"], 202, 1500)
     assert not left, (n, left[:4])
 
@@ -230,7 +230,7 @@ def test_a_site_found_uneven_is_looked_past_not_given_up():
 def test_a_site_whose_ground_is_out_of_view_is_kept():
     """The T on seed 203: gathering beside its site, the site's first ground tile out of view read as uneven, and the
     site (nothing laid yet) given up, four times, then the search ran out. Its level is read on what is in view."""
-    from test_rl_wings import WINGS
+    from test_rl_wings import UNLIT as WINGS
     env, left, n = run({**WINGS["T"], "roof": {"style": "gable", "material": "roof", "ridge": "plank"}}, 203, 1500)
     assert not left, (n, left[:4])
 
@@ -246,7 +246,7 @@ def test_a_house_stops_short_of_a_drop_and_turns_off_a_shut_way_home():
     """Seeds 306 and 307: looking for fibre, walks went down cliffs into a pit with no way back up, and the walk home,
     shut, was ordered 1352 times. A land walk ends short of a drop of more than a step, and a shut way home turns to
     the open way nearest it."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     for spec, seed in ((HOUSE, 306), (DESIGNS["two storeys"], 307)):
         env, left, n = run(spec, seed, 1500)
         assert not left, (seed, n, left[:4])
@@ -256,7 +256,7 @@ def test_shut_in_by_its_own_walls_and_trees_it_clears_its_way_out():
     """The round home on seed 203: its own walls south and west, trees on its site north and east; way_out dug only
     what is not the home's, and the door's stand was walked to 713 times. A tree on its own ground is dug out, a shut
     stand never chosen."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["round home"], 203, 1500)
     assert not left, (n, left[:4])
 
@@ -264,7 +264,7 @@ def test_shut_in_by_its_own_walls_and_trees_it_clears_its_way_out():
 def test_a_way_shut_before_a_storey_stood_is_tried_again():
     """The tower on seed 304: its last roof cell's stand, up on the top floor, was walked to before the flight there
     was laid, shut for good, and the build ended one cell short. Shut ways are tried again once the build grows."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["tower"], 304, 1500)
     assert not left, (n, left[:4])
 
@@ -273,7 +273,7 @@ def test_shut_in_a_notch_of_its_walls_it_digs_out():
     """The T on seed 504: in a notch of its own walls, by two trees under its roof's overhang (its own tiles, never
     cleared), every way off shut (357 walks), no workbench put down, the build ended with 254 cells left. Shut in, it
     digs through a tree, even on its own ground."""
-    from test_rl_wings import WINGS
+    from test_rl_wings import UNLIT as WINGS
     env, left, n = run({**WINGS["T"], "roof": {"style": "gable", "material": "roof", "ridge": "plank"}}, 504, 3000)
     assert not left, (n, left[:4])
 
@@ -312,6 +312,6 @@ def test_fallen_into_a_hollow_it_cuts_steps_out():
     """The round home on seed 704: walking home with its wood, the game's path dropped it 3 layers into a hollow (it
     climbs one); every walk home found no way, and the build ended there, 107 cells left. It digs the side toward
     home down a layer at a time and steps up, as a player cuts steps out of a pit."""
-    from test_rl_structure import DESIGNS
+    from test_rl_structure import UNLIT as DESIGNS
     env, left, n = run(DESIGNS["round home"], 704, 1500)
     assert not left, (n, left[:4])

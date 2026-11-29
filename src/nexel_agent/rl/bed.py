@@ -22,7 +22,7 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
         if stand is None:
             return None
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]
-        if (me["x"], me["y"]) != (sx, sy) or (stand[2] and me.get("z") != sz):
-            return "move_to", {"x": sx, "y": sy, **({"z": sz} if stand[2] else {})}
+        if (me["x"], me["y"], me.get("z", 0)) != (sx, sy, sz):   # (at its height too: on the floor over the bed's
+            return "move_to", {"x": sx, "y": sy, "z": sz}       # stand the game read that floor, not the bed - 7000 tries)
         return "sleep", {"x": hx + dx, "y": hy + dy}
     return None

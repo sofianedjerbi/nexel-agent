@@ -12,7 +12,7 @@ stamped on cleared grass in a sim world, so a design is known good or not before
 from . import judge
 
 LEGEND = {"#": "wall", "D": "door", "b": "bed", "f": "campfire", "c": "chest", "t": "table",
-          "h": "chair", "k": "workbench", "=": "path", ".": "floor"}
+          "h": "chair", "k": "workbench", "i": "torch", "=": "path", ".": "floor"}
 SHELL = ("wall", "door")          # laid first: the ring, then what stands in the room, the path, the roof
 MOST = 13                                  # tiles a side, at the most: a home, not a hall
 WALL = "wood_wall"                         # what a wall is stamped as when judged (the material is the pack's when built)
@@ -114,7 +114,7 @@ WHY = {"closed": "the walls do not close a room (a gap, or a tile outside reache
        "chest": "no chest inside", "station": "no workbench or campfire in the home or by its door",
        "seat": "no table or chair", "reachable": "something inside cannot be reached on foot from the door",
        "door_out": "the door does not open onto open ground", "fit": "the inside is too small or too big for one (6 to 40 floor tiles)",
-       "tidy": "land raised inside (a block of earth put down)", "light_by_bed": "no light near the bed",
+       "tidy": "land raised inside (a block of earth put down)", "light_by_bed": "no light near the bed (a torch on the wall by it)",
        "material": "mixed wall materials", "rectangles": "the walls are not a clean rectangle (or a few)",
        "straight": "walls with one-tile jogs", "roof": "the roof stops at the walls",
        "symmetric": "the door is off the middle of its wall", "path": "no path (=) to the door", "no_stray": "a piece left standing outside the walls"}

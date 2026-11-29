@@ -188,9 +188,9 @@ def shut_in(obs, social):
     """The way out of a pocket of open ground it is shut in (rl/site.py way_out), the home's own pieces kept; None
     when the ground goes on (live trial 12: walks to trees outside a pen of its own fence and an old hut's walls)."""
     from .build import CLEARABLE, DOOR_CH, own
-    from .site import way_out
+    from .site import noted, way_out
     keep = own(social) if getattr(social, "home", None) else set()
-    return way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH)
+    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH))
 
 
 def built(obs, social):
