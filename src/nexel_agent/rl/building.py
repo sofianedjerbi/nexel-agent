@@ -35,25 +35,33 @@ class Building:
         if not self.building or hurt > 0:
             return i
         if mask is not None and not mask[b]:
-            self.stop_building("nothing more it can lay or make here now")
+            self.stop_building("nothing more it can lay or make here now", wake=True)
             return i
         return b
 
     def drive(self, project, i: int, mask, hurt: float, obs: dict, social, goal):
         """(action, goal) while the planner's build is on: the project carries its choice to the end, the material the
         build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
-        hurt: the body's own action and goal - a drawn plan never takes the body over a goal the planner set (#150)."""
+        hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
         from .project import BUILD as b
         p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
         if p is None and self.building and not hurt and getattr(project, "stuck", None) and mask is not None and not mask[b]:
-            self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach")    # (the true reason, told)
+            self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
 
-    def stop_building(self, why: str):
-        """The building ends: told and tallied in the next facts, with how the home stands then (built)."""
+    def stop_building(self, why: str, wake: bool = False):
+        """The building ends: told and tallied in the next facts, with how the home stands then (built). Ended by the
+        body (wake): the planner thinks at once; ended by the planner's own new goal, it already has."""
         self.building, self.build_end, self.ended = False, why, f"{BUILD}: {why}"
-        self.salient = True                                  # (it thinks at once about what to do now)
+        self.salient = self.salient or wake
+
+    def waits(self) -> bool:
+        """A drawn build not under way, with pieces still to lay (or not sited yet): told so in the facts."""
+        if not getattr(getattr(self, "social", None), "plan", None) or self.building:
+            return False
+        r = self.home_read or {}
+        return not getattr(self.social, "home", None) or ("pieces" in r and r["pieces"][0] < r["pieces"][1])
 
     def stands(self) -> tuple:
         """How its home stands, from the home's reading (rl/home.py reading: the judge's v1 on the observation, as the

@@ -330,3 +330,5 @@ def test_what_it_lacks_out_of_reach_gives_way_to_the_next_and_all_out_of_reach_i
     assert p.act(obs, social, False) == ("go", "stone") and p.stuck is None
     reach.clear()
     assert p.act(obs, social, False) is None and p.stuck == {"plank": 30, "stone": 8}
+    monkeypatch.setattr(project, "lacking", lambda plan, is_laid, inv: project.Counter())   # (got it all since)
+    assert p.act(obs, social, False) is None and p.stuck is None     # (no old reason for a whole build)

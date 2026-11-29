@@ -167,7 +167,7 @@ class Mind(Building):
         if self.ended:
             lines.append(f"Your last goal: {self.ended}.")
         lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
-        lines += ["Your drawn build waits: it is laid only while your goal is build."] if getattr(self.social, "plan", None) and not self.building else []
+        lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")

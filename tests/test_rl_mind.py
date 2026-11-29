@@ -519,5 +519,13 @@ def test_a_drawn_plan_drives_the_body_only_while_the_planner_builds(tmp_path):
     stuck.stuck = {"plank": 12, "stone": 4}
     assert m.drive(stuck, 7, masked, 0.0, {}, None, goal) == (7, goal) and not m.building and m.salient
     assert "it lacks 12 plank, 4 stone, none within its reach" in m.ended
-    m.social = type("S", (), {"plan": object()})()                    # (a drawn build, not its goal: told it waits)
-    assert "Your drawn build waits: it is laid only while your goal is build." in m.facts({"self": {}, "tick": 0})
+    waits = "Your drawn build waits: it is laid only while your goal is build."
+    m.social = type("S", (), {"plan": object(), "home": None})()      # (drawn, not sited: it waits)
+    assert waits in m.facts({"self": {}, "tick": 0})
+    m.social.home, m.home_read = (5, 5), {"pieces": [3, 10]}          # (sited, 3 of 10 laid: it waits)
+    assert m.waits()
+    m.home_read = {"pieces": [10, 10]}                                # (whole: nothing waits)
+    assert not m.waits()
+    m.building, m.salient = True, False                               # (it leaves its build itself: no second thought)
+    m.apply({"goal": "free"})
+    assert not m.building and not m.salient

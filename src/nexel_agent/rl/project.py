@@ -89,6 +89,7 @@ class Project:
 
     def act(self, obs: dict, social, build_ok: bool):
         from .build import laid_by, plan_of
+        self.stuck = None                       # (what it lacks out of reach: this decision's, never an old one)
         if getattr(social, "plan", None) is None:
             return None
         inv = obs["self"].get("inventory", {})
