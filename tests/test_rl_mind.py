@@ -550,3 +550,69 @@ def test_the_bodys_own_acts_and_starving_wakes_the_planner_once(tmp_path):
     m.see({"tick": 3, "self": {"hunger": 0, "inventory": {"berries": 2}}})
     m.see({"tick": 4, "self": {"hunger": 0, "inventory": {}}})
     assert m.salient                                                 # (food eaten, starving again: told again)
+
+
+def test_sleep_and_store_are_the_planners_goals(tmp_path):
+    """#150 item 3: the build used to end in its bed and store all past 16, unasked. Now home sets its rest, store an
+    item (n of it, or all); the store is carried out alone and ends told: stored, or no chest in reach."""
+    import numpy as np
+    from types import SimpleNamespace
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.project import BUILD
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(rest=False, store=None, home=None, plan=None)
+    m.see({"tick": 1, "self": {"inventory": {"wood": 50}}})
+    m.apply({"goal": "home"})
+    assert m.building and m.social.rest and m.social.store is None
+    m.apply({"goal": "store", "item": "wood", "n": 30})
+    assert m.building and not m.social.rest and m.social.store == ("wood", 20)
+    m.apply({"goal": "store", "item": "wood"})
+    assert m.social.store == ("wood", 0)                                # (no count: all of it)
+
+    class Never:
+        def act(self, *a):
+            raise AssertionError("the project gathers nothing while it stores")
+    ok, shut = np.ones(len(ACTIONS), bool), np.ones(len(ACTIONS), bool)
+    shut[BUILD] = False
+    wood = {"self": {"x": 0, "y": 0, "inventory": {"wood": 50}}}
+    assert m.drive(Never(), 7, ok, 0.0, wood, m.social, None) == (7, None)   # (no home: told, nothing sited or dug)
+    assert not m.building and "you have no chest laid in your home" in m.ended and m.social.store is None
+    chest = (0, 0, 0, "chest")
+    m.social.home, m.social.plan = (1, 1), SimpleNamespace(cells=[chest], away=lambda me, hx, hy, seen: (hx, hy, None))
+    import nexel_agent.rl.build as build
+    real = build.laid_by
+    build.laid_by = lambda obs, social, plan: (lambda c: c == chest)
+    try:
+        m.apply({"goal": "store", "item": "wood", "n": 30})
+        assert m.drive(Never(), 7, ok, 0.0, wood, m.social, None) == (BUILD, None)
+        m.salient = False
+        assert m.drive(Never(), 7, shut, 0.0, wood, m.social, None) == (7, None)
+        assert not m.building and m.salient and "your chest cannot be reached from here" in m.ended
+        m.apply({"goal": "store", "item": "wood", "n": 30})
+        m.social.put = 30
+        m.drive(Never(), 7, ok, 0.0, {"self": {"x": 0, "y": 0, "inventory": {"wood": 20}}}, m.social, None)
+        assert not m.building and "stored 30 wood in your chest" in m.ended and m.social.store is None
+        m.apply({"goal": "store", "item": "stone"})                     # (none carried: told so, not "stored")
+        m.drive(Never(), 7, ok, 0.0, wood, m.social, None)
+        assert "you carry no stone to store" in m.ended
+        m.apply({"goal": "store"})                                      # (no item: no store, no build)
+        assert not m.building and m.social.store is None
+    finally:
+        build.laid_by = real
+    m.apply({"goal": "gather", "item": "wood"})
+    assert m.social.rest is False and m.social.store is None
+
+
+def test_a_store_far_off_walks_home_first_and_too_far_is_the_build_verbs_own_measure():
+    """Out of view the chest is unknown: its body walks home and then knows (no false "no chest" after a restart);
+    too far is measured as the build verb measures it, so a store never makes it give its home up."""
+    from types import SimpleNamespace
+    from nexel_agent.rl.building import Building
+    from nexel_agent.rl.dug import design_of
+    from nexel_agent.rl.plan import of_structure
+    plan = of_structure(design_of({"width": 3, "depth": 3, "door": "south", "furniture": {"chest": [0, 2]}}))
+    social = SimpleNamespace(home=(150, 150), plan=plan, up_laid=set(), seen_laid=set(), put=0)
+    obs = {"self": {"x": 0, "y": 0, "z": 0, "inventory": {"wood": 50}}}
+    assert Building.storing(obs, social, ("wood", 0), True) is None          # (out of view: it walks home first)
+    social.home = (200, 200)                                                  # (Chebyshev 200, the verb's 283: too far)
+    assert "too far" in Building.storing(obs, social, ("wood", 0), True)

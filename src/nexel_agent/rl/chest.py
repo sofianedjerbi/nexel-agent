@@ -1,16 +1,7 @@
 """Its chest at home (#135, wave 1): a player keeps what it gathered there, not all on its back (the showcase: killed,
-Rook lost the 383 stone blocks it carried). Its home laid and its bed lain in, the build verb's last steps store what
-the pack holds past a working stack (food kept); a build that lacks something takes it all back out first, before
-going off to gather (rl/project.py)."""
-
-from nexel_worlds.tiles import FOOD
-
-KEEP = 16                     # of each thing, kept in the pack: a working stack (food all kept)
-
-
-def surplus(inv: dict) -> list:
-    """[(item, n)] the pack holds past a working stack: what goes in the chest."""
-    return [(k, n - KEEP) for k, n in sorted(inv.items()) if n > KEEP and k not in FOOD]
+Rook lost the 383 stone blocks it carried). What goes in, and how much, is the planner's: its goal "store" (an item,
+how many) - social.store, (item, how many to keep on its back) - is carried out by the build verb; a build that lacks
+something takes it all back out first, before going off to gather (rl/project.py)."""
 
 
 def _chest(obs, hx, hy, land, plan, is_laid, open_):
@@ -25,14 +16,15 @@ def _chest(obs, hx, hy, land, plan, is_laid, open_):
     return None
 
 
-def to_chest(obs, hx, hy, land, plan, is_laid, open_):
-    """The next tool call to store the pack's surplus in its chest; None when there is none, or no chest."""
-    extra = surplus(obs["self"].get("inventory", {}))
-    at = extra and _chest(obs, hx, hy, land, plan, is_laid, open_)
+def to_chest(obs, hx, hy, land, plan, is_laid, open_, spec):
+    """The next tool call to store what the planner said (spec: item, how many to keep on its back) in its chest; None
+    when that is done, or it has no chest laid."""
+    item, keep = spec
+    n = obs["self"].get("inventory", {}).get(item, 0) - keep
+    at = n > 0 and _chest(obs, hx, hy, land, plan, is_laid, open_)
     if not at:
         return None
     (X, Y), walk = at
-    item, n = extra[0]
     return walk or ("store", {"x": X, "y": Y, "item": item, "n": n})
 
 

@@ -1,10 +1,20 @@
-"""Its chest at home (#135, wave 1): its home laid and its bed lain in, what it carries past a working stack goes in
-its chest (the showcase: killed, Rook lost the 383 stone blocks on its back); a build that lacks something takes it
-back out before going off to gather."""
+"""Its chest at home (#135, wave 1): what the planner says to store goes in its chest (the showcase: killed, Rook lost
+the 383 stone blocks on its back); nothing is stored unasked (#150); a build that lacks something takes it back out
+before going off to gather."""
 
 from test_rl_project import HOUSE, run
 
-from nexel_agent.rl.chest import KEEP
+from nexel_agent.rl.actions import built
+from nexel_agent.rl.project import BUILD
+
+
+def _store(env, item, keep):
+    """The planner's goal store: the build verb stores it, till done."""
+    env.social.store = (item, keep)
+    for _ in range(200):
+        if built(env.obs, env.social) is None:
+            break
+        env.step(BUILD)
 
 
 def _chest(env):
@@ -13,18 +23,22 @@ def _chest(env):
     return X, Y, env.sim.world.meta.get((X, Y), {}).get("items", {})
 
 
-def test_its_home_laid_it_stores_what_it_carries_past_a_working_stack():
+def test_nothing_is_stored_unasked_and_what_the_planner_says_is():
     env, left, n = run(HOUSE, 306, 3000, pack={"wood": 120, "stone": 60, "fiber": 30, "berries": 30})
     assert not left, (n, left[:4])
     X, Y, kept = _chest(env)
-    inv = env.a.inventory
-    assert kept and all(inv.get(k, 0) == KEEP for k in kept), (kept, dict(inv))
-    assert inv.get("berries") == 30 and "berries" not in kept       # (food stays in the pack)
-    assert env.social.stored and env.a.spawn and tuple(env.a.spawn[:2]) != (X, Y)   # (and its bed, lain in)
+    assert not kept and env.a.inventory["wood"] > 16                 # (home laid: nothing stored by itself)
+    _store(env, "wood", 16)
+    X, Y, kept = _chest(env)
+    assert kept.get("wood") and env.a.inventory["wood"] == 16 and set(kept) == {"wood"}, (kept, dict(env.a.inventory))
+    assert env.social.put == kept["wood"]                            # (what the game took, as the planner is told)
+    assert env.a.inventory.get("berries") == 30 and env.social.stored
 
 
 def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     env, left, n = run(HOUSE, 306, 3000, pack={"wood": 200, "stone": 60, "fiber": 30})
+    _store(env, "wood", 16)
+    env.social.store = None                                             # (stored: the planner's goal done)
     X, Y, kept = _chest(env)
     assert kept.get("wood")
     from nexel_agent.rl.project import BUILD, Project
@@ -50,4 +64,4 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     _, _, now = _chest(env)
     assert all(env.sim.put_at(wx, wy, z) for z in (lv + 1, lv + 2)), [env.sim.floors.get(wx, wy, z) for z in (lv + 1, lv + 2)]   # (laid again,
     assert set(picks) == {BUILD} and len(picks) < 20, picks            # from the chest: never off to gather wood)
-    assert 0 < now.get("wood", 0) < kept["wood"] and env.a.inventory["wood"] == KEEP   # (and the rest put back)
+    assert not now and not env.social.stored and env.a.inventory["wood"] > 0   # (all taken out; not put back unasked)

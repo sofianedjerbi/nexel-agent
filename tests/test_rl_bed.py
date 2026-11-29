@@ -1,5 +1,6 @@
-"""Its bed, slept in (#135, wave 1): once its home is laid, the build verb's last step lies in the bed, so it wakes
-there after dying (the showcase: a house with a bed never lain in; killed, Rook woke far from home)."""
+"""Its bed, slept in (#135, wave 1): sent home by the planner, its home laid, the build verb's last step lies in the
+bed, so it wakes there after dying (the showcase: a house with a bed never lain in; killed, Rook woke far from home).
+Only then: when to sleep is the planner's (#150)."""
 
 from test_rl_project import HOUSE, run
 
@@ -7,7 +8,7 @@ from nexel_agent.rl.bed import slept
 
 
 def test_a_home_laid_whole_ends_with_its_bed_where_it_wakes():
-    env, left, n = run(HOUSE, 306, 1500)
+    env, left, n = run(HOUSE, 306, 1500, rest=True)
     assert not left, (n, left[:4])
     hx, hy = env.social.home
     bed = next((hx + dx, hy + dy) for dx, dy, _, p in env.social.plan.cells if p == "bed")
@@ -15,9 +16,18 @@ def test_a_home_laid_whole_ends_with_its_bed_where_it_wakes():
     assert slept(env.obs, *bed)
 
 
-def test_it_lies_in_its_bed_once_and_not_again():
+
+def test_a_build_laid_does_not_send_it_to_bed_unless_the_planner_sent_it_home():
     env, left, n = run(HOUSE, 306, 1500)
-    env2, _, n2 = run(HOUSE, 306, n + 50)
+    assert not left, (n, left[:4])
+    hx, hy = env.social.home
+    bed = next((hx + dx, hy + dy) for dx, dy, _, p in env.social.plan.cells if p == "bed")
+    assert not (env.a.spawn and tuple(env.a.spawn[:2]) == bed)        # (when to sleep: the planner's - #150)
+
+
+def test_it_lies_in_its_bed_once_and_not_again():
+    env, left, n = run(HOUSE, 306, 1500, rest=True)
+    env2, _, n2 = run(HOUSE, 306, n + 50, rest=True)
     assert n2 == n                                       # (slept, the build verb has nothing left: the project ends)
 
 

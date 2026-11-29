@@ -4,6 +4,8 @@ the tiles that must be open for it, a flight of stairs laid from beside it, and 
 top tile: a stand up there is used once that flight is laid). The hut (rl/build.py PLAN), a grid the architect drew
 (rl/blueprint.py) and a build of storeys (rl/structure.py) are each one."""
 
+import math
+
 from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.storeys import STOREY
 
@@ -44,6 +46,12 @@ class Plan:
         """(x0, y0, x1, y1) of what must be open ground for it."""
         return min(x for x, _ in self.clear), min(y for _, y in self.clear), max(x for x, _ in self.clear), \
             max(y for _, y in self.clear)
+
+    def away(self, me: dict, hx: int, hy: int, seen) -> tuple:
+        """(x, y, how far) of its nearest tile from `me`, how far None when one is in view (seen(X, Y): the grid's char
+        or None) - the build verb's measure of a home far off, the store's too (rl/build.py, rl/building.py)."""
+        cx, cy = min(((hx + x, hy + y) for x, y in self.clear), key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))
+        return cx, cy, None if seen(cx, cy) is not None else math.hypot(cx - me["x"], cy - me["y"])
 
     def reaches(self, s, cell) -> bool:
         """Is `cell` laid from stand `s`: in the game's reach, not a thing on the tile it stands on (a flight of

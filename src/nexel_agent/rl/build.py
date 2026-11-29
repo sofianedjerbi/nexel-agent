@@ -8,7 +8,6 @@ on flat open ground near where it stands. None: no step to take now (nowhere fla
 
 The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
-import math
 
 from nexel_worlds.sim.constants import VIEW_R
 from nexel_worlds.sim.observe import ITEMS, WATER, YOU
@@ -107,10 +106,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     me, inv = obs["self"], obs["self"].get("inventory", {})
     if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH)) is not None:
         return out
-    cx, cy = min(((hx + x, hy + y) for x, y in plan.clear), key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))
-    if _at(obs, "grid", cx, cy) is None:                     # (none of it in view: walk home, a view at a time, to its
+    cx, cy, d = plan.away(me, hx, hy, lambda X, Y: _at(obs, "grid", X, Y))
+    if d is not None:                                        # (none of it in view: walk home, a view at a time, to its
         dx, dy = cx - me["x"], cy - me["y"]                  # nearest tile - a compound is longer than a view)
-        d = math.hypot(dx, dy)
         if d > FAR:                                          # (far off - fallen and back at spawn: a home here)
             social.home = None
             return again()
@@ -160,6 +158,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             return "move_to", {"x": by[0], "y": by[1]}
     land = home_level(obs, social, plan)
     open_ = lambda s: _at(obs, "grid", hx + s[0], hy + s[1]) in ground_ch | {YOU}       # noqa: E731
+    if getattr(social, "store", None):                       # (the planner's store: that, and nothing else - rl/chest.py)
+        return to_chest(obs, hx, hy, land, plan, is_laid, open_, social.store)
     underfoot = None
     for cell in plan.cells:
         dx, dy, dz, piece = cell
@@ -197,8 +197,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         fx, fy = min(far, key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))     # compound: a view nearer it,
         return toward(obs, fx - me["x"], fy - me["y"], ground_ch, no_way(social)) or climb_out(   # on open ground, a way
             obs, social, fx - me["x"], fy - me["y"], dirs, tool_for, ground_ch)   # shut skipped - live trial 14: a walk
-    return to_bed(obs, hx, hy, land, plan, is_laid, open_) or to_chest(obs, hx, hy, land, plan, is_laid, open_)   # onto a tree,
-    #  "no path", 30 minutes; rl/pursue.py. All laid: its bed lain in, what it carries past a working stack stored)
+    return to_bed(obs, hx, hy, land, plan, is_laid, open_) if getattr(social, "rest", False) else None   # onto a tree, "no
+    #  path", 30 minutes; rl/pursue.py. All laid: its bed lain in when the planner sent it home - social.rest)
 
 
 def home_level(obs, social, plan) -> int:

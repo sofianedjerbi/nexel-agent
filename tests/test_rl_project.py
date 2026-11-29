@@ -15,12 +15,12 @@ HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable", "ea
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
 
 
-def run(spec, seed, steps, pack=None):
+def run(spec, seed, steps, pack=None, rest=False):
     env = SimEnv(ep_ticks=10 ** 7, roam=0, rivals=0)
     env.reset(seed)
     env.folk = []
     env.goals = SimpleNamespace(goal=None, step=lambda *a: 0, draw=lambda *a, **k: None, counts={})
-    env.social.plan = of_structure(design_of(spec))
+    env.social.plan, env.social.rest = of_structure(design_of(spec)), rest     # (rest: the planner's goal is home)
     env.a.inventory.clear()
     env.a.inventory.update(pack or {})
     p, n = Project(), 0

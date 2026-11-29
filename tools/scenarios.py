@@ -109,12 +109,13 @@ def _whole(env):
     return env.social.home is not None and all(laid_by(env.obs, env.social, plan)(c) for c in plan.cells)
 
 
-def run_home(seed, budget, spec=HOUSE, pack=None):
-    """A home from `pack` (empty: everything gathered, mined, made): the env and the decisions, or None if not whole."""
+def run_home(seed, budget, spec=HOUSE, pack=None, rest=False):
+    """A home from `pack` (empty: everything gathered, mined, made): the env and the decisions, or None if not whole.
+    rest: the planner's goal is home (its bed lain in once laid), not build."""
     from nexel_agent.rl.dug import design_of
     from nexel_agent.rl.plan import of_structure
     env = env_for(seed)
-    env.social.plan = of_structure(design_of(spec))
+    env.social.plan, env.social.rest = of_structure(design_of(spec)), rest
     env.a.inventory.update(pack or {})
     env.obs = env.sim.observe(env.a)
     d = _project(env, budget)
@@ -136,7 +137,7 @@ def run_lit(seed, budget):
 
 def run_bed(seed, budget):
     """Its bed lain in, once its home stands: the game's spawn is the bed (it wakes there after dying)."""
-    env, d = run_home(seed, budget)
+    env, d = run_home(seed, budget, rest=True)                 # (the planner sends it home)
     if d is None:
         return None
     hx, hy = env.social.home
@@ -145,16 +146,23 @@ def run_bed(seed, budget):
 
 
 def run_chest(seed, budget):
-    """Its home laid from a full pack (120 wood, 60 stone, 30 fiber): what it carries past a working stack (16) is in
-    its chest after."""
-    from nexel_agent.rl.chest import KEEP
+    """Its home laid from a full pack (120 wood, 60 stone, 30 fiber), then the planner's store: all its wood but 16
+    in its chest."""
+    from nexel_agent.rl.actions import built
+    KEEP = 16
     env, d = run_home(seed, budget, pack={"wood": 120, "stone": 60, "fiber": 30})
     if d is None:
         return None
+    env.social.store = ("wood", KEEP)
+    for _ in range(200):
+        if built(env.obs, env.social) is None:
+            break
+        env.step(BUILD)
+        d += 1
     hx, hy = env.social.home
     X, Y = next((hx + x, hy + y) for x, y, _, p in env.social.plan.cells if p == "chest")
     kept = env.sim.world.meta.get((X, Y), {}).get("items", {})
-    return d if kept and all(env.a.inventory.get(k, 0) <= KEEP for k in kept) else None
+    return d if kept.get("wood") and env.a.inventory.get("wood", 0) == KEEP else None
 
 
 def run_mine(seed, budget, n=4):

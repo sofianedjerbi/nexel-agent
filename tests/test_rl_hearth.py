@@ -31,8 +31,8 @@ def test_lit_by_a_torch_by_its_bed_it_passes_and_unlit_it_is_told():
 @pytest.mark.parametrize("seed", [7, 44])
 def test_from_an_empty_pack_a_lit_house_stands_its_torch_hung_its_fire_outside_its_bed_slept_in(seed):
     """Coal mined (rl/mine.py), back up its stairway, the house laid, the torch hung on the wall beside it (the game's
-    torch_n: on the north wall), the campfire outside, its bed lain in."""
-    env, left, n = run(LIT, seed, 3000)
+    torch_n: on the north wall), the campfire outside, its bed lain in (the planner sent it home: #150)."""
+    env, left, n = run(LIT, seed, 3000, rest=True)
     assert not left, (seed, n, left[:4])
     hx, hy = env.social.home
     w, s = env.sim.world, Structure(LIT)
