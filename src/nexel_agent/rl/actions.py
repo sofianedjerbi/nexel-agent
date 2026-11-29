@@ -128,10 +128,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         else:
             e = ents[arg or 0] if len(ents) > (arg or 0) else None
         w = max((w for w in WEAPONS if inv.get(w)), key=lambda w: WEAPONS[w], default=None)
-        human = bool(e) and e.get("kind") == "agent"         # (a fight to the end: at a creature that hit it, or a
-        fight = bool(e) and ((arg == "back" and not human) or (human and social is not None     # person who struck
-                                                                and social.they_began(e.get("name"), obs["tick"])))    # first; it struck first: one blow - trial 8)
-        return "attack", {"target": e["id"] if e else -1, **({"with": w} if w else {}), **({"fight": True} if fight else {})}
+        return "attack", {"target": e["id"] if e else -1, **({"with": w} if w else {})}   # (one swing: each next one,
+        #   or a flight, is the body's own choice at its next decision - no fight to the end decided here, #150)
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
     if kind == "sleep":

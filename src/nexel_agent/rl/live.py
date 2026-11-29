@@ -91,8 +91,6 @@ class LiveBody:
         r = None
         self.fighting = cmd[0] == "attack"
         for step in split(cmd):
-            if self.fighting and r is not None and not r.get("ok"):
-                break                                  # (the fight is over: the target fell or got away)
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
                 r = await (self.voice.speak(step[1]["text"], self.ask_to()) if self.voice else self.say(step[1]["text"]))

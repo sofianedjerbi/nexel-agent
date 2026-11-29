@@ -220,7 +220,9 @@ def test_a_sparring_partner_comes_and_can_be_beaten():
     assert env.a.hp < hp or env.ledger.counts["hits"] >= 0
 
 
-def test_one_attack_is_a_whole_fight():
+def test_each_swing_is_the_bodys_choice_and_swung_on_it_wins():
+    """#150 item 9: one attack used to be a whole fight (12 swings, no flight at 1 hp). Now one attack is one swing;
+    the fight goes on as long as the body chooses it, and chosen on it wins as fast."""
     env = SimEnv(ep_ticks=10 ** 6, roam=0)
     env.reset(5)
     sim, a, rv = env.sim, env.a, env.rival
@@ -230,9 +232,13 @@ def test_one_attack_is_a_whole_fight():
     env.social.hit_me[rv.a.name] = sim.tick            # (it has just hit the player)
     env.social.began[rv.a.name] = rv.a.name            # (it began it: a fight back)
     env.obs = sim.observe(a)
-    t0 = sim.tick
-    env.step(idx("attack"))                            # one decision: swings till it falls (a fight back)
-    env.step(0)
+    hp0, t0 = rv.a.hp, sim.tick
+    env.step(idx("attack"))                            # one decision: one swing
+    assert rv.a.hp < hp0 and "defeat_player" not in env.ledger.done, (rv.a.hp, hp0)
+    for _ in range(20):                                # (swung on, decision by decision)
+        if "defeat_player" in env.ledger.done:
+            break
+        env.step(idx("attack") if env.encoded()["mask"][idx("attack")] else 0)
     assert "defeat_player" in env.ledger.done and sim.tick - t0 <= 60, sim.tick - t0
 
 
