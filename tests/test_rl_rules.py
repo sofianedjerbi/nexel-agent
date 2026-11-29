@@ -262,9 +262,9 @@ def test_the_home_is_dug_by_the_builder_only():
 
 def test_what_the_aims_are_made_of_is_kept_from_the_bodys_own_crafts():
     """Live trial 6: a bed aimed at for the hour, 13 fiber gathers done of 13, and the pack at 0 fiber and 0 wood
-    beside 16 spears, 17 campfires and 7 bandanas the body made of them. Live, unhit, the body crafts nothing of its
-    own (project.CALM): crafts are the planner's goals, its skill spending only what the goal takes. The aims' own
-    mask (held) is gone with #150 item 10: it guarded only what CALM already does."""
+    beside 16 spears, 17 campfires and 7 bandanas the body made of them. Live, the body crafts nothing of its own
+    unless a being struck it (project.body_mask: hunger, fire or a fall lift nothing): crafts are the planner's goals,
+    its skill spending only what the goal takes. The aims' own mask (held) is gone with #150 item 10."""
     from nexel_agent.rl.project import body_mask
     env = SimEnv(ep_ticks=10 ** 6, roam=0)
     env.reset(5)
