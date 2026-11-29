@@ -216,8 +216,9 @@ def test_what_someone_told_it_is_kept(tmp_path):
 
 
 def test_a_goal_is_judged_live_as_in_the_sim_and_ends(tmp_path):
-    """The planner's goal is judged by the sim's own judge (rl/goals.py): done, or timed out; then it is free again,
-    the planner thinks at once and is told how it went. A goal for an item the game has not ends at once."""
+    """The planner's goal is judged by the sim's own judge (rl/goals.py): done, or past the time the planner gave it
+    (none given: it stays on); then it is free again, the planner thinks at once and is told how it went. A goal for an
+    item the game has not ends at once (#150: the time is the planner's, not a constant)."""
     from nexel_agent.rl.goals import TIMEOUT
     from nexel_agent.rl.voice import Now
     m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json", now=Now("Rook", ("wood", "hoe")))
@@ -229,8 +230,11 @@ def test_a_goal_is_judged_live_as_in_the_sim_and_ends(tmp_path):
     assert m.goal.kind == "ask" and m.goal.asked == 1 and "you asked 1 times" in m.facts(obs)
     m.track({**obs, "tick": 101}, [], {"Mira": {"wood": 2}})
     assert m.goal.kind == "free" and m.salient and "ask wood (with Mira): " in m.ended and "done" in m.ended
-    m.apply({"goal": "ask", "with": "Mira", "item": "hoe"})
-    m.track({**obs, "tick": 101 + TIMEOUT, "entities": []}, [], {})
+    m.apply({"goal": "ask", "with": "Mira", "item": "hoe"})                     # (no time given: on till changed)
+    m.track({**obs, "tick": 101 + 10 * TIMEOUT, "entities": []}, [], {})
+    assert m.goal.kind == "ask" and m.goal.item == "hoe"
+    m.apply({"goal": "ask", "with": "Mira", "item": "hoe", "minutes": 3})       # (3 minutes, the planner's)
+    m.track({**obs, "tick": 102 + 10 * TIMEOUT + TIMEOUT, "entities": []}, [], {})
     assert m.goal.kind == "free" and "timed out" in m.ended and "now out of sight" in m.ended
     assert m.tried == {"ask wood (with Mira)": [1, 1], "ask hoe (with Mira)": [1, 0]}     # (live trial 5: all "0 of n")
     m.apply({"goal": "ask", "with": "Mira", "item": "good_hoe"})
@@ -384,3 +388,25 @@ def test_its_own_note_is_kept_across_sessions_and_shown_when_it_thinks(tmp_path)
     asyncio.run(again.think(OBS))
     assert "1. coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
     assert json.loads((tmp_path / "memory.json").read_text())["notes"] == []      # (forgotten by its number)
+
+
+def test_the_planner_names_how_many_and_when_it_thinks_again(tmp_path):
+    """#150: no constant ends a gather at 3 or re-plans every 20 s: the planner's own n, minutes and think_in."""
+    from nexel_agent.rl.goals import whole
+    from nexel_agent.rl.voice import Now
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json", now=Now("Rook", ("wood",)))
+    obs = {"tick": 100, "self": {"inventory": {"wood": 2}}, "entities": []}
+    m.see(obs)
+    m.apply({"goal": "gather", "item": "wood", "n": 20, "think_in": 90})
+    assert (m.goal.n, m.goal.base, m.think_s) == (20, 2, 90)
+    m.see(o := {**obs, "self": {"inventory": {"wood": 5}}})
+    m.track(o, [], {})
+    assert m.goal.kind == "gather"                                  # (3 more: not the 20 it said)
+    m.see(o := {**obs, "self": {"inventory": {"wood": 22}}})
+    m.track(o, [], {})
+    assert m.goal.kind == "free" and "done" in m.ended
+    m.apply({"goal": "gather", "item": "wood"})                     # (no count: on till it changes the goal)
+    m.see(o := {**obs, "tick": 10 ** 7, "self": {"inventory": {"wood": 500}}})
+    m.track(o, [], {})
+    assert m.goal.kind == "gather" and m.goal.n is None
+    assert (whole("7", 5, 600), whole(2, 5, 600), whole("soon", 5, 600), whole(None, 1, 9)) == (7, 5, None, None)

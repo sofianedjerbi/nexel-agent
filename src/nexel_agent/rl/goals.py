@@ -26,9 +26,18 @@ STAY_S, STAY_R, AVOID_R = sec(60), 4, 6
 GATHER_N = 3
 
 
+def whole(v, lo, hi):
+    """The model's number, if it gave one, within what the game's time allows (a guard, not a choice); else None."""
+    try:
+        return min(hi, max(lo, int(float(v)))) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 class Goal:
-    def __init__(self, kind="free", item=None, person=None, start=0, base=0, until=None):
+    def __init__(self, kind="free", item=None, person=None, start=0, base=0, until=None, n=GATHER_N):
         self.kind, self.item, self.person, self.start, self.base = kind, item, person, start, base     # person: a name
+        self.n = n                      # how many more a gather wants (None: no end by count - the planner's to end)
         self.set_at, self.until = start, start + TIMEOUT if until is None else until      # (it ends then, done or not)
         self.near_ticks, self.hit_foe, self.last = 0, False, start
         self.struck = False             # it hit the goal's person while the goal was on: nothing done with them counts
@@ -50,7 +59,7 @@ def judge(g: Goal, tick: int, count, results, got_from: dict, d: float, pid=None
                   if t == "move_to" and not r.get("ok") and r.get("error") == "no_path" and "x" in args}
     g.struck |= any(t == "attack" and r.get("ok") and pid is not None and args.get("target") == pid for t, args, r in results)
     if g.kind == "gather":
-        return count(g.item) >= g.base + GATHER_N
+        return g.n is not None and count(g.item) >= g.base + g.n
     if g.kind == "craft":
         return any(t == "craft" and r.get("ok") and args.get("recipe") == g.item for t, args, r in results)
     if g.kind == "give":
@@ -76,7 +85,8 @@ def how_far(d) -> str:
 
 def account(g: Goal, tick: int, end: str = "") -> str:
     """How the goal went, in plain facts (for the planner, rl/mind.py): how long, how it ended, what was tried."""
-    told = [f"{(tick - g.set_at) / sec(1):.0f} s of {(g.until - g.set_at) / sec(1):.0f} s" + (f", {end}" if end else "")]
+    told = [f"{(tick - g.set_at) / sec(1):.0f} s" + (f" of {(g.until - g.set_at) / sec(1):.0f} s" if g.until != math.inf else " so far")
+            + (f", {end}" if end else "")]
     if g.person:
         told.append(f"{g.person} was {how_far(g.d0)} away, now {how_far(g.d)}")
     if g.kind == "ask":
