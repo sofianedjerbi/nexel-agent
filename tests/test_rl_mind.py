@@ -636,3 +636,13 @@ def test_fetch_is_the_planners_goal_and_ends_told(tmp_path):
     m.social.pile, m.social.pile_end, m.salient = None, "you took your things back up", False
     assert m.drive(None, 7, ok, 0.0, {}, m.social, None) == (7, None)
     assert not m.building and m.salient and "you took your things back up" in m.ended and not m.social.fetch
+
+
+def test_while_fetching_or_storing_its_goal_is_told_as_that_not_as_a_build(tmp_path):
+    from types import SimpleNamespace
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(pile=(30, 0), home=None, plan=None)
+    m.apply({"goal": "fetch"})
+    obs = {"self": {"x": 0, "y": 0}, "tick": 0}
+    assert m.doing() == "fetch your things" and "Your goal now: fetch your things." in m.facts(obs)
+    assert '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free"' in m.messages(obs)[0]["content"]

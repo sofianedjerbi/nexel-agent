@@ -15,9 +15,28 @@ def seen(social, obs):
     """Each look: where it stands, and, its deaths gone up since the last, the pile where it stood."""
     me = obs["self"]
     deaths, at = me.get("deaths", 0), (me["x"], me["y"])
-    if getattr(social, "deaths", None) is not None and deaths > social.deaths and getattr(social, "at", None):
-        social.pile, social.pile_items, social.pile_end = social.at, dict(getattr(social, "carried", {})), None
-    social.deaths, social.at, social.carried = deaths, at, {k: n for k, n in (me.get("inventory") or {}).items() if n}
+    inv = {k: n for k, n in (me.get("inventory") or {}).items() if n}
+    if getattr(social, "deaths", None) is not None and deaths > social.deaths and getattr(social, "at", None) \
+            and getattr(social, "carried", None):            # (a death that dropped nothing leaves the old pile be)
+        social.pile, social.pile_items, social.pile_end = social.at, dict(social.carried), None
+    elif getattr(social, "pile", None) is not None and gone(obs, social.pile):   # (each look: taken, by it or another)
+        social.pile, social.pile_end = None, ended(social, inv)
+    social.deaths, social.at, social.carried = deaths, at, inv
+
+
+def gone(obs, pile) -> bool:
+    """Its pile's tile in view and nothing lying there (the game's piles)."""
+    me = obs["self"]
+    dx, dy = pile[0] - me["x"], pile[1] - me["y"]
+    return _at(obs, "grid", *pile) is not None and not any(
+        p["dx"] == dx and p["dy"] == dy and p.get("items") for p in obs.get("items") or [])
+
+
+def ended(social, inv) -> str:
+    """How the pile went: back in its pack (all it dropped there again), or gone."""
+    items = getattr(social, "pile_items", None) or {}
+    return "you took your things back up" if items and all(inv.get(k, 0) >= n for k, n in items.items()) \
+        else "your things are no longer where you fell"
 
 
 def to_pile(obs, social, toward, ground_ch, blocked=()):
@@ -28,13 +47,11 @@ def to_pile(obs, social, toward, ground_ch, blocked=()):
         return None
     me = obs["self"]
     dx, dy = pile[0] - me["x"], pile[1] - me["y"]
-    if tuple(pile) in blocked:                       # (no way to it - fallen into a hollow, seed 704: told so)
-        social.pile, social.pile_end = None, "there is no way to where you fell"
+    if tuple(pile) in blocked:                       # (no way to it from here - a hollow, seed 704: told; kept)
         return None
     if _at(obs, "grid", *pile) is not None:          # (in view: the game's piles there read)
-        if not any(p["dx"] == dx and p["dy"] == dy and p.get("items") for p in obs.get("items") or []):
-            social.pile, social.pile_end = None, ("you took your things back up" if (dx, dy) == (0, 0)
-                                                  else "your things are no longer where you fell")   # (someone, or it)
+        if gone(obs, pile):
+            social.pile, social.pile_end = None, ended(social, obs["self"].get("inventory") or {})
             return None
         if (dx, dy) == (0, 0):
             return "pick_up", {}
@@ -45,7 +62,7 @@ def to_pile(obs, social, toward, ground_ch, blocked=()):
 
 
 def told(obs, social) -> str | None:
-    """The facts line: where its things lie, while they do (the planner's call to go back: "home" or "build")."""
+    """The facts line: where its things lie, while they do (the planner's call to go back: its goal fetch)."""
     pile = getattr(social, "pile", None)
     if pile is None:
         return None

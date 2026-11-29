@@ -53,3 +53,19 @@ def test_the_planner_is_told_where_its_things_lie_till_they_are_taken_up():
     assert "Your things lie where you fell" in line and "30 tiles E" in line and "goal fetch" in line, line
     far = told(obs, SimpleNamespace(pile=(900, 0), pile_items={"wood": 12, "axe": 1}))
     assert "900 tiles E" in far and "12 wood" in far, far                # (far: still told, never let go for distance)
+
+
+def test_taken_without_fetch_it_is_told_and_a_death_with_empty_pockets_keeps_the_real_pile():
+    from types import SimpleNamespace
+
+    from nexel_agent.rl.pile import seen
+    s = SimpleNamespace(deaths=None, at=None, carried={}, pile=None)
+    me = {"x": 0, "y": 0, "deaths": 0, "inventory": {"wood": 12, "axe": 1}}
+    seen(s, {"self": me})
+    seen(s, {"self": {**me, "x": 3, "deaths": 1, "inventory": {}}})          # (killed at (0, 0): its pile there)
+    assert s.pile == (0, 0) and s.pile_items == {"wood": 12, "axe": 1}
+    seen(s, {"self": {**me, "x": 9, "deaths": 2, "inventory": {}}})          # (killed again, nothing on it: kept)
+    assert s.pile == (0, 0) and s.pile_items == {"wood": 12, "axe": 1}
+    grid = ["." * 21] * 21                                                    # (its tile in view, nothing lying there,
+    seen(s, {"self": {**me, "x": 1, "deaths": 2, "inventory": {"wood": 12, "axe": 1}}, "grid": grid, "items": []})
+    assert s.pile is None and s.pile_end == "you took your things back up"   # all back in its pack: no fetch needed)
