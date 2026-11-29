@@ -225,7 +225,7 @@ class LiveBody:
                 goal = self.mind.goal if self.mind else None
                 enc = encode(obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(obs), goal,
                              self.social.people_flags(obs, N_NEAR), self.ledger.done)
-                mask = legal(obs, self.facing, self.social, goal, self.mind.held(obs) if self.mind else None) if self.a.mask else None
+                mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
                 under = self.hurt > 0 or self.social.hitter(obs) is not None    # (under attack: hit now, or its hitter still near)
                 i = chose = self.pol.act(enc, self.rng, mask & CALM if mask is not None and not self.hurt else mask)   # (hit now)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
