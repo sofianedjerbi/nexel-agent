@@ -69,3 +69,11 @@ def test_taken_without_fetch_it_is_told_and_a_death_with_empty_pockets_keeps_the
     grid = ["." * 21] * 21                                                    # (its tile in view, nothing lying there,
     seen(s, {"self": {**me, "x": 1, "deaths": 2, "inventory": {"wood": 12, "axe": 1}}, "grid": grid, "items": []})
     assert s.pile is None and s.pile_end == "you took your things back up"   # all back in its pack: no fetch needed)
+
+
+def test_past_the_piles_the_game_lists_its_own_is_not_read_as_gone():
+    from nexel_agent.rl.pile import SHOWN, gone
+    grid = ["." * 21] * 21
+    near = [{"dx": 1, "dy": 0, "items": {"dirt": 1}}] * SHOWN                 # (as many as the game lists, all nearer)
+    assert not gone({"self": {"x": 0, "y": 0}, "grid": grid, "items": near}, (5, 0))
+    assert gone({"self": {"x": 0, "y": 0}, "grid": grid, "items": near[:3]}, (5, 0))

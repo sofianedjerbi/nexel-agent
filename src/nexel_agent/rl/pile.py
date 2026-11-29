@@ -9,6 +9,7 @@ import math
 from .site import _at
 
 WALK = 60                     # a pile this near is walked to at once (the game's move_to finds a way up to 64)
+SHOWN = 15                    # the game's observation lists this many piles, the nearest (sim/observe.py)
 
 
 def seen(social, obs):
@@ -26,10 +27,12 @@ def seen(social, obs):
 
 def gone(obs, pile) -> bool:
     """Its pile's tile in view and nothing lying there (the game's piles)."""
-    me = obs["self"]
+    me, listed = obs["self"], obs.get("items") or []
     dx, dy = pile[0] - me["x"], pile[1] - me["y"]
+    if len(listed) >= SHOWN and math.hypot(dx, dy) >= max(math.hypot(p["dx"], p["dy"]) for p in listed):
+        return False                                 # (the game lists the nearest SHOWN piles: past them, unknown)
     return _at(obs, "grid", *pile) is not None and not any(
-        p["dx"] == dx and p["dy"] == dy and p.get("items") for p in obs.get("items") or [])
+        p["dx"] == dx and p["dy"] == dy and p.get("items") for p in listed)
 
 
 def ended(social, inv) -> str:
