@@ -44,7 +44,7 @@ class SocialMemory:
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
         self.rest, self.store, self.put, self.fetch = False, None, 0, False   # the planner's: home, store, stored, fetch
         self.pile_items, self.pile_end, self.carried = None, None, {}   # its things where it fell; how that ended (rl/pile.py)
-        self.site, self.site_options, self.site_wait = "nearest", None, None   # where to build: the planner's (rl/siting.py)
+        self.site, self.site_options, self.site_wait = None, None, None   # where to build: the planner's (rl/siting.py; the sim: nearest)
         self.began: dict = {}                 # name: who struck the first blow of the incident with them
         self.drops: dict = {}                 # name: [(tick, items)] they let fall lately (facts.handed)
         self.where: dict = {}                 # each person: where I last saw them, (x, y, hp)

@@ -99,6 +99,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     if (step := mine_out(obs, social)) is not None:
         return step                                          # (down its mine: up first)
     plan = plan_of(social)
+    social.site_wait = None if getattr(social, "site_wait", None) in ("far", "dug") else getattr(social, "site_wait", None)
     if getattr(social, "home", None) is None:
         social.home = choose(obs, social, ground_ch, plan, frozenset() if plan is HUT else CLEARABLE)   # (siting.py)
         if social.home is None:                              # (the planner to choose: told; none here: further on)

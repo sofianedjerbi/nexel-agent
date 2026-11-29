@@ -7,24 +7,56 @@ as its scenarios stand in for home or store."""
 from .facts import compass
 from .site import site
 
+
+def plan_of(social):
+    from .build import plan_of as p                         # (build imports this module)
+    return p(social)
+
+
 SHOWN = 4                     # places told, the nearest: enough to choose from, few enough to read
 
 
 def choose(obs, social, ground_ch, plan, clearable):
     """The home's spot (x, y): the place the planner chose, or the nearest with no planner; None when it is to choose
     (the places kept and told) or when none stands in view (the caller looks further)."""
-    places = site(obs, ground_ch, plan, clearable, every=True)[:SHOWN]
-    pick, told = getattr(social, "site", "nearest"), getattr(social, "site_options", None) or []
-    if pick == "nearest":
-        return places[0][1] if places else None
-    if isinstance(pick, int) and 1 <= pick <= len(told):
-        social.site_options, social.site_wait = None, None
-        return tuple(told[pick - 1][:2])
-    me = obs["self"]
-    social.site_options = [(x, y, n) for _, (x, y), n in places] or None
-    social.site_wait = "choose" if places else None
-    social.site_where = (me["x"], me["y"])
+    pick = getattr(social, "site", "nearest")
+    if pick == "nearest":                                    # (no planner: the nearest, as site() always chose)
+        return site(obs, ground_ch, plan, clearable)
+    valid = {p for _, p, _ in site(obs, ground_ch, plan, clearable, every=True)}
+    told = getattr(social, "site_options", None) or []
+    ok = [(x, y, n) for x, y, n in told if (x, y) in valid or not seen(obs, plan, x, y)]   # (still free, or unseen)
+    if isinstance(pick, int) and told:
+        social.site = None                                   # (a number counts once, against the list it was told)
+        if 1 <= pick <= len(told) and told[pick - 1] in ok:
+            social.site_options, social.site_wait = None, None
+            return tuple(told[pick - 1][:2])
+        social.site_wait = f"no place {pick} free: choose 1 to {len(told)}" if pick > len(told) else "that place is no longer free"
+    if not told or len(ok) < len(told):                      # (told once, kept while it thinks: a place gone, told anew)
+        social.site_options = distinct(site(obs, ground_ch, plan, clearable, every=True), plan) or None
+    social.site = None                                       # (a pick counts only against a list it was told)
+    if not str(getattr(social, "site_wait", "") or "").startswith(("no place", "that place")):
+        social.site_wait = "choose" if social.site_options else None
     return None
+
+
+def seen(obs, plan, x, y) -> bool:
+    """Is all of the place's footprint in view?"""
+    from .site import _at
+    return all(_at(obs, "grid", x + dx, y + dy) is not None for dx, dy in plan.clear)
+
+
+def distinct(places, plan) -> list:
+    """Up to SHOWN places whose footprints do not overlap, nearest first: (x, y, to clear) - places to choose
+    between, not four steps of one."""
+    out, taken = [], set()
+    for _, (x, y), n in places:
+        foot = {(x + dx, y + dy) for dx, dy in plan.clear}
+        if not foot & taken:
+            out.append((x, y, n))
+            taken |= foot
+        if len(out) == SHOWN:
+            break
+    return out
 
 
 def left(social, why: str, again):
@@ -39,18 +71,20 @@ def left(social, why: str, again):
 
 def why(social) -> str | None:
     """How a build waiting on the planner ends, told: where to build, or its home far off or dug into."""
+    w = getattr(social, "site_wait", None)
     return {"choose": "choose where to build: the places are in your facts", "far": "your home is far off",
-            "dug": "your home's site was dug into before anything was laid"}.get(getattr(social, "site_wait", None))
+            "dug": "your home's site was dug into before anything was laid"}.get(w, w)
 
 
 def told(obs, social) -> str | None:
     """The facts line while it is to choose, or what it is told of its home far off or dug into."""
     why = getattr(social, "site_wait", None)
-    if why == "choose" and getattr(social, "site_options", None):
-        me = obs["self"]
-        places = "; ".join(f"{k}. {compass(x - me['x'], y - me['y'])}" + (f", {n} to clear" if n else "")
+    if why and why not in ("far", "dug") and getattr(social, "site_options", None):
+        me, (sx, sy) = obs["self"], plan_of(social).ground[0]      # (measured to its first floor tile, as ranked)
+        places = "; ".join(f"{k}. {compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "")
                            for k, (x, y, n) in enumerate(social.site_options, 1))
-        return f"Places to build in view: {places}; choose one: your goal build (or home) with \"site\": its number."
+        head = "" if why == "choose" else why[0].upper() + why[1:] + ". "
+        return f"{head}Places to build in view: {places}; to build, your goal build (or home) with \"site\": its number."
     if why in ("far", "dug"):
         return ("Your home is far off" if why == "far" else "Your home's site was dug into before anything was laid") \
             + ": go home (goal home), or build a new home here (goal build with \"new_home\": true)."
