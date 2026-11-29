@@ -23,7 +23,7 @@ from .floor import FLOORS
 from .hearth import TORCH_CH, placed
 from .walls import WALL_BLOCKS
 from .judge import ENCLOSE
-from .social import laid_as
+from .social import laid_as, refused
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
@@ -164,8 +164,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for cell in plan.cells:
         dx, dy, dz, piece = cell
         X, Y = hx + dx, hy + dy
-        if is_laid(cell) or not plan.held(cell, is_laid):
-            continue
+        if is_laid(cell) or not plan.held(cell, is_laid) or refused(social, X, Y, land + dz, dz):
+            continue                                         # (refused there REFUSED times: the planner is told why)
         if dz <= 0 and (me["x"], me["y"]) == (X, Y) and piece not in CELL_BLOCKS:
             underfoot = underfoot or cell                    # (under its feet: the tile shows it, not what is laid)
             continue
@@ -183,7 +183,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social))
         if stand is None:
             continue
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land)
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c: refused(social, hx + c[0], hy + c[1], land + c[2], c[2]))
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one
@@ -234,8 +234,6 @@ def laid_by(obs, social, plan):
     def is_laid(cell):
         dx, dy, dz, p = cell
         X, Y = hx + dx, hy + dy
-        if {(X, Y, land + dz), *[(X, Y, None)] * (dz <= 0)} & getattr(social, "given_up", set()):   # (refused: social.py)
-            return True
         if p == "stairs":
             return (X, Y, "stairs") in up
         if p == "dig":                                       # (dug: as the game said, or the floor seen lower)
@@ -265,7 +263,7 @@ def _item(piece, inv):
     return piece if inv.get(piece) else None
 
 
-def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0) -> list:
+def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda c: False) -> list:
     """The pieces it can lay now from `stand`, in the plan's order, as far as the pack goes: [(x, y, item[, z])]. One
     pick of build lays them all (rl/verbs.py split), so a pick pays for what it builds. A roof a storey over the land
     goes as the game lays one by hand (no z: a storey over the ground one stands on); any other block, and a thing
@@ -275,7 +273,7 @@ def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0) -> list:
     for cell in plan.cells:
         dx, dy, dz, piece = cell
         X, Y = hx + dx, hy + dy
-        if now(cell) or not plan.reaches(stand, cell) or not plan.held(cell, now):
+        if now(cell) or skip(cell) or not plan.reaches(stand, cell) or not plan.held(cell, now):   # (skip: refused)
             continue
         if piece == "dig":                                   # (a cell of the land, from the tile beside it)
             sx, sy = hx + stand[0], hy + stand[1]

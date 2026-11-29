@@ -22,7 +22,7 @@ from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge
 from .pursue import DROPS
-from . import home, pile
+from . import home, pile, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -257,7 +257,7 @@ class Mind(Building):
         kind = str(d.get("goal", "free")).split()[0].lower() if d.get("goal") else "free"
         if self.building and kind not in ("build", "home"):
             self.stop_building("you set another goal")
-        self.building = kind in ("build", "home")            # (the home: the body lays it to the end, its bed lain in - steer)
+        self.building = memory.building_again(self.social, kind in ("build", "home"))   # (steer; again: refusals retried)
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"

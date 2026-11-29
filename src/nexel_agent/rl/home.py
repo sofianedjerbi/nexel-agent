@@ -122,7 +122,7 @@ def reading(obs: dict, home, social=None) -> dict:
         is_laid = laid_by(obs, social, plan)
         left = [c[3] for c in plan.cells if not is_laid(c)]
         r.update(pieces=[len(plan.cells) - len(left), len(plan.cells)], left=dict(Counter(left)), what=getattr(plan, "words", None),
-                 lacks=lacks(obs, home, social))
+                 lacks=lacks(obs, home, social), refused=refusals(obs, social, home))
         return r
     ix, iy = inside(home, social)
     v = judge.verdict(world, ix, iy)
@@ -131,8 +131,24 @@ def reading(obs: dict, home, social=None) -> dict:
         for k, f in (("sense", judge.sense), ("looks", judge.looks)):
             s = f(world, ix, iy)
             r[k] = {"grade": s["grade"], "of": s["of"], "failed": s["failed"]}
-    r["lacks"] = lacks(obs, home, social)
+    r["lacks"], r["refused"] = lacks(obs, home, social), refusals(obs, social, home)
     return r
+
+
+def refusals(obs, social, home=None) -> list:
+    """What the game refused to place in the build not yet laid, where (from where it stands) and why, in its own
+    words, the latest first: the planner's to weigh (choose to build again, draw it otherwise, build elsewhere)."""
+    from .build import home_level, laid_by
+    rf, me = getattr(social, "refused", {}), obs["self"]
+    if not rf or home is None or getattr(social, "home", None) is None:
+        return []
+    plan, (hx, hy) = plan_of(social), home
+    is_laid, land = laid_by(obs, social, plan), home_level(obs, social, plan)
+    open_ = {k for c in plan.cells if not is_laid(c)
+             for k in ((hx + c[0], hy + c[1], land + c[2]), *[(hx + c[0], hy + c[1], None)] * (c[2] <= 0))}
+    keys = sorted((k for k in rf if k in open_), key=lambda k: -rf[k].get("at", 0))[:4]
+    return [f"{rf[k]['item']} {compass(k[0] - me['x'], k[1] - me['y'])}" + (f", {k[2] - me.get('z', 0):+d} up" if k[2] is not None else "")
+            + f": \"{rf[k]['why']}\" ({'once' if rf[k]['n'] == 1 else str(rf[k]['n']) + ' times'})" for k in keys]
 
 
 def told(obs: dict, home=None, r: dict | None = None) -> str:
@@ -147,14 +163,16 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
         n, of = r["pieces"]
         left = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in r["left"].items())
         return (f"Your build {r['where']}" + (f" ({r['what']})" if r.get("what") else "") + f": {n} of {of} pieces done" + (f"; left: {left}" if left else ", whole")
-                + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes."))
+                + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
+                + (" The game refused: " + "; ".join(r["refused"]) + "." if r.get("refused") else ""))
     line = f"Your home {r['where']}: {r['told']}"
     if r["closed"]:
         if r["sense"]["failed"]:
             line += "; it makes no sense yet: " + ", ".join(lacking(k) for k in r["sense"]["failed"])
         if r["looks"]["failed"]:
             line += "; it does not look good: " + ", ".join(lacking(k) for k in r["looks"]["failed"])
-    return line + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
+    return (line + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
+            + (" The game refused: " + "; ".join(r["refused"]) + "." if r.get("refused") else ""))
 
 
 def inside(home, social=None) -> tuple:
