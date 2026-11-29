@@ -176,4 +176,5 @@ def told(obs, social, item=None) -> str | None:
     where = f"You are digging a mine, at height {z}" + (f", {top - z} under where you began" if top is not None else "") \
         if digging else f"You stand at height {z}"
     lies = "; ".join(f"{k} lies from height {ORE_OF[k].top} down to {ORE_OF[k].bottom}" for k in ores)
-    return where + (f"; {lies}; an ore is dug where you stand: to mine by your home, go home first." if ores else ".")
+    home = "" if digging or getattr(social, "home", None) is None else ": to mine by your home, go home first"
+    return where + (f"; {lies}; an ore is dug where you stand{home}." if ores else ".")

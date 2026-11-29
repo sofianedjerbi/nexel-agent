@@ -94,13 +94,15 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
     """Heights in the ores' own frame and the game's item names: told when the goal takes an ore (a torch takes coal)
     or while it digs; nothing on the land for a goal of wood. A mine begun at height 5 reads 3 under, not -2 down."""
     from nexel_agent.rl.mine import told
-    s = SimpleNamespace()
+    s = SimpleNamespace(home=(9, 0))
     land = {"self": {"x": 0, "y": 0, "z": z0}}
     assert told(land, s, "wood") is None and told(land, s, None) is None
     line = told(land, s, "torch")
     assert line.startswith(f"You stand at height {z0};") and "coal lies from height 2 down to -80" in line, line
     assert "go home first" in line and "copper" not in line, line
     assert "copper_ore lies from height -2" in told(land, s, "copper_ingot")
+    assert "go home first" not in told(land, SimpleNamespace(), "torch")             # (no home: nothing to go to)
     s.mine_from, s.mine_top = (0, 0), z0
     down = {"self": {"x": 0, "y": 0, "z": z0 - 3}}
     assert told(down, s, None) == f"You are digging a mine, at height {z0 - 3}, 3 under where you began.", told(down, s, None)
+    assert "go home first" not in told(down, s, "torch")                                # (already down its mine)
