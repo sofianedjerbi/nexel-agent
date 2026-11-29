@@ -224,11 +224,10 @@ def _front(obs, d):
     return ch, lv(fx, fy) - lv(VIEW_R, VIEW_R), rim
 
 
-def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np.ndarray:
+def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     """Which actions the game would not refuse outright, from what the observation shows: what you carry, a station
     or a bed within reach, a being in reach (height counted), what is in front (a block to dig, bare ground only a
-    hoe tills and only a pickaxe cuts into, a hill's rim where nothing is built, a tile already taken), a full belly.
-    held: (inputs, makes) from the mind's aims (rl/mind.py held): a craft spending an input makes only what is in makes."""
+    hoe tills and only a pickaxe cuts into, a hill's rim where nothing is built, a tile already taken), a full belly."""
     me = obs["self"]
     inv = me.get("inventory", {})
     near = {ch for row in obs["grid"][VIEW_R - USE_R:VIEW_R + USE_R + 1] for ch in row[VIEW_R - USE_R:VIEW_R + USE_R + 1]}
@@ -241,9 +240,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np
     from .build import own
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))
     for i, (kind, d, arg) in enumerate(ACTIONS):
-        if kind in ("dig", "dig_at", "dig_down") and mine:     # (the home's tiles: dug by the builder only)
-            dx, dy = STEP[d or facing] if kind != "dig_down" else (0, 0)
-            if at[0] is not None and (at[0] + dx, at[1] + dy) in mine:
+        if kind in ("dig", "dig_at", "dig_down") and mine:     # (an unconditional guard on its own laid home, sim and live:
+            dx, dy = STEP[d or facing] if kind != "dig_down" else (0, 0)      # trial 5 dug its site 463 times; to be an
+            if at[0] is not None and (at[0] + dx, at[1] + dy) in mine:     # observation and a reward when retrained)
                 m[i] = False
                 continue
         ch, rel, rim = fronts[d] if d else (fch, frel, frim)
@@ -282,8 +281,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np
             m[i] = bool(inv.get(arg)) and me.get("hunger", 0) < FOOD_MAX
         elif kind == "craft":
             r = RECIPES.get(vocab.now(arg))       # (a learned action the game no longer has: never legal, rl/vocab.py)
-            m[i] = r is not None and not short(r, inv) and (not r.station or r.station in (me.get("stations") or ())) and not (
-                held and arg not in held[1] and held[0] & set(r.inputs))
+            m[i] = r is not None and not short(r, inv) and (not r.station or r.station in (me.get("stations") or ()))
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":

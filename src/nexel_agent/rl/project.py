@@ -19,10 +19,18 @@ from .pursue import DROPS
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
 UNASKED = ("craft", "place", "dig", "dig_at", "dig_down", "water", "ring")
-CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack and the land, not a layer: unless hit,
+CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack and the land, not a layer: unless struck,
                                                           # the body crafts, places and digs only for the planner's
                                                           # goal - trial 7: 22 workbenches placed while the build
                                                           # waited; trial 5: its site dug)
+
+
+def body_mask(mask, struck: bool):
+    """The policy's own choices live: CALM, unless a being struck it just now (hp lost to hunger, fire or a fall lifts
+    nothing - a starving body turned the planner's wood into campfires). None: no mask."""
+    return mask if mask is None or struck else mask & CALM
+
+
 OWN_KINDS = ("eat", "sleep", "wear", "pick_up")          # the body's own acts: its choice stands over a goal's skill (a
 OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTIONS])   # meal, sleep, armour, a pile
 #                                                          at its feet, a blow back; never a plain attack, a step, or a
