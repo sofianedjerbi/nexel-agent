@@ -93,17 +93,22 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         return ("pick_up", {}) if pile == (0, 0) else ("move_to", {"x": obs["self"]["x"] + pile[0], "y": obs["self"]["y"] + pile[1]})
     inv = me.get("inventory", {})
     cell = next(iter(_cells(obs, {c for c in DROPS.get(item, ()) if c not in NEEDS or inv.get(NEEDS[c])}, set(blocked) | set(keep))), None)
-    from .mine import mine, out
-    if item not in ORE_OF and (up := out(obs, social)) is not None:
-        return up                        # (down its own mine, and after something else: up first)
+    from .mine import mine, out, pick_for
+    if item not in ORE_OF and DROPS.get(item) and (up := out(obs, social)) is not None:
+        return up                        # (down its own mine, and after something else the land gives: up first; not
+        #   for what none drops - the ingot asked of a gather before it is made: out, back down, 1600 times, copper)
     if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
+        tier = ORE_OF[item].tier
+        pick = lambda: craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch, tool_for, dirs,  # noqa: E731
+                             blocked=blocked, keep=keep, look=look, social=social)
+        if pick_for(inv, item) is None:
+            return pick()                # (the pickaxe first, where its stone is: walked home for the mine before it,
+            #   then off for stone, then home again - copper, seed 1000, 1600 decisions)
         home = getattr(social, "home", None)
         if home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
             return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
             #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
-        tier = ORE_OF[item].tier
-        return mine(obs, item, social, dirs, lambda: craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch,
-                                                           tool_for, dirs, blocked=blocked, keep=keep, look=look, social=social))
+        return mine(obs, item, social, dirs, pick)
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None
@@ -134,13 +139,20 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
         return None
     inv = obs["self"].get("inventory", {})
     lacks = [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
-    for lack in lacks:        # (what it can get at now - the stone in view while no tree is -: dug or picked up
-        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look, social)      # where something here gives it,
-        step = step or craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)   # else made)
-        if step is not None:
+    from .mine import out
+    up, later = out(obs, social) if social is not None else None, None    # (down its mine: what it can do there first -
+    for lack in lacks:                                                    # the ingot smelted -, the climb out for wood after)        # (what it can get at now - the stone in view while no tree is -: made from the pack,
+        made = craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)   # else dug or picked
+        if made == ("craft", {"recipe": lack}) and not set(RECIPES[lack].inputs) & {item, *r.inputs}:   # up where
+            return made           # something here gives it, else made; the stone of its mine's blocks, not a climb out
+            #                       for a rock - copper; never back from what it is made for: stone, stone_block, stone)
+        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look, social) or made
+        if step is not None and up is not None and step == up:
+            later = later or step
+        elif step is not None:
             return step
     if lacks:
-        return None
+        return later
     if r.station and r.station not in (obs["self"].get("stations") or ()):  # (the game says which are in reach)
         ch = STATION_CH[r.station]
         at = next(iter(_cells(obs, {ch}, blocked)), None)

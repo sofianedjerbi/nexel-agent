@@ -12,6 +12,7 @@ Wilson 95% interval and the decisions to success (median), per scenario and cont
 """
 
 import argparse
+import functools
 import json
 import math
 import sys
@@ -209,7 +210,15 @@ HOME = {                                       # name: (run, budget): the home a
     "mine coal": (lambda s, b: run_mine(s, b)[1], 1500),
     "climb out of its mine": (run_climb, 400),
     "take back its pile": (run_pile, 80),
+    **{f"{v} {item.replace('_', ' ')}": (lambda s, b, item=item: run_goal(_policy(), "craft", item, 1, s, "skills", b), b)
+       for v, item, b in (("smelt", "copper_ingot", 3000), ("craft", "copper_pickaxe", 4000), ("craft", "iron_sword", 3000),
+                          ("craft", "copper_helmet", 3000))},     # (the gear ladder, #131: mined, smelted, made)
 }
+
+
+@functools.cache
+def _policy():
+    return NumpyPolicy(str(POLICY))
 
 
 def wilson(k, n, z=1.96):
@@ -233,7 +242,7 @@ def main():
     ap.add_argument("--out", default="scenarios.json")
     ap.add_argument("--only", default="")
     a = ap.parse_args()
-    pol = NumpyPolicy(str(POLICY))
+    pol = _policy()
     seeds = [1000 + k for k in range(a.seeds)]
     out = {}
     for name, (kind, item, n) in SCENARIOS.items():

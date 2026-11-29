@@ -97,9 +97,11 @@ def mine(obs, item, social, dirs, pick_step=None):
             return "dig", {"dir": d, "z": z, "x": me["x"] + dx, "y": me["y"] + dy, "with": pick}
         if (dx, dy) == (0, 0) and z <= h:              # (under its feet: dug down onto it, and it)
             return "dig_down", {"with": pick}
-        if (dx, dy) != (0, 0):                         # (further: the tunnel turns toward it, down if it lies lower)
-            want = (1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1)
-            social.mine_dir = next(k for k, v in dirs.items() if v == want)
+        if (dx, dy) != (0, 0):                         # (further: the tunnel turns toward it, down if it lies lower,
+            sx, sy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)          # along its other side when that way is shut:
+            wants = [w for w in ([(sx, 0), (0, sy)] if abs(dx) >= abs(dy) else [(0, sy), (sx, 0)]) if w != (0, 0)]
+            ks = [next(k for k, v in dirs.items() if v == w) for w in wants]   # a rock over the tile east, the ore
+            social.mine_dir = next((k for k in ks if _clear(obs, me, dirs, k) == k), ks[0])   # north-east: to and fro)
     d = social.mine_dir = _clear(obs, me, dirs, _way(social, me, dirs, getattr(social, "home", None)), social)
     fx, fy = social.__dict__.setdefault("mine_from", (me["x"], me["y"]))
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
@@ -141,7 +143,12 @@ def out(obs, social, dirs=None):
     if abs(me["x"] - fx) + abs(me["y"] - fy) <= WALK and (fx, fy) not in no_way(social):
         return "move_to", {"x": fx, "y": fy}
     dirs = dirs or SIDES
-    d = st["mine_up"] = _clear(obs, me, dirs, st.get("mine_up") or CLOCKWISE.get(st.get("mine_dir"), "N"))
+    d = _clear(obs, me, dirs, st.get("mine_up") or CLOCKWISE.get(st.get("mine_dir"), "N"))
+    rise = lambda w: not _known_open(obs, social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h + 1)   # noqa: E731
+    if not rise(d):                   # (a step cut where the stone is: along its own tunnel it only walked to and fro
+        d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])  # under
+                  if _clear(obs, me, dirs, w) == w and rise(w)), d)       # the trees over it, 27 down - copper)
+    st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
     w = {"with": pick} if pick else {}
