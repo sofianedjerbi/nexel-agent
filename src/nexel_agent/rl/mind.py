@@ -22,7 +22,7 @@ from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
-from . import home, pile, social as memory
+from . import home, pile, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -171,6 +171,7 @@ class Mind(Building):
             lines.append(f"Your last goal: {self.ended}.")
         lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
         lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
+        lines += [x for x in (siting.told(obs, self.social),) if x]          # (where to build; a home far off or dug into)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")
@@ -214,7 +215,7 @@ class Mind(Building):
                 "Reply with JSON only: "
                 '{"why": "one sentence first: what you want most now, and the quickest way to it from these facts", '
                 '"aims": ["1 to 3 items you want to own or build, from your character (kept: repeat them, or change them)"], '
-                '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "build": "the build you want, in your own words (what, how big, its roof, of what): drawn when you name it; your body lays it to the end, gathering what it takes, only while your goal is build; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", "n": "gather only: how many more, 1 to 10000, counted from when you set it; empty keeps what runs; on a new goal, empty: no count", "minutes": "how long you give a gather, craft, give, ask, stay, help or avoid goal, 1 to 600, from now; empty keeps what runs; on a new goal, empty: until done or changed", "think_in": "seconds till you think again, 5 to 600 (empty: 20); you are woken anyway when spoken to, hit or given something", '
+                '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "site": "with build or home and no home yet: the number of a place to build you were told", "new_home": "true with build to leave your home and build a new one", "build": "the build you want, in your own words (what, how big, its roof, of what): drawn when you name it; your body lays it to the end, gathering what it takes, only while your goal is build; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", "n": "gather only: how many more, 1 to 10000, counted from when you set it; empty keeps what runs; on a new goal, empty: no count", "minutes": "how long you give a gather, craft, give, ask, stay, help or avoid goal, 1 to 600, from now; empty keeps what runs; on a new goal, empty: until done or changed", "think_in": "seconds till you think again, 5 to 600 (empty: 20); you are woken anyway when spoken to, hit or given something", '
                 '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, a few words, or empty", "forget": [numbers of your notes no longer true], '
                 '"learned": {"ITEM": {"by": "who told you", "what": "what they said it takes or where it is found, short"}}}. '
                 "The line you say, if any: " + CHAT_STYLE)
@@ -247,7 +248,8 @@ class Mind(Building):
         if self.building and kind not in ("build", "home", "store", "fetch"):
             self.stop_building("you set another goal")
         self.building = memory.building_again(self.social, self.body_goal(kind, item_name(d.get("item")) or None,
-                                                                          whole(d.get("n"), 1, 10 ** 4)))   # (steer)
+                                                                          whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
+                                                                          d.get("new_home") is True))   # (steer)
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"

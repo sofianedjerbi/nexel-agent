@@ -137,14 +137,14 @@ def _bump(obs, X, Y, plan, ground_ch, laid=frozenset()):
     return None
 
 
-def site(obs, ground_ch, plan=None, clearable=frozenset()) -> tuple | None:
+def site(obs, ground_ch, plan=None, clearable=frozenset(), every=False) -> tuple | None:
     """The plan's origin (the hut's inside top-left) at the nearest spot in view where it stands on flat, open ground.
     A build wider than the view (an annex beside a house: 20 tiles, the view 19) is judged on what of it is in view,
     its first floor tile in it: the rest is seen walking there, and mended or the spot given up (rl/build.py) - it
     stood on 5 of 10 fresh seeds only where the hut's spot, chosen first, happened to hold it."""
     plan = plan or _hut()
     me = obs["self"]
-    best = None
+    best, found = None, []
     x0, y0, x1, y1 = plan.box()
     sx, sy = plan.ground[0]
     wide = x1 - x0 > 2 * VIEW_R - 3 or y1 - y0 > 2 * VIEW_R - 3
@@ -156,9 +156,10 @@ def site(obs, ground_ch, plan=None, clearable=frozenset()) -> tuple | None:
             if all(ch in (ground_ch - LIQUID_CH) | {YOU} | clearable or wide and ch is None for ch in chs) \
                     and not any((X + dx, Y + dy) in wet for dx, dy in plan.clear) and flat(obs, X, Y, plan):
                 d = math.hypot(ox + sx, oy + sy) + 2 * sum(ch in clearable for ch in chs) + sum(ch is None for ch in chs)
+                found.append((d, (X, Y), sum(ch in clearable for ch in chs)))   # (every: all, the nearest first)
                 if best is None or d < best[0]:
                     best = (d, (X, Y))
-    return best and best[1]
+    return sorted(found) if every else best and best[1]
 
 
 def _near_water(obs) -> set:
