@@ -206,6 +206,8 @@ def fresh(social, laid: int):
         social.laid_n = laid
         no_way(social).clear()
         social.__dict__.get("clear_tries", {}).clear()
+        from .social import try_again
+        try_again(social)                                    # (and what the game refused: the world moved)
 
 
 def walked_nowhere(social, to: dict, me: dict) -> bool:

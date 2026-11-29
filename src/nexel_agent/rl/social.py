@@ -17,7 +17,8 @@ def laid_as(item) -> str:
 
 ADDRESSED_S = sec(6)          # "answered someone": said something this soon after being spoken to
 TALK_GAP = sec(30)            # a chat cooldown, the same for every speaker: a line once spoken to, or 30 s after the last
-REFUSED = 3                   # a place refused this often in one cell is given up there (rl/build.py)
+REFUSED = 3                   # a cell refused this often since the build last grew or the planner last chose it:
+#                               the build verb lays the others (a loop bound: what to do about it is the planner's)
 HIT_S = sec(15)               # "hit me lately", "I hit them lately"
 ASKED_S = sec(30)             # an ask stays open this long
 SOCIAL = ("greeted_someone", "answered_someone", "gave_item", "traded", "helped", "worked_near_player")
@@ -147,7 +148,8 @@ class SocialMemory:
             return ask
         return max(inv, key=inv.get) if inv else None
 
-    def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None) -> list:
+    def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None,
+                 why: str | None = None) -> list:
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
@@ -157,11 +159,14 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], "stairs"))
             elif "z" in args:                   # (a block in the cell or a thing standing there: a plank and the
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
-        if tool == "place" and not ok and "x" in args:      # (refused there: counted; REFUSED times, given up as a player
-            k, n = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # would - build.py; a
-            n[k] = n.get(k, 0) + 1                          # ladder in a wall block's way: 145 tries in 3 episodes)
-            if n[k] >= REFUSED:
-                self.__dict__.setdefault("given_up", set()).add(k)
+        if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
+            k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
+            if ok:                                          # laid since: no longer refused
+                rf.pop(k, None)
+            elif why:                                       # (an interrupted place is no refusal: no reason passed)
+                old = rf.get(k, {})
+                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,
+                         "why": str(why)[:80], "at": tick}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:
@@ -184,3 +189,24 @@ class SocialMemory:
     def traded_back(self) -> bool:
         """Given something by someone I had given to (the other half of a trade)."""
         return bool(self.got_now) and bool(self.got_from & self.gave_to)
+
+
+def refused(social, X, Y, z, dz) -> bool:
+    """Has the game refused a piece in this cell REFUSED times (a height-less one: the floor's)? The build verb lays
+    the others; what to do about it is the planner's, told by home.refusals."""
+    rf = getattr(social, "refused", {})
+    return any(rf.get(k, {}).get("tries", 0) >= REFUSED for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
+
+
+def try_again(social):
+    """Every refused cell is tried again (the count told the planner stays): the build grew, or the planner chose to
+    build again knowing what was refused."""
+    for v in getattr(social, "refused", {}).values():
+        v["tries"] = 0
+
+
+def building_again(social, wants: bool) -> bool:
+    """The planner's build decision; choosing it again is its retry of what the game refused."""
+    if wants and social is not None:
+        try_again(social)
+    return wants
