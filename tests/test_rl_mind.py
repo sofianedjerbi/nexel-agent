@@ -370,3 +370,17 @@ def test_an_aim_made_of_something_the_land_does_not_drop_is_told_without_failing
     m.aims = ["firefly_charm"]                                     # (1 rope, 1 torch: neither dropped by the land)
     out = m.lacks({}, set(), {"grid": ["..."], "self": {"inventory": {}}})
     assert any("rope" in x for x in out)
+
+
+def test_its_own_note_is_kept_across_sessions_and_shown_when_it_thinks(tmp_path):
+    reply = '{"goal": "free", "note": "coal in the cliff east of home"}'
+    m = Mind("Rook", "a quiet player", "http://x", FakeHTTP(reply), tmp_path / "memory.json")
+    m.now.see(OBS)
+    m.see(OBS)
+    asyncio.run(m.think(OBS))
+    again = Mind("Rook", "a quiet player", "http://x", FakeHTTP('{"forget": [1]}'), tmp_path / "memory.json")
+    again.now.see(OBS)
+    again.see(OBS)
+    asyncio.run(again.think(OBS))
+    assert "1. coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
+    assert json.loads((tmp_path / "memory.json").read_text())["notes"] == []      # (forgotten by its number)
