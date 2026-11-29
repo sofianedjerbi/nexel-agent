@@ -3,6 +3,7 @@
 import random
 
 import numpy as np
+import pytest
 
 from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
@@ -266,3 +267,25 @@ def test_another_one_while_one_sits_in_the_pack_costs_a_little():
     assert L.result("craft", {"recipe": "mailbox"}, {"ok": True}, have=lambda k: 1) == 0          # (the last one went)
     L.result("craft", {"recipe": "plank"}, {"ok": True}, have=lambda k: 4)
     assert L.result("craft", {"recipe": "plank"}, {"ok": True}, have=lambda k: 8) == 0
+
+
+
+@pytest.mark.parametrize("dx,dy", [(2, 0), (1, 1), (0, -1), (-2, 1)])
+def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
+    """The game's sleep takes a bed within its reach by where it is (sim/needs.py, bodies.target with x, y). The
+    command sent the way the body faced, so a bed in reach elsewhere was "grass, not a bed": r68, 95 times."""
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    sim.set_tile(a.x + dx, a.y + dy, block="bed")
+    env.obs = sim.observe(a)
+    assert env.encoded()["mask"][idx("sleep")]
+    tool, args = to_command(idx("sleep"), env.obs, "S", env.social, None)
+    assert (args.get("x"), args.get("y")) == (a.x + dx, a.y + dy), args
+    env.step(idx("sleep"))
+    assert "sleep_bed" in env.ledger.done, (dx, dy, env.ledger.done)

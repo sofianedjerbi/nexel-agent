@@ -11,7 +11,7 @@ from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.constants import FOOD_MAX, VIEW_R
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.sim.observe import HIGH, ITEMS, LOW, WATER, YOU, height_char
-from . import ring, vocab
+from . import bed, ring, vocab
 from .facts import short
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
@@ -132,8 +132,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         #   or a flight, is the body's own choice at its next decision - no fight to the end decided here, #150)
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
-    if kind == "sleep":
-        return "sleep", {"dir": facing}
+    if kind == "sleep":                                     # (the bed in reach the mask saw, by where it is: rl/bed.py)
+        return "sleep", bed.in_reach(obs, _STATION_CH["bed"], USE_R) or {"dir": facing}
     if kind in ("feed", "milk"):
         near = _near(obs, FARM if kind == "feed" else ("cow",))
         food = next((f for f in FEED if inv.get(f)), None)
