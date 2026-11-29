@@ -234,7 +234,7 @@ def laid_by(obs, social, plan):
     def is_laid(cell):
         dx, dy, dz, p = cell
         X, Y = hx + dx, hy + dy
-        if (X, Y, land + dz) in getattr(social, "given_up", ()):    # (the game refused it there REFUSED times: rl/social.py)
+        if {(X, Y, land + dz), *[(X, Y, None)] * (dz <= 0)} & getattr(social, "given_up", set()):   # (refused: social.py)
             return True
         if p == "stairs":
             return (X, Y, "stairs") in up

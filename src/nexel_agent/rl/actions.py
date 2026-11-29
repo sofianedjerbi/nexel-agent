@@ -113,16 +113,14 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     inv = me.get("inventory", {})
     if kind == "noop":
         return None
-    if kind in ("step", "jump"):
-        return kind, {"dir": d}
+    if kind in ("step", "jump", "pick_up"):
+        return kind, {"dir": d} if kind != "pick_up" else {}
     if kind in ("dig", "dig_at", "climb", "dig_down"):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
         shut = {"up": bool(me.get("in_cave")), "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
                                                        **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
-    if kind == "pick_up":
-        return kind, {}
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
         ents = obs.get("entities", [])
         if arg == "back":
@@ -259,7 +257,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np
             m[i] = rel >= 1 and ch not in SOLID_CH
         elif kind == "dig":
             bare = ch in GROUND_CH
-            if arg and not inv.get(arg):
+            if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
+                m[i] = False
                 m[i] = False
             elif bare:                    # (no block there: a hoe tills it on the level, a pickaxe cuts into land)
                 m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0)
@@ -287,8 +286,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np
             r = RECIPES.get(vocab.now(arg))       # (a learned action the game no longer has: never legal, rl/vocab.py)
             m[i] = r is not None and not short(r, inv) and (not r.station or r.station in (me.get("stations") or ())) and not (
                 held and arg not in held[1] and held[0] & set(r.inputs))
-        elif kind == "water":
-            m[i] = bool(inv.get("watering_can"))
+        elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
+            m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":
             m[i] = _STATION_CH["bed"] in near
         elif kind == "feed":

@@ -157,8 +157,8 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], "stairs"))
             elif "z" in args:                   # (a block in the cell or a thing standing there: a plank and the
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
-        if tool == "place" and not ok and "z" in args:      # (refused there: counted; REFUSED times, given up as a player
-            k, n = (args["x"], args["y"], args["z"]), self.__dict__.setdefault("refused", {})   # would - rl/build.py; a
+        if tool == "place" and not ok and "x" in args:      # (refused there: counted; REFUSED times, given up as a player
+            k, n = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # would - build.py; a
             n[k] = n.get(k, 0) + 1                          # ladder in a wall block's way: 145 tries in 3 episodes)
             if n[k] >= REFUSED:
                 self.__dict__.setdefault("given_up", set()).add(k)
