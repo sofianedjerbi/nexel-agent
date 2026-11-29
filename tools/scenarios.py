@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from nexel_agent.rl.core import SimEnv                       # noqa: E402
 from nexel_agent.rl.goals import Goal                        # noqa: E402
 from nexel_agent.rl.npolicy import NumpyPolicy                # noqa: E402
-from nexel_agent.rl.project import BUILD, PURSUE, Project    # noqa: E402
+from nexel_agent.rl.project import BUILD, CALM, OWN, PURSUE, Project    # noqa: E402
 
 POLICY = Path(__file__).resolve().parents[1] / "models" / "rook.npz"
 SCENARIOS = {                                  # name: (goal kind, item, how many more in the pack)
@@ -52,11 +52,15 @@ def env_for(seed):
 def run_goal(pol, kind, item, n, seed, controller, budget):
     env, rng = env_for(seed), np.random.default_rng(seed)
     env.goals.goal = Goal(kind, item, None, env.obs["tick"], 0)
-    env.goals.goal.look = controller == "skills"          # (as the live mind sets it: rl/mind.py apply)
+    env.goals.goal.look = controller.startswith("skills")          # (as the live mind sets it: rl/mind.py apply)
     for d in range(1, budget + 1):
         enc = env.encoded()
         mask = enc["mask"]
-        i = PURSUE if controller == "skills" and mask[PURSUE] else pol.act(enc, rng, mask)
+        if controller == "skills+own":                     # (as live: the body under CALM, its own acts stand)
+            chose = pol.act(enc, rng, mask & CALM)
+            i = chose if OWN[chose] or not mask[PURSUE] else PURSUE
+        else:
+            i = PURSUE if controller == "skills" and mask[PURSUE] else pol.act(enc, rng, mask)
         env.step(i)
         if env.a.inventory.get(item, 0) >= n:
             return d
@@ -249,7 +253,7 @@ def main():
     for name, (kind, item, n) in SCENARIOS.items():
         if a.only and a.only not in name:
             continue
-        out[name] = {c: summary([run_goal(pol, kind, item, n, s, c, a.budget) for s in seeds]) for c in ("learned", "skills")}
+        out[name] = {c: summary([run_goal(pol, kind, item, n, s, c, a.budget) for s in seeds]) for c in ("learned", "skills", "skills+own")}
         print(name, {c: (v["success"], v["of"], v["median_decisions"]) for c, v in out[name].items()}, flush=True)
     if not a.only or "build" in a.only:
         out["build house"] = {"project": summary([run_build(s, 4000) for s in seeds])}
