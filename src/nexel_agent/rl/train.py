@@ -15,6 +15,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 
 from .evaluate import baselines, metrics, names_from, run
 from .net import POLICY_KW, HybridMaskablePPO, HybridPPO, load
+from .progress import GAMMA
 from .vec import PipeVecEnv
 
 ROOT = Path(__file__).resolve().parents[3] / "rl_runs"
@@ -196,14 +197,14 @@ def main():
     p.add_argument("--home-pct", type=int, default=0, help="the share of train starts with a home's pieces in the pack")
     p.add_argument("--thin-pct", type=int, default=50, help="the share of train starts laid out like the live save")
     p.add_argument("--death-ends", type=int, default=1, help="0: as live, a death drops the pack and the episode goes on")
-    p.add_argument("--gamma", type=float, default=0.995)
+    p.add_argument("--gamma", type=float, default=GAMMA, help="the discount; the envs shape with the same (rl/progress.py)")
     p.add_argument("--days", type=float, default=0.75, help="episode length in days (from the morning): 0.75 is one night, 2.75 three")
     p.add_argument("--mask", type=int, default=1, help="1: MaskablePPO with the legal-action mask")
     a = p.parse_args()
     torch.set_num_threads(2)
     out = ROOT / a.run
     out.mkdir(parents=True, exist_ok=True)
-    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}"] + a.env
+    ep = [f"ep_ticks={int(a.days * 12000)}", f"death_ends={a.death_ends}", f"gamma={a.gamma}"] + a.env
     live = [f"live_seed={a.live_seed}", f"live_pct={a.live_pct}"] if a.live_seed >= 0 else []
     env = PipeVecEnv(a.envs, rng_seed=hash(a.run) % 1000, env_args=ep + live + [f"thin_pct={a.thin_pct}", f"gear_pct={a.gear_pct}", f"home_pct={a.home_pct}"])
     ev = PipeVecEnv(a.eval_envs, env_args=ep)                                       # (held-out worlds as they are)

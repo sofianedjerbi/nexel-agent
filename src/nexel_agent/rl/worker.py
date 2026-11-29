@@ -27,7 +27,7 @@ def main():
     from .core import SimEnv
     from .achieve import ACHIEVEMENTS
     from .encode import N_ACTIONS, N_CHARS, SIDE, VEC, action_name
-    env = SimEnv(**{k: int(v) for k, v in (a.split("=") for a in sys.argv[1:])})
+    env = SimEnv(**{k: float(v) if "." in v else int(v) for k, v in (a.split("=") for a in sys.argv[1:])})
     while (msg := read(inp)) is not None:
         if msg[0] == "spec":
             write(out, {"n_actions": N_ACTIONS, "n_chars": N_CHARS, "side": SIDE, "vec": VEC,
