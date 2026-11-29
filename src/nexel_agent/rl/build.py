@@ -160,6 +160,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             return "move_to", {"x": by[0], "y": by[1]}
     land = home_level(obs, social, plan)
     open_ = lambda s: _at(obs, "grid", hx + s[0], hy + s[1]) in ground_ch | {YOU}       # noqa: E731
+    if getattr(social, "store", None):                       # (the planner's store: that, and nothing else - rl/chest.py)
+        return to_chest(obs, hx, hy, land, plan, is_laid, open_, social.store)
     underfoot = None
     for cell in plan.cells:
         dx, dy, dz, piece = cell
@@ -197,8 +199,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         fx, fy = min(far, key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))     # compound: a view nearer it,
         return toward(obs, fx - me["x"], fy - me["y"], ground_ch, no_way(social)) or climb_out(   # on open ground, a way
             obs, social, fx - me["x"], fy - me["y"], dirs, tool_for, ground_ch)   # shut skipped - live trial 14: a walk
-    return to_bed(obs, hx, hy, land, plan, is_laid, open_) or to_chest(obs, hx, hy, land, plan, is_laid, open_)   # onto a tree,
-    #  "no path", 30 minutes; rl/pursue.py. All laid: its bed lain in, what it carries past a working stack stored)
+    return to_bed(obs, hx, hy, land, plan, is_laid, open_) if getattr(social, "rest", False) else None   # onto a tree, "no
+    #  path", 30 minutes; rl/pursue.py. All laid: its bed lain in when the planner sent it home - social.rest)
 
 
 def home_level(obs, social, plan) -> int:

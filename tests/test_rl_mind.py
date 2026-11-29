@@ -550,3 +550,36 @@ def test_the_bodys_own_acts_and_starving_wakes_the_planner_once(tmp_path):
     m.see({"tick": 3, "self": {"hunger": 0, "inventory": {"berries": 2}}})
     m.see({"tick": 4, "self": {"hunger": 0, "inventory": {}}})
     assert m.salient                                                 # (food eaten, starving again: told again)
+
+
+def test_sleep_and_store_are_the_planners_goals(tmp_path):
+    """#150 item 3: the build used to end in its bed and store all past 16, unasked. Now home sets its rest, store an
+    item (n of it, or all); the store is carried out alone and ends told: stored, or no chest in reach."""
+    import numpy as np
+    from types import SimpleNamespace
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.project import BUILD
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(rest=False, store=None, home=None, plan=None)
+    m.see({"tick": 1, "self": {"inventory": {"wood": 50}}})
+    m.apply({"goal": "home"})
+    assert m.building and m.social.rest and m.social.store is None
+    m.apply({"goal": "store", "item": "wood", "n": 30})
+    assert m.building and not m.social.rest and m.social.store == ("wood", 20)
+    m.apply({"goal": "store", "item": "wood"})
+    assert m.social.store == ("wood", 0)                                # (no count: all of it)
+
+    class Never:
+        def act(self, *a):
+            raise AssertionError("the project gathers nothing while it stores")
+    ok, shut = np.ones(len(ACTIONS), bool), np.ones(len(ACTIONS), bool)
+    shut[BUILD] = False
+    assert m.drive(Never(), 7, ok, 0.0, {"self": {"inventory": {"wood": 50}}}, m.social, None) == (BUILD, None)
+    m.salient = False
+    assert m.drive(Never(), 7, shut, 0.0, {"self": {"inventory": {"wood": 50}}}, m.social, None) == (7, None)
+    assert not m.building and m.salient and "no chest of yours within reach to store the wood in" in m.ended
+    m.apply({"goal": "store", "item": "wood", "n": 30})
+    m.drive(Never(), 7, ok, 0.0, {"self": {"inventory": {"wood": 20}}}, m.social, None)
+    assert not m.building and "stored the wood in your chest" in m.ended and m.social.store is None
+    m.apply({"goal": "gather", "item": "wood"})
+    assert m.social.rest is False and m.social.store is None

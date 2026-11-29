@@ -44,6 +44,15 @@ class Building:
         build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
         hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
         from .project import BUILD as b
+        if self.building and not hurt and (st := getattr(social, "store", None)):    # (its store: the build verb stores)
+            if (obs.get("self") or {}).get("inventory", {}).get(st[0], 0) <= st[1]:
+                social.store = None
+                self.stop_building(f"stored the {st[0]} in your chest", wake=True)
+            elif mask is not None and not mask[b]:
+                self.stop_building(f"no chest of yours within reach to store the {st[0]} in", wake=True)
+            else:
+                return b, goal
+            return i, goal
         p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
         if p is None and self.building and not hurt and getattr(project, "stuck", None) and mask is not None and not mask[b]:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
