@@ -11,8 +11,8 @@ from .progress import GAMMA, left, potential
 
 KINDS = ("free", "gather", "craft", "give", "ask", "stay", "help", "avoid")
 WITH_PERSON = ("give", "ask", "stay", "help", "avoid")
-GATHER = ("wood", "stone", "fiber", "berries", "dirt", "stone_block", "seed", "flower", "fruit",
-          "coal", "copper_ore", "iron_ore")                     # (and the mine's, #131: the policy keeps to its pursue)
+MINED = ("coal", "copper_ore", "iron_ore", "copper_ingot")    # the mine's goals (#131), drawn when the env says so
+GATHER = ("wood", "stone", "fiber", "berries", "dirt", "stone_block", "seed", "flower", "fruit", "coal", "copper_ore", "iron_ore")
 CRAFT = ("plank", "workbench", "torch", "campfire", "spear", "axe", "pickaxe", "stone", "path", "door", "fence", "rope", "ladder", "stairs",
          "copper_ingot")
 ASK = ("wood", "stone", "berries", "fiber", "plank")
@@ -89,11 +89,11 @@ def account(g: Goal, tick: int, end: str = "") -> str:
 class Goals:
     """In the sim: draws goals, tells when one is done (and pays it, a few times an episode at most)."""
 
-    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA):
+    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA, mined=True):
         """peaceful(): the names of the people about who are not out to hurt the player (the neighbours): the goals
         with a person are drawn among them (help comes when one of them is set upon). where(name): where the player
         last saw them, (x, y, hp) or None (rl/social.py), as the live planner has it."""
-        self.sim, self.a, self.rng, self.gamma = sim, a, rng, gamma
+        self.sim, self.a, self.rng, self.gamma, self.mined = sim, a, rng, gamma, mined
         self.peaceful = peaceful or (lambda: [o.name for o in sim.agents.values() if o is not a])
         self.where = where or (lambda name: None)
         self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), 0, 0.0
@@ -111,6 +111,7 @@ class Goals:
         person = forced_person or (rng.choice(near) if kind in WITH_PERSON else None)
         has = sorted(sim.by_name[person].inventory) if kind == "ask" and person in sim.by_name else []
         pool = {"gather": GATHER, "craft": CRAFT, "ask": has or ASK}.get(kind)        # (ask for what they carry)
+        pool = pool if self.mined or kind not in ("gather", "craft") else tuple(k for k in pool if k not in MINED)
         item = rng.choice(pool) if pool else (max(a.inventory, key=a.inventory.get, default=None) if kind == "give" else None)
         self.goal = Goal(kind, item, person, sim.tick, a.count(item) if item else 0)
         if kind == "craft":

@@ -17,6 +17,7 @@ def laid_as(item) -> str:
 
 ADDRESSED_S = sec(6)          # "answered someone": said something this soon after being spoken to
 TALK_GAP = sec(30)            # a chat cooldown, the same for every speaker: a line once spoken to, or 30 s after the last
+REFUSED = 3                   # a place refused this often in one cell is given up there (rl/build.py)
 HIT_S = sec(15)               # "hit me lately", "I hit them lately"
 ASKED_S = sec(30)             # an ask stays open this long
 SOCIAL = ("greeted_someone", "answered_someone", "gave_item", "traded", "helped", "worked_near_player")
@@ -156,6 +157,11 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], "stairs"))
             elif "z" in args:                   # (a block in the cell or a thing standing there: a plank and the
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
+        if tool == "place" and not ok and "z" in args:      # (refused there: counted; REFUSED times, given up as a player
+            k, n = (args["x"], args["y"], args["z"]), self.__dict__.setdefault("refused", {})   # would - rl/build.py; a
+            n[k] = n.get(k, 0) + 1                          # ladder in a wall block's way: 145 tries in 3 episodes)
+            if n[k] >= REFUSED:
+                self.__dict__.setdefault("given_up", set()).add(k)
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:

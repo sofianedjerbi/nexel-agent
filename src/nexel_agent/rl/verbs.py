@@ -11,7 +11,9 @@ def split(cmd) -> list:
     tool, args = cmd
     if tool == "climb":
         w = {"with": args["with"]} if args.get("with") else {}        # (the tool for the land: rl/actions.py tool_for)
-        return [("dig", {"dir": "up", **w}), ("dig", {"dir": args["dir"], "z": args["z"], **w}), ("jump", {"dir": args["dir"]})]
+        return [("dig", {"dir": "up", **w})] * bool(args.get("up", True)) + [("dig", {"dir": args["dir"], "z": args["z"], **w})] * bool(
+            args.get("ahead", True)) + [("jump", {"dir": args["dir"]})]   # (under the sky nothing over its head; one layer
+        #   up, only the jump: the two digs were refused, 300 times in 3 episodes - "nothing overhead", "tilling")
     if tool == "ring":                   # (build's: a walk to where it lays them first, `go`)
         go = [("move_to", args["go"])] if args.get("go") else []
         return go + [("dig", {"dir": p[4], "z": p[3], "x": p[0], "y": p[1], **({"with": p[5]} if p[5] else {})})

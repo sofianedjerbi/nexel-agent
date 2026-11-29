@@ -627,3 +627,46 @@ verdict: SHIP (targets: score, rooms; 21 min)
 | live-like goal_avoid | 0.354 ± 0.120 | 0.389 ± 0.232 | same |
 
 verdict: keep the shipped body (targets: score; 22 min)
+
+## gate 2026-11-29 11:58: rl_runs/r67/best.zip vs rl_runs/r63/last.zip
+
+| 4 passes | r63/last.zip | r67/best.zip | |
+|---|---|---|---|
+| lush score | 4.837 ± 0.202 | 4.534 ± 0.186 | worse |
+| lush deaths | 0.000 ± 0.000 | 0.500 ± 0.918 | same |
+| lush fs_per_near_min | 0.006 ± 0.009 | 0.023 ± 0.027 | same |
+| lush crafts_distinct | 22.442 ± 0.511 | 19.407 ± 0.713 | worse |
+| lush repeat_crafts | 0.778 ± 0.008 | 0.815 ± 0.021 | worse |
+| lush fail_pct | 22.550 ± 6.960 | 32.350 ± 3.975 | worse |
+| lush tools_made | 1.500 ± 0.164 | 0.907 ± 0.117 | worse |
+| lush rooms | 0.025 ± 0.016 | 0.025 ± 0.030 | same |
+| lush build_grade | 0.075 ± 0.048 | 0.083 ± 0.099 | same |
+| lush builds_5 | 0.000 ± 0.000 | 0.000 ± 0.000 | same |
+| lush goals_done | 0.532 ± 0.044 | 0.504 ± 0.040 | same |
+| lush goal_gather | 0.345 ± 0.081 | 0.381 ± 0.072 | same |
+| lush goal_craft | 0.697 ± 0.079 | 0.498 ± 0.086 | worse |
+| lush goal_give | 0.983 ± 0.053 | 0.957 ± 0.046 | same |
+| lush goal_ask | 0.690 ± 0.141 | 0.746 ± 0.078 | same |
+| lush goal_stay | 0.545 ± 0.131 | 0.621 ± 0.132 | same |
+| lush goal_help | 0.446 ± 0.073 | 0.392 ± 0.101 | same |
+| lush goal_avoid | 0.394 ± 0.202 | 0.321 ± 0.075 | same |
+| live-like score | 4.916 ± 0.215 | 4.423 ± 0.443 | worse |
+| live-like deaths | 0.000 ± 0.000 | 0.250 ± 0.795 | same |
+| live-like fs_per_near_min | 0.004 ± 0.014 | 0.013 ± 0.016 | same |
+| live-like crafts_distinct | 22.930 ± 0.496 | 18.645 ± 1.847 | worse |
+| live-like repeat_crafts | 0.758 ± 0.008 | 0.818 ± 0.061 | same |
+| live-like fail_pct | 16.500 ± 3.086 | 24.675 ± 11.206 | same |
+| live-like tools_made | 1.603 ± 0.076 | 0.968 ± 0.222 | worse |
+| live-like rooms | 0.020 ± 0.037 | 0.010 ± 0.032 | same |
+| live-like build_grade | 0.073 ± 0.137 | 0.030 ± 0.095 | same |
+| live-like builds_5 | 0.000 ± 0.000 | 0.000 ± 0.000 | same |
+| live-like goals_done | 0.528 ± 0.083 | 0.479 ± 0.056 | same |
+| live-like goal_gather | 0.574 ± 0.171 | 0.424 ± 0.131 | same |
+| live-like goal_craft | 0.655 ± 0.199 | 0.566 ± 0.114 | same |
+| live-like goal_give | 0.906 ± 0.131 | 0.979 ± 0.066 | same |
+| live-like goal_ask | 0.579 ± 0.559 | 0.521 ± 0.273 | same |
+| live-like goal_stay | 0.636 ± 0.201 | 0.620 ± 0.116 | same |
+| live-like goal_help | 0.415 ± 0.080 | 0.378 ± 0.063 | same |
+| live-like goal_avoid | 0.245 ± 0.217 | 0.219 ± 0.089 | same |
+
+verdict: keep the shipped body (targets: goals_done; 26 min)

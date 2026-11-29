@@ -118,8 +118,9 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind in ("dig", "dig_at", "climb", "dig_down"):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
+        shut = {"up": bool(me.get("in_cave")), "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
-                                                       **({"with": w} if w else {})}
+                                                       **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
     if kind == "pick_up":
         return kind, {}
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
@@ -284,7 +285,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None, held=None) -> np
             m[i] = bool(inv.get(arg)) and me.get("hunger", 0) < FOOD_MAX
         elif kind == "craft":
             r = RECIPES.get(vocab.now(arg))       # (a learned action the game no longer has: never legal, rl/vocab.py)
-            m[i] = r is not None and not short(r, inv) and (not r.station or _STATION_CH[r.station] in near) and not (
+            m[i] = r is not None and not short(r, inv) and (not r.station or r.station in (me.get("stations") or ())) and not (
                 held and arg not in held[1] and held[0] & set(r.inputs))
         elif kind == "water":
             m[i] = bool(inv.get("watering_can"))
