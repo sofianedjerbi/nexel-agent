@@ -90,6 +90,7 @@ class SimEnv:
         self.build_phi = judge.Potential(self.gamma)
         if home:
             self.social.up_laid |= starts.laid_walls(self.sim, home)     # (its walls, blocks it laid: rl/walls.py)
+            self.social.built |= {c[:3] for c in starts.laid_walls(self.sim, home)}     # (planks: built cells)
             self.build_phi.prime(self.ground(home), home)
         self.piles, self.taken, self.struck = {}, {}, {}           # packs dropped by people who died here, what it picked up of them
         self.sim.listeners.append(self.on_event)

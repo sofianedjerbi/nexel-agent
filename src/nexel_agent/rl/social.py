@@ -3,6 +3,7 @@ the sim and on the live server. The policy sees three flags of it (rl/encode.py)
 each per episode, a few in two hundred: never per message, nothing for talking more or following people) are told
 from it here."""
 
+from nexel_worlds.landblocks import LAND_BLOCKS
 from nexel_worlds.sim.constants import SAY_R, sec
 from . import pile
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
@@ -41,6 +42,7 @@ class SocialMemory:
         self.home = None                      # (x, y) of the home's inside, once chosen (rl/build.py)
         self.pile = None                      # (x, y) where it fell, its things on the ground there (rl/pile.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
+        self.built = set()                    # (x, y, z) of a plank or roof it laid: a built cell (earth, stone: land)
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
         self.rest, self.store, self.put, self.fetch = False, None, 0, False   # the planner's: home, store, stored, fetch
         self.pile_items, self.pile_end, self.carried = None, None, {}   # its things where it fell; how that ended (rl/pile.py)
@@ -56,8 +58,11 @@ class SocialMemory:
             pile.seen(self, obs)                  # (where it fell, its deaths gone up: its things lie there - rl/pile.py)
             for ev in obs.get("events") or []:     # (a block taken away, heard: no longer laid - a wall of its own knocked
                 if ev.get("type") == "floor" and ev.get("kind") is None and "dx" in ev:      # down under its roof, #141)
-                    x, y = me["x"] + ev["dx"], me["y"] + ev["dy"]
-                    self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
+                    for fx, fy in {(me["x"], me["y"]), self.__dict__.get("seen_at") or (me["x"], me["y"])}:   # (from where
+                        x, y = fx + ev["dx"], fy + ev["dy"]        #   it stood when it was dug: a climb digs, then jumps)
+                        self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
+                        self.built.discard((x, y, ev.get("z")))
+            self.seen_at = (me["x"], me["y"])
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):
@@ -137,6 +142,10 @@ class SocialMemory:
     def ask_open(self, tick) -> str | None:
         return self.asked if self.asked and tick - self.asked_at <= ASKED_S else None
 
+    def capped(self, x, y, z) -> bool:
+        """A built cell it laid at z with a block it laid over it: the game digs no cell under another (storeys.py)."""
+        return (x, y, z) in self.built and ((x, y, z + 1) in self.built or (x, y, z + 1, "block") in self.up_laid)
+
     def flags(self, obs: dict) -> tuple:
         """(spoken to just now, an ask open for something I carry, given something by someone this episode)"""
         tick, inv = obs["tick"], obs["self"].get("inventory", {})
@@ -155,6 +164,8 @@ class SocialMemory:
                  why: str | None = None) -> list:
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
+            self.up_laid -= {(*cell, "block"), (*cell, "thing")}    # (what it laid there, gone: the game's own cell,
+            self.built.discard(tuple(cell))                          #   even one a climb dug before its jump)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
             self.stored = tool == "store" or bool(args.get("item"))
             self.put += int(args.get("n") or 0) if tool == "store" else 0     # (what the game took, for the planner's store)
@@ -163,6 +174,8 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], "stairs"))
             elif "z" in args:                   # (a block in the cell or a thing standing there: a plank and the
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
+                if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
+                    self.built.add((args["x"], args["y"], args["z"]))
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused

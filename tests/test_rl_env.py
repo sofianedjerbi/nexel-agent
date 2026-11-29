@@ -292,20 +292,36 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
 
 
 
-@pytest.mark.parametrize("high,climbs", [(2, True), (3, False)])
-def test_a_wall_of_blocks_it_put_is_climbed_two_high_at_most(high, climbs):
-    """The game digs a put block only with nothing on top of it (sim/storeys.py "take the block on top of it
-    first"); the climb digs ahead at head height, so its own wall three blocks high is refused, dig and jump both
-    (r68: 526 of each in 3 episodes, at its own house's walls). Land climbs at any height (a pit, a hill)."""
+
+def _lay(env, x, y, z, item):
+    """A piece laid with the game's own place, and kept in mind as the env keeps it (social.achieved)."""
+    a, args = env.a, {"x": x, "y": y, "z": z, "item": item}
+    a.inventory[item] = a.inventory.get(item, 0) + 1
+    act = env.sim.submit(a, "place", dict(args))
+    while act.result is None:
+        env.sim.step()
+    assert act.result.get("ok"), (args, act.result)
+    env.social.achieved("place", args, True, env.sim.tick, 99.0)
+
+
+@pytest.mark.parametrize("item,high,climbs", [("plank", 2, True), ("plank", 3, False), ("stone_block", 3, True)])
+def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, high, climbs):
+    """The game digs a built cell (a plank, a roof) only with nothing on top of it (sim/storeys.py "take the block on
+    top of it first"); the climb digs ahead at head height, so its own plank wall three high is refused, dig and jump
+    both (r68: 3020 refused digs in 21 episodes, all at its own house). Stone and earth laid are land, as the land a
+    pit or a hill is: climbed at any height. After a climb's dig took its top plank, that plank is no longer kept."""
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     sim, a = env.sim, env.a
     x, y, z0 = a.x, a.y - 1, sim.height(a)
+    sim.set_tile(x, y, block="none")                                 # (its flower picked: nothing in the way)
     for z in range(z0 + 1, z0 + high + 1):
-        sim.set_block(x, y, z, "stone_block", by=a)
-        env.social.up_laid.add((x, y, z, "block"))                  # (what it laid: its memory, as live and the sim keep it)
+        _lay(env, x, y, z, item)
     env.obs = sim.observe(a)
-    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs
+    env.social.see(env.obs)                                          # (as each step of the env sees)
+    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (item, high, env.social.built)
     fails = env.ledger.counts["fails"]
     env.step(idx("climb_N"))                                         # (asked anyway: what the game does)
     assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
+    if climbs and item == "plank":
+        assert (x, y, z0 + 2) not in env.social.built and (x, y, z0 + 2, "block") not in env.social.up_laid
