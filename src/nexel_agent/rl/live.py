@@ -1,8 +1,8 @@
 """A learned player on the real server: the policy trained in the sim (rl/npolicy.py, numpy) acts on the agent API's
 observation with the same encoding (rl/encode.py) and the same timing as in training: a decision when the last action
 ends (0.2 s at the soonest), at once when hurt or someone comes into view, or after 5 s. No model in the action loop:
-the policy's own acts stand (a meal, sleep, armour, a pile, a gift, a blow back: project.OWN); else the planner's goal's
-skill acts, the body crafting, placing, digging only for it unless attacked (CALM); --model-url: the model's words
+the policy's own acts stand (a meal, sleep, armour, a pile, a blow back: project.OWN); else the planner's goal's
+skill acts, the body crafting, placing, digging only for it unless hit (CALM); --model-url: the model's words
 (rl/voice.py), else a plain short line. The model to serve there: voice.MODEL (Qwen3-30B-A3B-Instruct-2507, 4-bit), or
 voice.FALLBACK_MODEL (the 4B) on a Mac with less than ~20 GB free.
     python -m mlx_lm.server --model mlx-community/Qwen3-30B-A3B-Instruct-2507-4bit --port 8080
@@ -229,7 +229,7 @@ class LiveBody:
                              self.social.people_flags(obs, N_NEAR), self.ledger.done)
                 mask = legal(obs, self.facing, self.social, goal, self.mind.held(obs) if self.mind else None) if self.a.mask else None
                 under = self.hurt > 0 or self.social.hitter(obs) is not None    # (under attack: hit now, or its hitter still near)
-                i = chose = self.pol.act(enc, self.rng, mask & CALM if mask is not None and not under else mask)
+                i = chose = self.pol.act(enc, self.rng, mask & CALM if mask is not None and not self.hurt else mask)   # (hit now)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
                 if self.mind and not (self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words)):
                     i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)

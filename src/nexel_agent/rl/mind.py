@@ -60,7 +60,7 @@ class Mind(Building):
         self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home")}))
         self.home = tuple(mem["home"]) if mem.get("home") else None   # where its home is (the body chose it: rl/home.py)
         self.social, self.home_back, self.home_read = None, False, None   # (the body's memory, live.py hands it: its home handed back once)
-        self.goal, self.goal_at, self.think_s = Goal(), time.monotonic(), THINK_S
+        self.goal, self.goal_at, self.think_s, self.starving = Goal(), time.monotonic(), THINK_S, False
         self.tick, self.pack, self.ended = 0, {}, ""     # (the game's tick and the pack, last seen; how the last goal went)
         self.where: dict = {}             # each person: where last seen (rl/social.py SocialMemory.where, live.py hands it)
         self.last, self.salient, self.busy = 0.0, False, False
@@ -90,8 +90,9 @@ class Mind(Building):
                     continue
             self.salient |= mine and bool(who and who != me)
         starving = (obs.get("self") or {}).get("hunger", 1) <= 0 and not any(k in FOOD for k in self.pack)   # (the game's
-        self.salient |= starving and not getattr(self, "starving", False)       # starving, nothing to eat: think now)
+        self.salient |= starving and not self.starving           # starving, nothing to eat: think now)
         self.starving = starving
+
     def track(self, obs: dict, results: list, got_from: dict):
         """Judges the goal as the sim does (rl/goals.py judge; the time and count are the planner's own). When it ends, done or not, the goal is
         free again, as in training, and the planner thinks at once, told how it went."""
@@ -205,7 +206,7 @@ class Mind(Building):
 
     def messages(self, obs: dict) -> list:
         sys_ = (f"You are {self.name}, a player in a survival sandbox game. Your character: {self.persona}\n"
-                "Your body moves, eats what it carries, sleeps, wears, picks up and fights back by itself; it gathers, crafts, places "
+                "Your body moves, eats what it carries, sleeps, puts on armour, picks up and fights back by itself; it gathers, crafts, places "
                 "and digs only for the goal you set (with goal free it collects nothing): gather sends "
                 "it to get an item from the land (it knows what gives what: a tree wood, a rock stone), craft to make one "
                 "(it fetches what the recipe takes), ask to ask a person for one, give to hand one over. "

@@ -538,7 +538,7 @@ def test_the_bodys_own_acts_and_starving_wakes_the_planner_once(tmp_path):
     from nexel_agent.rl.project import CALM, OWN
     own = {ACTIONS[i] for i in range(len(ACTIONS)) if OWN[i]}
     assert {("eat", None, "berries"), ("sleep", None, None), ("attack", None, "back"), ("pick_up", None, None)} <= own
-    assert not any(a[0] in ("step", "craft", "place", "dig") or a == ("attack", None, None) for a in own)
+    assert not any(a[0] in ("step", "craft", "place", "dig", "give") or a == ("attack", None, None) for a in own)
     assert all(CALM[i] for i in range(len(ACTIONS)) if OWN[i])     # (its own acts are never what CALM forbids)
     m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
     m.salient = False

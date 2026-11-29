@@ -23,9 +23,10 @@ CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack
                                                           # the body crafts, places and digs only for the planner's
                                                           # goal - trial 7: 22 workbenches placed while the build
                                                           # waited; trial 5: its site dug)
-OWN_KINDS = ("eat", "sleep", "wear", "pick_up", "give")  # the body's own acts: its choice stands over a goal's skill (a
+OWN_KINDS = ("eat", "sleep", "wear", "pick_up")          # the body's own acts: its choice stands over a goal's skill (a
 OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTIONS])   # meal, sleep, armour, a pile
-#                                                          at its feet, a gift, a blow back; never a plain attack or step)
+#                                                          at its feet, a blow back; never a plain attack, a step, or a
+#                                                          gift - who gets what is the planner's call)
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
