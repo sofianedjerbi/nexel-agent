@@ -120,7 +120,8 @@ class Goals:
         sim, rng, a = self.sim, self.rng, self.a
         near = [n for n in self.peaceful() if (o := sim.by_name.get(n)) is not None and o.online
                 and math.dist((o.x, o.y), (a.x, a.y)) <= NEAR]
-        kinds = ["free"] * 4 + ["gather", "craft"] + (list(WITH_PERSON) if near else [])
+        kinds = ([] if self.look else ["free"] * 4) + ["gather", "craft"] + (list(WITH_PERSON) if near else [])   # (as
+        #   it plays, a goal always set: the planner chose free once in 1266 thoughts, 8 live trials - #181)
         kind = "help" if forced_person else rng.choice(kinds)
         person = forced_person or (rng.choice(near) if kind in WITH_PERSON else None)
         has = sorted(sim.by_name[person].inventory) if kind == "ask" and person in sim.by_name else []
