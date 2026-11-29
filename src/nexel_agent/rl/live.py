@@ -142,7 +142,8 @@ class LiveBody:
         return r
 
     def heard(self, who, kind, item):
-        """What a line said to it does, as the words model told it (rl/acts.py): an ask is recorded (social, now)."""
+        """What a line said to it does, as the words model told it (rl/acts.py): it wakes the planner; an ask is recorded."""
+        self.mind and setattr(self.mind, "salient", True)
         if kind == "ask" and item:
             self.social.heard_ask(who, item, self.tick)
             self.now.ask(who, self.a.name, item)

@@ -4,6 +4,7 @@ paid when it is done, read from the game: never per step of trying (the progress
 sooner, and paid back when the goal ends: rl/progress.py, a shaping that sums to nothing). Free play is common."""
 
 import math
+import re
 
 from nexel_worlds.sim.constants import sec
 
@@ -27,17 +28,18 @@ GATHER_N = 3
 
 
 def whole(v, lo, hi):
-    """The model's number, if it gave one, within what the game's time allows (a guard, not a choice); else None."""
-    try:
-        return min(hi, max(lo, int(float(v)))) if v not in (None, "") else None
-    except (TypeError, ValueError):
-        return None
+    """The model's number, the first in what it wrote ("3 minutes": 3), within what the game's time allows (a guard,
+    told to it, not a choice); none, zero or no number: None (no limit, as it is told)."""
+    m = re.search(r"\d+(\.\d+)?(e\d+)?", str(v).lower()) if v is not None and not isinstance(v, bool) else None
+    x = float(m.group(0)) if m else 0.0
+    return min(hi, max(lo, int(x))) if 1 <= x < math.inf else None       # (infinite: no limit, as "none")
 
 
 class Goal:
     def __init__(self, kind="free", item=None, person=None, start=0, base=0, until=None, n=GATHER_N):
         self.kind, self.item, self.person, self.start, self.base = kind, item, person, start, base     # person: a name
         self.n = n                      # how many more a gather wants (None: no end by count - the planner's to end)
+        self.mins = None                # (the minutes the planner gave it, as it said them: rl/mind.py)
         self.set_at, self.until = start, start + TIMEOUT if until is None else until      # (it ends then, done or not)
         self.near_ticks, self.hit_foe, self.last = 0, False, start
         self.struck = False             # it hit the goal's person while the goal was on: nothing done with them counts
@@ -83,10 +85,12 @@ def how_far(d) -> str:
     return "out of sight" if d is None or d >= 99 else f"{d:.0f} tiles"
 
 
-def account(g: Goal, tick: int, end: str = "") -> str:
+def account(g: Goal, tick: int, end: str = "", have=None) -> str:
     """How the goal went, in plain facts (for the planner, rl/mind.py): how long, how it ended, what was tried."""
     told = [f"{(tick - g.set_at) / sec(1):.0f} s" + (f" of {(g.until - g.set_at) / sec(1):.0f} s" if g.until != math.inf else " so far")
             + (f", {end}" if end else "")]
+    if g.kind == "gather" and have is not None:
+        told.append(f"{have - g.base} of {g.n} more" if g.n else f"{have - g.base} more, no count set")
     if g.person:
         told.append(f"{g.person} was {how_far(g.d0)} away, now {how_far(g.d)}")
     if g.kind == "ask":
