@@ -52,10 +52,11 @@ def run(venv: PipeVecEnv, act, seeds=EVAL_SEEDS) -> dict:
     return eps
 
 
-def goals_done(m: dict) -> float:
-    """The share of the drawn goals done, from metrics' goals line ("gather:3/9 craft:2/5 ..."), as the gate reads it."""
+def goals_done(m: dict, kinds=None) -> float:
+    """The share of the drawn goals done, from metrics' goals line ("gather:3/9 craft:2/5 ..."), as the gate reads it;
+    kinds: of those kinds only (the person goals: where the body chooses, the skill doing gather and craft)."""
     import re
-    done = [tuple(map(int, v.split("/"))) for v in re.findall(r"\w+:(\d+/\d+)", m["goals"])]
+    done = [tuple(map(int, v.split("/"))) for k, v in re.findall(r"(\w+):(\d+/\d+)", m["goals"]) if kinds is None or k in kinds]
     return round(sum(d for d, _ in done) / max(1, sum(n for _, n in done)), 3)
 
 

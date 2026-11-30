@@ -387,3 +387,37 @@ def test_among_equal_lacks_the_name_last_is_gathered_first_as_measured(monkeypat
     monkeypatch.setattr(Project, "gather", lambda self, obs, social, build_ok=False: ("go", self.item))
     p = Project()
     assert p.act({"self": {"inventory": {}}, "tick": 0}, SimpleNamespace(plan=object(), home=(0, 0), stored=False), False) == ("go", "stone")
+
+
+def test_with_played_the_sim_draws_no_free_filler_as_the_planner_does_not():
+    """The planner chose free once in 1266 thoughts over 8 live trials (#181); the sim drew it 4 times in 6 and its
+    body spent 63% of its decisions walking free. With played no goal drawn is free (a spell of free play still
+    follows a goal done, as live's planner thinks again); without, as before."""
+    from nexel_agent.rl.core import SimEnv
+    for played_, free in ((1, False), (0, True)):
+        env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=played_)
+        env.reset(3)
+        drawn = set()
+        for _ in range(60):
+            env.goals.draw()
+            drawn.add(env.goals.goal.kind)
+        assert ("free" in drawn) == free, (played_, drawn)
+
+
+def test_a_person_goal_done_after_four_skill_goals_is_still_paid(monkeypatch):
+    """With a goal always set (#181) the skill's quick gather and craft goals took the 4 pays of an episode, and the
+    person goals - where the body chooses - went unpaid (12 of 16 worlds at the cap, 46% of decisions after it). The
+    two are paid up to MAX_PER_EPISODE each."""
+    import nexel_agent.rl.goals as goals
+    from nexel_agent.rl.core import SimEnv
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
+    env.reset(3)
+    g = env.goals
+    monkeypatch.setattr(goals, "judge", lambda *a, **k: True)
+    pays = []
+    for kind in ("gather",) * goals.MAX_PER_EPISODE + ("craft", "give"):
+        g.goal = goals.Goal(kind, "wood", "Neighbour0" if kind == "give" else None, env.sim.tick, 0)
+        g.goal.until = env.sim.tick + 10 ** 6
+        pays.append(g.paid_now([], {}, None))
+    assert pays == [goals.REWARD] * goals.MAX_PER_EPISODE + [0.0, goals.REWARD], pays   # (a 5th skill goal: unpaid)
+    assert g.paid == {"skill": goals.MAX_PER_EPISODE, "person": 1}, g.paid

@@ -14,6 +14,7 @@ import torch
 from stable_baselines3.common.callbacks import BaseCallback
 
 from .evaluate import baselines, goals_done, metrics, names_from, run
+from .goals import WITH_PERSON
 from .net import POLICY_KW, HybridMaskablePPO, HybridPPO, load
 from .progress import GAMMA
 from .vec import PipeVecEnv
@@ -101,7 +102,7 @@ class Check(BaseCallback):
             self.log(f"[live-like] score={lk['score']} ach={lk['ach']} deaths={lk['deaths']}/{lk['n']} crafts_distinct={lk['crafts_distinct']} "
                      f"first_strikes={lk['first_strikes']} multi={lk['multi']} fills={lk['fills']} stock={lk['stock']} rooms={lk['top'].get('room_built', 0)} build={lk.get('build_grade', 0)}/{lk.get('builds_5', 0)} near_min={lk['near_min']} fs/near_min={lk['fs_per_near_min']} fail%={lk['fail_pct']} {gear(lk)}")
         self.kls, self.ents, self.tool_p = [], [], []
-        if (s := goals_done(m) if self.a.select == "goals_done" else m["score"]) > self.best:
+        if (s := {"goals_done": lambda: goals_done(m), "person": lambda: goals_done(m, WITH_PERSON)}.get(self.a.select, lambda: m["score"])()) > self.best:
             self.best, self.flat = s, 0
             self.model.save(self.out / "best.zip")
         else:
@@ -179,8 +180,9 @@ def main():
     p.add_argument("--steps", type=int, default=50_000_000)
     p.add_argument("--check", type=int, default=200_000)
     p.add_argument("--patience", type=int, default=3)
-    p.add_argument("--select", choices=("score", "goals_done"), default="goals_done",
-                   help="what picks best.zip and runs out patience (score: mostly the skill's script under played)")
+    p.add_argument("--select", choices=("score", "goals_done", "person"), default="person",
+                   help="what picks best.zip and runs out patience: person goals done (where the body chooses; "
+                        "score and goals_done are mostly the skill's script under played)")
     p.add_argument("--hours", type=float, default=2.0)
     p.add_argument("--resume", default="")
     p.add_argument("--copy-rows", nargs="*", default=[], help="NEW=OLD action names: the new action starts as the old one")
