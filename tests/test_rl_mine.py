@@ -113,7 +113,7 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
 
 def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
     """#172 made the planner's own gather of an ore mine where it stands; it also mined the ore a recipe needs where
-    its search ended, 137-275 tiles off: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
+    its search ended: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
     An input of a thing made walks home to be mined, as the planner is told (mine.told, for a craft goal); the build
     verb's own crafts (look False) dig where they stand."""
     from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
