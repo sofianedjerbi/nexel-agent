@@ -297,9 +297,10 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
                 m[i] = False
-                m[i] = False
             elif bare:                    # (no block there: a hoe tills it on the level, a pickaxe cuts into land)
-                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0)
+                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0
+                                                        and not _under_built(obs, d or facing, me.get("z", 0) + 2))
+                #   (the game's dig takes the cell at head height first: under a built one, refused - #207 review)
             else:
                 m[i] = arg != "hoe" and _NEEDS.get(ch, arg) == arg      # (ore: a pickaxe in hand, the game's needs_tool)
         elif kind == "attack":

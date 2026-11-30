@@ -408,6 +408,14 @@ def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, cli
         pytest.skip("the game in this venv sends no built layer yet (nexel-worlds#622)")
     env.social.see(env.obs)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (land, planks, env.obs.get("built"))
+    a.inventory["pickaxe"], env.facing = 1, "N"                          # (the plain dig, a pickaxe: head height first)
+    env.obs = sim.observe(a)
+    assert bool(env.encoded()["mask"][idx("dig_N_pickaxe")]) == climbs, env.obs.get("built")
     fails = env.ledger.counts["fails"]
     env.step(idx("climb_N"))                                             # (asked anyway: what the game does)
     assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
+    if not climbs:                                                       # (the wall stands: the plain dig asked too)
+        act = sim.submit(a, "dig", {"dir": "N", "with": "pickaxe"})
+        while act.result is None:
+            sim.step()
+        assert act.result.get("error") == "bad_target", act.result
