@@ -367,7 +367,7 @@ def test_its_own_dig_forgets_the_block_the_game_took_and_only_that():
 def test_with_ach_0_the_achievements_are_counted_not_paid():
     """r69's analysis: the one-shot achievements paid 6-7x a person goal while one was on, so the body left the person
     to build (24% of its picks, r63 3%), and they are mostly the skill's doing. With ach=0 they are unlocked and
-    counted as ever (metrics, the done-bits it sees) but add nothing; goals, hurt, death and the potentials stay."""
+    counted as ever (metrics, the done-bits it sees) but add nothing; goals, hurt, death and the goal shaping stay."""
     import numpy as np
     runs = {}
     for ach in (1, 0):

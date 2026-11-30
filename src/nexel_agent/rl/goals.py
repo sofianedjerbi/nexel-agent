@@ -163,6 +163,10 @@ class Goals:
         p = self.agent(g.person)
         d = math.dist((p.x, p.y), (a.x, a.y)) if p is not None and p.online else 99.0
         done = judge(g, sim.tick, a.count, results, got_from, d, p.id if p is not None else None, rival)
+        if not done and g.kind == "help" and rival is not None and rival.outcome is not None \
+                and getattr(rival, "p", None) is not None and rival.p.name == g.person:
+            self.draw()                                   # (their foe gone, not helped: it ends there - 180 s more of
+            return 0.0                                    #   nothing to help with was where r70 built, 59% of it)
         if not done or g.struck:
             return 0.0
         self.counts[g.kind][0] += 1

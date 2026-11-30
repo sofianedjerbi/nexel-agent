@@ -297,3 +297,22 @@ def test_a_help_is_done_when_they_come_through_it_alive_and_it_stood_by_them():
     assert not run("fled", 12)                                         # (it stayed away)
     assert run("won", 12, hit=True)                                    # (it struck their foe from further)
     assert not run("fled", 2, target="Learner") and not run("won", 2, hit=True, target="Neighbour1")   # (not theirs)
+
+
+def test_a_help_ends_when_their_foe_is_gone_unhelped():
+    """A help stayed on for 180 s after a 12 s visit; r70 built in that dead time (59% of its building in person
+    goals). When their foe's visit ends and the help is not done, another goal is drawn."""
+    from types import SimpleNamespace
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.goals import Goal
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
+    env.reset(3)
+    g = env.goals
+    g.goal = Goal("help", None, "Neighbour0", env.sim.tick, 0)
+    g.goal.until = env.sim.tick + 10 ** 6
+    rival = SimpleNamespace(a=SimpleNamespace(id=77), p=SimpleNamespace(name="Neighbour0"), on=False, outcome="fled")
+    help_ = g.goal
+    assert g.paid_now([], {}, rival) == 0.0 and g.goal is not help_       # (unpaid; another goal drawn)
+    g.goal = help_
+    rival.p.name = "Neighbour1"                                         # (another's foe: it stays on)
+    assert g.paid_now([], {}, rival) == 0.0 and g.goal is help_
