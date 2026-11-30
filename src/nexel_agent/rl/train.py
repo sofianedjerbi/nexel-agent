@@ -95,6 +95,7 @@ class Check(BaseCallback):
                  f"train_score={tr.get('score')} train_ach={tr.get('ach')}")
         self.log("        top: " + json.dumps(m["top"]))
         self.log("        social: " + json.dumps(m["social_kinds"]))
+        self.model.save(self.out / "last.zip")     # (before the live-like pass: a run stopped in it keeps this policy, r69)
         if getattr(ev, "live_like", None) is not None:
             from .evaluate import LIVE_LIKE_SEEDS
             lk = metrics(run(ev.live_like, lambda o: pol.predict(o, deterministic=False, action_masks=np.stack(ev.live_like.masks))[0],
@@ -107,7 +108,6 @@ class Check(BaseCallback):
             self.model.save(self.out / "best.zip")
         else:
             self.flat += 1
-        self.model.save(self.out / "last.zip")
         if self.flat >= self.a.patience:
             self.log(f"[stop] score flat for {self.flat} checks (best {self.best})")
             return False

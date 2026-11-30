@@ -41,11 +41,12 @@ class SimEnv:
     def __init__(self, ep_ticks: int = EP_TICKS, decide: int = DECIDE, rivals: int = 1, roam: int = 1,
                  live_seed: int = -1, live_pct: int = 0, folk: int = 2, goals: int = 1, death_ends: int = 1,
                  shadow_pct: int = 30, thin_pct: int = 0, gear_pct: int = 0, home_pct: int = 0, gamma: float = GAMMA, mined: int = 1,
-                 played: int = 0):
+                 played: int = 0, ach: int = 1):
         """rivals: a sparring partner (rl/rival.py); roam: start anywhere on the land within 400 tiles, not at the
         world's spawn; live_seed/live_pct: that share of the episodes in the live world's seed (its land, unaltered)."""
         self.ep_ticks, self.decide, self.rivals, self.roam, self.gamma, self.mined = ep_ticks, decide, rivals, roam, gamma, mined
         self.played = played                          # (it chooses among what live lets stand: rl/project.py played)
+        self.ach = ach            # 0: the one-shot achievements counted, not paid: only goals, hurt, death and the potentials
         self.live_seed, self.live_pct, self.n_folk, self.use_goals = live_seed, live_pct, folk, goals
         self.death_ends = death_ends      # 0: as live, a death drops the pack and you wake at your spawn; the episode goes on
         self.shadow_pct = shadow_pct      # the share of episodes a neighbour stays right beside the player all along
@@ -196,17 +197,17 @@ class SimEnv:
                 L.counts["multi_place"] = L.counts.get("multi_place", 0) or int(own >= 2)    # (2+ in one decision)
             if p[1] == "say" and res.get("ok"):
                 L.counts["said"] = L.counts.get("said", 0) + 1
-            r += L.result(p[1], p[2], res, p[3], a.hp, a.count)
+            r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
                                           None if res.get("status") == "interrupted" else res.get("detail") or res.get("error")):
-                r += L.unlock(k)
+                r += self.ach * L.unlock(k)
             if p[1] == "craft" and res.get("ok"):
                 for k, n in (res.get("made") or {}).items():  # noqa: B007
                     made[k] = made.get(k, 0) + n
             if p[0] is act:
                 self.last_ok = 1.0 if res.get("ok") else -1.0 if res.get("status") != "interrupted" else 0.0
         died = a.deaths > deaths0
-        r += L.gained(inv0, a.inventory if not died else {}, made)
+        r += self.ach * L.gained(inv0, a.inventory if not died else {}, made)
         lost = hp0 if died else max(0.0, hp0 - a.hp)
         self.hurt = lost
         if lost > 0:
@@ -225,13 +226,13 @@ class SimEnv:
             if self.rival.outcome == "won":
                 L.killed.add(self.rival.a.id)
             mine = self.rival.p is a or self.rival.outcome == "won"
-            r += L.unlock(OUTCOME[self.rival.outcome]) if not died and mine and OUTCOME[self.rival.outcome] else 0
+            r += self.ach * L.unlock(OUTCOME[self.rival.outcome]) if not died and mine and OUTCOME[self.rival.outcome] else 0
             L.counts["visit_" + self.rival.outcome] = L.counts.get("visit_" + self.rival.outcome, 0) + 1
             self.rival.outcome = None
-        r += self.marks.update(L, lost > 0, died)
+        r += self.ach * self.marks.update(L, lost > 0, died)
         r += self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)     # (rl/judge.py)
         if self.social.traded_back():
-            r += L.unlock("traded")
+            r += self.ach * L.unlock("traded")
         self.last = i
         truncated = sim.tick - self.t0 >= self.ep_ticks
         info = {}
