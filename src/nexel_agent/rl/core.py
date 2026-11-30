@@ -232,7 +232,7 @@ class SimEnv:
         r += self.ach * self.marks.update(L, lost > 0, died)
         r += self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)     # (rl/judge.py)
         if self.social.traded_back():
-            r += L.unlock("traded")
+            r += self.ach * L.unlock("traded")
         self.last = i
         truncated = sim.tick - self.t0 >= self.ep_ticks
         info = {}

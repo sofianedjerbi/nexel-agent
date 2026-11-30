@@ -373,11 +373,16 @@ def test_with_ach_0_the_achievements_are_counted_not_paid():
     for ach in (1, 0):
         env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, ach=ach)
         env.reset(5)
-        rng, total = np.random.default_rng(0), 0.0
+        rng, total, over = np.random.default_rng(0), 0.0, []
         for _ in range(120):
             o = env.encoded()
             legal_ = np.flatnonzero(o["mask"])
-            total += env.step(int(rng.choice(legal_)))[1]
+            done0 = len(env.ledger.done)
+            r = env.step(int(rng.choice(legal_)))[1]
+            total += r
+            if not ach and len(env.ledger.done) > done0 and r > 1.0:     # (an unlock paid: more than a goal's pay)
+                over.append((sorted(env.ledger.done)[-1], r))
         runs[ach] = (set(env.ledger.done), total)
+        assert not over, over
     assert runs[1][0] == runs[0][0] and runs[1][0], runs                # (the same unlocked, counted)
     assert runs[1][1] > runs[0][1] + 1.0, runs                          # (paid only with ach=1)
