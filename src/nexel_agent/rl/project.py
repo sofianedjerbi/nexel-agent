@@ -10,7 +10,7 @@ from collections import Counter
 import numpy as np
 from nexel_worlds.ores import ORE_OF
 
-from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES, TORCHES
+from nexel_worlds.tiles import BED_BLOCKS, BLOCKS, PLACEABLE, RECIPES, TORCHES
 
 from .actions import ACTIONS
 from .goals import Goal
@@ -50,8 +50,9 @@ PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 PLAYED = OWN | (np.arange(len(ACTIONS)) == PURSUE)   # (a gather or craft goal's moment: its own acts, or the skill)
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
-_BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *WALL_OF.values()}}   # (a torch
-#   hung on a wall, a wall from an old save: not the land's - a house went looking for torches, planks growing)
+_BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *BED_BLOCKS, *WALL_OF.values()}}
+#   (a torch hung on a wall, a bed laid any of its four ways, a wall from an old save: not the land's - a house went
+#   looking for torches, planks growing; a bed read as the land's, the build waits on one no land gives: #193)
 LAND = {k for k, chars in DROPS.items() if chars - _BUILT}      # (what the land gives: a tree wood, a rock stone - not
                                                                 # a wall dug back up)
 

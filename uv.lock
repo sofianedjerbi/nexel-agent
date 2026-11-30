@@ -515,7 +515,7 @@ dev = [
 [[package]]
 name = "nexel-worlds"
 version = "0.2.1"
-source = { git = "https://github.com/sofianedjerbi/nexel-worlds#8e1636a47986a49c2a944925fb720234bc9b9812" }
+source = { git = "https://github.com/sofianedjerbi/nexel-worlds#99658ce1b0a22cdd3b67d752c049a77a46d4118e" }
 dependencies = [
     { name = "cryptography" },
     { name = "websockets" },

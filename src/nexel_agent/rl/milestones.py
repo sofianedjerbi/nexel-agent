@@ -7,6 +7,7 @@ import math
 
 from nexel_worlds.gen import CHUNK
 from . import judge
+from .bed import thing
 from .judge3d import GroundView
 from .walls import WALL_BLOCKS
 from .achieve import HOSTILE
@@ -15,7 +16,7 @@ from .achieve import HOSTILE
 def block_near(sim, a, block: str, r: int) -> bool:
     """A milestone's own "near" (not a reach: a fire that lights a shelter, a door and a bed of a house): the block in
     the square of r round the player."""
-    return any(sim.world.block(x, y) == block for y in range(a.y - r, a.y + r + 1) for x in range(a.x - r, a.x + r + 1))
+    return any(thing(sim.world.block(x, y)) == block for y in range(a.y - r, a.y + r + 1) for x in range(a.x - r, a.x + r + 1))
 
 
 # Steps toward a room, paid once an episode each, less than a room all told (shaping, not achievements): the 8 tiles

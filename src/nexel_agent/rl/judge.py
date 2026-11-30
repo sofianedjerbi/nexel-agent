@@ -12,6 +12,7 @@ from nexel_worlds.sim.core import Simulation
 from nexel_worlds.sim.wild import LIGHT, LIGHT_R
 from nexel_worlds.tiles import BLOCKS, DIRS, GROUNDS
 
+from .bed import thing
 from .walls import WALL_OF
 
 ENCLOSE = (*WALL_OF.values(), *(k for k in Simulation.ENCLOSE if k not in WALL_OF.values()))   # (a wall of blocks
@@ -61,7 +62,7 @@ def report(world, x, y) -> dict:
             "doors": sum(n for k, n in pieces.items() if not _SOLID.get(k, True)),
             "walls": {k: n for k, n in pieces.items() if _SOLID.get(k, True)},
             "roofed": round(sum(1 for p in tiles if world.roof(*p)) / len(tiles), 3), "lights": lights,
-            "contents": dict(Counter(b for b in (world.block(*p) for p in tiles) if b != "none"))}
+            "contents": dict(Counter(thing(b) for b in (world.block(*p) for p in tiles) if b != "none"))}
 
 
 def verdict(world, x, y) -> dict:
@@ -116,7 +117,7 @@ def sense(world, x, y) -> dict:
     if not r["closed"]:
         checks = dict.fromkeys(SENSE, False)
         return {"grade": 0, "of": len(SENSE), "checks": checks, "failed": list(SENSE), "facts": {"closed": False}}
-    at = {p: world.block(*p) for p in tiles}
+    at = {p: thing(world.block(*p)) for p in tiles}               # (a bed: whichever way it lies)
     doors = sorted(n for cx, cy in tiles for dx, dy in DIRS.values()
                    if (n := (cx + dx, cy + dy)) not in tiles and not _SOLID.get(world.block(*n), True))
     things = {p: b for p, b in at.items() if b in CORE}
@@ -249,7 +250,7 @@ def laid(world, home) -> int:
         x, y = hx + dx, hy + dy
         b = world.block(x, y)
         n += bool(world.roof(x, y)) if piece == "roof" else b in WALLS if piece == "wall" else \
-            b in ENCLOSE and not _SOLID.get(b, True) if piece == "door" else b == piece
+            b in ENCLOSE and not _SOLID.get(b, True) if piece == "door" else thing(b) == piece
     return n
 
 
