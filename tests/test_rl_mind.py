@@ -672,9 +672,10 @@ def test_an_act_the_game_refuses_is_logged_with_its_words():
                            crafts=set(), obs_entities=[], tick=0, social_done=set(),
                            ledger=SimpleNamespace(result=lambda *a: None),
                            social=SimpleNamespace(achieved=lambda *a: ()))
-    LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"})
+    LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"}, 42)
     LiveBody.done(body, "step", {"dir": "N"}, {"ok": True, "result": {}})
-    assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall"]]
+    assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall", 42]]
+    assert json.loads(json.dumps(body.refused)) == body.refused
     assert body.fails_by == {"blocked": 1} and body.stats["fails"] == 1 and body.stats["acts"] == 2
     body.log, body.refused = None, []                                    # (no log: nothing kept)
     LiveBody.done(body, "give", {"to": "Mira"}, {"ok": False, "error": "out_of_range", "detail": "Mira is too far"})

@@ -55,7 +55,7 @@ class LiveBody:
         self.log = open(a.log, "a") if a.log else None
         self.brain = Brain(a.brain, a.log and Path(a.log).with_name("brain.jsonl"), a.name, a.persona) if getattr(a, "brain", 0) else None
 
-    def done(self, tool, args, r):
+    def done(self, tool, args, r, tick=None):
         res = from_wire(r)
         self.results.append((tool, args, res))                 # (for the goal's judge, rl/goals.py: what came back)
         self.ledger.result(tool, args, res, self.foes.get(args.get("target"), ""), self.me.get("hp", 20))
@@ -69,7 +69,7 @@ class LiveBody:
             self.stats["fails"] += 1
             self.fails_by[r.get("error")] = self.fails_by.get(r.get("error"), 0) + 1
             if self.log:
-                self.refused.append([tool, args, r.get("error"), r.get("detail")])    # (the game's own words, #198)
+                self.refused.append([tool, args, r.get("error"), r.get("detail"), tick])    # (the game's own words, #198)
         elif tool == "craft":
             self.stats["crafted"] += 1
             self.crafts.add(args["recipe"])
@@ -91,7 +91,7 @@ class LiveBody:
 
     async def call(self, game, cmd):
         """One action as in the env (core.split): a tool call, or a climb's digs then jump."""
-        r = None
+        r, sent = None, self.tick                     # (the deciding look's tick: a late refusal is traced to it)
         self.fighting = cmd[0] == "attack"
         for step in split(cmd):
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
@@ -99,10 +99,10 @@ class LiveBody:
                 r = await (self.voice.speak(step[1]["text"], self.ask_to()) if self.voice else self.say(step[1]["text"]))
                 if r is None:
                     continue                           # (it chose to say nothing, or the speaker held it back)
-                self.done("say", step[1], r)
+                self.done("say", step[1], r, sent)
                 continue
             r = await game.act(step[0], **step[1])
-            self.done(step[0], step[1], r)
+            self.done(step[0], step[1], r, sent)
         self.fighting = False
         return r
 
