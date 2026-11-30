@@ -128,7 +128,9 @@ class Project:
             return BUILD, None                  # (what it stored in its chest: taken back by the build verb first)
         if not need or social.home is None:     # not gathered yet - #89; all in the pack: the builder lays it, as
             return (BUILD, None) if build_ok else None              # built() proves; no spot yet: it chooses one)
-        for item in sorted(need, key=lambda k: (-need[k], k)):   # (the most lacked first; out of its reach, the next)
+        for item in sorted(need, key=lambda k: (need[k], k), reverse=True):   # (the most lacked first; out of its reach,
+            #   the next. Among equal lacks, as before #156: the name last - stone before fiber; the other way, lit house
+            #   from nothing fell from 18 to 11 of 20, its cause not yet known: #182)
             self.item, self.until = item, inv.get(item, 0) + min(need[item], self.BATCH)
             if (step := self.gather(obs, social, build_ok)) is not None:
                 self.stuck = None
