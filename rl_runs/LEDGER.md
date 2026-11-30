@@ -688,3 +688,26 @@ verdict: keep the shipped body (targets: goals_done; 26 min)
 - Where it stands: the mask and the env were the bugs worth fixing (the shipped body is better for them, untrained).
   Training from r63 does not climb on this reward. With the owner's rule of no hand-written decisions (#150), the
   body's place is the moment's act; what it is paid for, and what overrides it live (forced pursue, CALM), are next.
+
+## r68, r69, r70 (2026-11-29/30): train on what it plays; pay only what it decides
+
+- r68 (from r63, played=1: the body chooses among the acts live lets stand, #174; mined=0): at 221k deaths 15/48 -> 9,
+  first strikes per near-minute 0.42 -> 0.18, but failed acts 2.6% -> 31%: it learned acts the game refuses at once.
+  Tallied by its choice and the game's words: climb into its own plank walls three high (3020 refused digs in 21
+  episodes: a built cell is dug only with nothing on top, #177), sleep sent the way it faced with the bed elsewhere
+  (#176), an unlayable roof retried (#175, the lit-house tie-break #183). Stopped.
+- r69 (+ no free filler goals, skill and person goals paid apart, #184): failed acts stayed low (5.5%), but first
+  strikes 0.27 -> 0.67 and deaths 6 -> 13 by 421k, person goals 55% -> 40%. Decomposed (exact to 1e-6): aggression
+  is not paid (a first strike is followed by less reward than not striking); the strikes come mostly from the played
+  mask renormalising the policy (CALM: 12.7x with r63's weights frozen); the one-shot Crafter achievements are 85% of
+  the return, mostly the skill's, and paid 6-7x a person goal while one was on, so it left the person to build (24%
+  of its picks there; r63 3%). Stopped.
+- r70 (+ ach=0: achievements counted, not paid, #188): 1.06M steps, 2 h. Gate vs r63, 4 passes: first strikes per
+  near-minute 0.276 -> 0.017 (live-like 0.264 -> 0.005), deaths 5.25 -> 2.25, ask 55% -> 78%, score 1.54 -> 1.86 all
+  better; live-like fail% 1.4 -> 3.05 worse; the other person goals same. Its targets, set before, were the five
+  person goals: keep r63. It still built in person goals (22.7%): paid by the build potential, which the critic
+  cannot see away from home (a potential-based term keeps the optimal policy only if the potential is observed): the
+  largest term of its reward, -6.9 an episode. Fixed in #191 (not paid with ach=0; a help ends with its foe's visit).
+- What it taught: the body learns what is paid and what the mask lets through, not what the score names. Pay only
+  what it decides (goals, hurt, death, observed shaping); state facts in the mask exactly as the game refuses; judge
+  goals by outcome (#190); set the gate's targets before the run.
