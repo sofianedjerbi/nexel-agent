@@ -10,11 +10,12 @@ from collections import Counter
 import numpy as np
 from nexel_worlds.ores import ORE_OF
 
-from nexel_worlds.tiles import BED_BLOCKS, BLOCKS, PLACEABLE, RECIPES, TORCHES
+from nexel_worlds.tiles import BED_BLOCKS, BLOCKS, PLACEABLE, TORCHES
 
 from .actions import ACTIONS
 from .goals import Goal
 from .walls import WALL_OF
+from .works import MAKES
 from .pursue import DROPS
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
@@ -69,7 +70,7 @@ def bill(demand: Counter, inv: dict) -> Counter:
         if k in seen:
             return
         seen.add(k)
-        r = RECIPES.get(k)
+        r = MAKES.get(k)
         if r is not None and k not in LAND:
             for c in [*r.inputs, *([r.station] if r.station else [])]:
                 visit(c)
@@ -79,7 +80,7 @@ def bill(demand: Counter, inv: dict) -> Counter:
     need, have, out, stations = Counter(demand), Counter(inv), Counter(), set()
     for k in reversed(order):                         # (consumers first: an item's whole demand is known)
         n = need[k] - have[k]
-        r = RECIPES.get(k)
+        r = MAKES.get(k)
         if n <= 0:
             continue
         if k in LAND or r is None:

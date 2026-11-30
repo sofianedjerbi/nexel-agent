@@ -8,7 +8,8 @@ own path finding (move_to).
   picked leaves one that does (tiles.PICKED) (walk beside it, dig it with the right tool from the pack);
 - craft X: what X still lacks, one step down, the first it can get at now (gathered where something in view gives
   it - stone from a rock, though stone is made too -, else crafted); its
-  station within reach (walk to one in view; carried, put down; else make one); then the craft;
+  station within reach (walk to one in view; carried, put down; else make one); then the craft (smelted or cooked,
+  rl/works.py: stored with something to burn in its furnace or campfire, taken out once made);
 - ask, give, stay (a person): walk toward them, where they are or were last seen; in reach, the ask or the give.
 
 None: no step to take now (an item no recipe makes and nothing in view drops, a person never seen, near enough to
@@ -20,7 +21,10 @@ from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.constants import VIEW_R
 from nexel_worlds.sim.observe import WATER
 from nexel_worlds.ores import ORE_OF, TIERS
-from nexel_worlds.tiles import BLOCKS, PICKED, RECIPES
+from nexel_worlds.tiles import BLOCKS, PICKED
+
+from . import works
+from .works import MAKES, WORKED
 
 ASK_R = 4                 # an ask is said this near the person (as a player walks up to someone to ask)
 DEPTH = 4                 # a recipe chain this deep at most (pickaxe: workbench: wood)
@@ -136,16 +140,19 @@ def _piles(obs):
 
 
 def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False, social=None):
-    r = RECIPES.get(item)
+    r = MAKES.get(item)
     if r is None or depth > DEPTH:
         return None
     inv = obs["self"].get("inventory", {})
-    lacks = [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
+    worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
+    at = works.near(obs, r.station) if worked else None
+    state = works.held(social, at)
+    lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     from .mine import out
     up, later = out(obs, social) if social is not None else None, None    # (down its mine: what it can do there first -
     for lack in lacks:                                                    # the ingot smelted -, the climb out for wood after)        # (what it can get at now - the stone in view while no tree is -: made from the pack,
         made = craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)   # else dug or picked
-        if made == ("craft", {"recipe": lack}) and not set(RECIPES[lack].inputs) & {item, *r.inputs}:   # up where
+        if made == ("craft", {"recipe": lack}) and not set(MAKES[lack].inputs) & {item, *r.inputs}:   # up where
             return made           # something here gives it, else made; the stone of its mine's blocks, not a climb out
             #                       for a rock - copper; never back from what it is made for: stone, stone_block, stone)
         step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look and "build", social) or made   # (an
@@ -157,9 +164,9 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
             return step
     if lacks:
         return later
-    if r.station and r.station not in (obs["self"].get("stations") or ()):  # (the game says which are in reach)
-        ch = STATION_CH[r.station]
-        at = next(iter(_cells(obs, {ch}, blocked)), None)
+    if r.station and (at is None if worked else r.station not in (obs["self"].get("stations") or ())):  # (the game
+        at = next(iter(_cells(obs, works.WORKER_CH[r.station] if worked else {STATION_CH[r.station]}, blocked)), None)  # says
+        #                                                                                which stations are in reach)
         if at is None:
             if inv.get(r.station):
                 me = obs["self"]                     # (not on the home's own tiles: a bench put on a wall's tile
@@ -184,7 +191,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                 return ("place", {"dir": d, "item": r.station}) if d else None
             return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)
         return _walk(obs, *at, ground_ch)                   # (in view, not in reach: walk to it)
-    return "craft", {"recipe": item}
+    return works.step(r, inv, state, at) if worked else ("craft", {"recipe": item})
 
 
 def with_person(obs, goal, social, p, wanted, handed, ground_ch):

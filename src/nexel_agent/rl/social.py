@@ -5,7 +5,7 @@ from it here."""
 
 from nexel_worlds.landblocks import LAND_BLOCKS
 from nexel_worlds.sim.constants import SAY_R, sec
-from . import pile
+from . import pile, works
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
 
 CELL_ITEMS = ("plank", "roof", "stone_block", "dirt", "wall")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
@@ -56,6 +56,7 @@ class SocialMemory:
         tick, me = obs["tick"], obs.get("self") or {}
         if "x" in me:
             pile.seen(self, obs)                  # (where it fell, its deaths gone up: its things lie there - rl/pile.py)
+            works.heard(self, obs)                # (what a furnace or a campfire near it holds: rl/works.py)
             for ev in obs.get("events") or []:     # (a block taken away, heard: no longer laid - a wall of its own knocked
                 if ev.get("type") == "floor" and ev.get("kind") is None and "dx" in ev:      # down under its roof, #141)
                     fx, fy = self.__dict__.get("seen_at") or (me["x"], me["y"]) if ev.get("by") == me.get("name") else (me["x"], me["y"])

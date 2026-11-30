@@ -11,7 +11,7 @@ from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.constants import FOOD_MAX, VIEW_R
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.sim.observe import HIGH, ITEMS, LOW, WATER, YOU, height_char
-from . import bed, ring, vocab
+from . import bed, ring, vocab, works
 from .facts import short
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
@@ -91,8 +91,8 @@ def wanted(obs, goal) -> str | None:
         return None
     if goal.kind in ("gather", "ask"):
         return goal.item
-    if goal.kind == "craft" and goal.item in RECIPES:
-        return next(iter(short(RECIPES[goal.item], obs["self"].get("inventory", {}))), None)
+    if goal.kind == "craft" and goal.item in works.MAKES:      # (made by a recipe or a work)
+        return next(iter(short(works.MAKES[goal.item], obs["self"].get("inventory", {}))), None)
     return None
 
 

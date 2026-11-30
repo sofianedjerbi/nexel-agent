@@ -12,7 +12,7 @@ from collections import Counter
 
 from nexel_worlds.sim.constants import DAY_TICKS, TICK_HZ, VIEW_R
 from nexel_worlds.sim.observe import ITEMS
-from nexel_worlds.tiles import BLOCKS, GROUNDS, RECIPES
+from nexel_worlds.tiles import BLOCKS, GROUNDS
 
 from . import judge
 from .actions import LEVEL
@@ -20,6 +20,7 @@ from .bed import is_bed, thing
 from .build import HUT, WALLS, plan_of
 from .facts import compass, counted
 from .walls import HIGH, WALL_OF
+from .works import MAKES
 
 _BLOCK, _GROUND = {b.name for b in BLOCKS}, {g.name for g in GROUNDS}
 NIGHT, SOON_S = .75, 300     # night: the day's last quarter (the game's is_night: glooms patrol); told from 5 min before
@@ -97,7 +98,7 @@ def lacks(obs: dict, home, social=None) -> dict:
                 pieces[item] = pieces.get(item, 0) + (len(HIGH) if p == "wall" else 1)    # (a wall: its two blocks)
     out: dict = {}
     for item, n in pieces.items():
-        short, r = n - have.get(item, 0), RECIPES.get(item)
+        short, r = n - have.get(item, 0), MAKES.get(item)
         if short <= 0:
             continue
         if r is None:
