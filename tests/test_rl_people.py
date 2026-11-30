@@ -250,7 +250,6 @@ def test_give_and_attack_are_masked_off_a_neighbour_on_a_ledge_above():
 def test_beside_a_person_a_level_apart_the_give_goal_walks_to_their_height():
     """#205 review: beside on the map, out of reach by height, the skill gave no step and approach walked to the tile
     at any height (a 0-step loop). With the game's dz (nexel-worlds#619) it goes to where they stand."""
-    import pytest
     from types import SimpleNamespace
     from nexel_agent.rl.encode import to_command
     from nexel_agent.rl.goals import Goal
@@ -266,7 +265,6 @@ def test_beside_a_person_a_level_apart_the_give_goal_walks_to_their_height():
     env.sim.world.set(x, y, level=env.sim.world.level(env.a.x, env.a.y) + 8)
     env.obs = env.sim.observe(env.a)
     seen = next(e for e in env.obs["entities"] if e.get("name") == f.a.name)
-    if "dz" not in seen:
-        pytest.skip("the game in this venv does not say dz yet (nexel-worlds#620)")
+    assert seen["dz"] == env.sim.height(f.a) - env.sim.height(env.a), seen     # (the game says it: nexel-worlds#620)
     cmd = to_command(PURSUE, env.obs, env.facing, env.social, g)
     assert cmd == ("move_to", {"x": x, "y": y, "z": env.sim.height(f.a)}), cmd
