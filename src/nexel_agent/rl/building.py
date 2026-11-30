@@ -23,8 +23,9 @@ class Building:
         if not self.home_back:
             self.home_back = True
             if s.home is None and self.home:
-                s.home = self.home
+                s.home, s.home_at = self.home, getattr(self, "home_at", None)
         self.home = tuple(s.home) if s.home else None
+        self.home_at = getattr(s, "home_at", None) if s.home else None
 
     def steer(self, i: int, mask, hurt: float) -> int:
         """The body's action, or build while the mind is building its home (the planner's call: goal 'build'): the

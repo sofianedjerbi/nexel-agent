@@ -44,14 +44,47 @@ def test_a_sloped_site_is_not_flat_for_a_stone_roofed_plan():
 
 
 def test_its_stone_roof_laid_is_not_read_as_its_land():
+    """Once read off its own land, its level is kept; its stone roof laid shows as land up there, and is not read
+    as its level, even with its path's far end higher (the review of #214: 9 read before)."""
     from nexel_agent.rl.build import home_level
     from nexel_agent.rl.site import flat
-    env, plan = _site(6, 6)
-    sim, a = env.sim, env.a
+    for beyond in (6, 9):                               # (its path level with it, and up a slope to 9)
+        env, plan = _site(6, beyond)
+        sim, a = env.sim, env.a
+        hx, hy = env.social.home
+        assert home_level(env.obs, env.social, plan) == 6                # (read and kept before any of it is laid)
+        for dx, dy, dz, p in plan.cells:                # (its stone roof, laid: land up there, the heights show its top)
+            if p == "stone_block":
+                sim.placed.put(hx + dx, hy + dy, 6 + dz, p)
+                sim.set_cell(hx + dx, hy + dy, 6 + dz, True, by=a, cause="place")
+        env.obs = sim.observe(a)
+        assert home_level(env.obs, env.social, plan) == 6, beyond
+        assert flat(env.obs, hx, hy, plan, 6) == (beyond == 6), beyond  # (a path up a slope: not flat, roof or none)
+
+
+def test_a_hollow_under_its_footprint_is_not_its_roof():
+    """The game shows a tile covered over a hollow under the land too (world.roof): the land's top is still its land
+    (the review of #214: the path's 5 read for a home on 2)."""
+    from nexel_agent.rl.build import home_level
+    env, plan = _site(2, 5)
+    sim = env.sim
     hx, hy = env.social.home
-    for dx, dy, dz, p in plan.cells:                    # (its stone roof, laid: land up there, the heights show its top)
-        if p == "stone_block":
-            sim.placed.put(hx + dx, hy + dy, 6 + dz, p)
-            sim.set_cell(hx + dx, hy + dy, 6 + dz, True, by=a, cause="place")
-    env.obs = sim.observe(a)
-    assert home_level(env.obs, env.social, plan) == 6 and flat(env.obs, hx, hy, plan)
+    for x, y in plan.ground[:4]:                        # (its stands inside: land 0, then air, then land up to 2)
+        sim.world.set(hx + x, hy + y, level=-2)
+        sim.world.set_cell(hx + x, hy + y, 2, True)
+    env.obs = sim.observe(env.a)
+    assert home_level(env.obs, env.social, plan) == 2
+
+
+def test_its_level_is_kept_across_a_restart(tmp_path):
+    """Kept in its memory with its home (a stone roof laid reads as land after a restart, nothing to read it off)."""
+    from types import SimpleNamespace
+    from nexel_agent.rl.mind import Mind
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SimpleNamespace(home=(14, -72), home_at=((16, -71), 6))
+    m.keep_home()
+    m.apply({"goal": "free"})                                           # (each thought writes its memory)
+    m2 = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m2.social = SimpleNamespace(home=None)
+    m2.keep_home()
+    assert m2.social.home == (14, -72) and m2.social.home_at == ((16, -71), 6)
