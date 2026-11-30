@@ -77,9 +77,10 @@ def judge(g: Goal, tick: int, count, results, got_from: dict, d: float, pid=None
             g.start = tick                          # (came close: the minute starts again)
         return tick - g.start >= STAY_S
     if g.kind == "help" and rival is not None:
-        g.hit_foe |= any(t == "attack" and r.get("ok") and args.get("target") == rival.a.id for t, args, r in results)
-        g.by_them |= rival.on and d <= STAY_R             # (with them while they were set upon)
-        return (g.hit_foe or g.by_them) and rival.outcome is not None and rival.outcome != "killed"   # (done when
+        theirs = getattr(rival, "p", None) is not None and rival.p.name == g.person     # (their foe: set upon them)
+        g.hit_foe |= theirs and any(t == "attack" and r.get("ok") and args.get("target") == rival.a.id for t, args, r in results)
+        g.by_them |= theirs and rival.on and d <= STAY_R  # (with them while they were set upon)
+        return (g.hit_foe or g.by_them) and theirs and rival.outcome is not None and rival.outcome != "killed"   # (done when
         #   they come through it alive and it stood by them or struck their foe: not only by a blow - a body paid for a
         #   blow learned to strike; one that learned not to failed every help, r70: 18 of 63)
     return False

@@ -285,9 +285,9 @@ def test_a_help_is_done_when_they_come_through_it_alive_and_it_stood_by_them():
     it stayed away."""
     from types import SimpleNamespace
     from nexel_agent.rl.goals import Goal, judge
-    def run(outcome, d, hit=False):
+    def run(outcome, d, hit=False, target="Neighbour0"):
         g = Goal("help", None, "Neighbour0", 0, 0)
-        rival = SimpleNamespace(a=SimpleNamespace(id=77), on=True, outcome=None)
+        rival = SimpleNamespace(a=SimpleNamespace(id=77), p=SimpleNamespace(name=target), on=True, outcome=None)
         res = [("attack", {"target": 77}, {"ok": True})] if hit else []
         judge(g, 10, lambda k: 0, res, {}, d, 5, rival)                # (the fight: it is d tiles from them)
         rival.on, rival.outcome = False, outcome
@@ -296,3 +296,4 @@ def test_a_help_is_done_when_they_come_through_it_alive_and_it_stood_by_them():
     assert not run("killed", 2)                                        # (they were killed)
     assert not run("fled", 12)                                         # (it stayed away)
     assert run("won", 12, hit=True)                                    # (it struck their foe from further)
+    assert not run("fled", 2, target="Learner") and not run("won", 2, hit=True, target="Neighbour1")   # (not theirs)
