@@ -126,7 +126,7 @@ class Goals:
         sim, rng, a = self.sim, self.rng, self.a
         near = [n for n in self.peaceful() if (o := sim.by_name.get(n)) is not None and o.online
                 and math.dist((o.x, o.y), (a.x, a.y)) <= NEAR]
-        kinds = ([] if self.look else ["free"] * 4) + ["gather", "craft"] + (list(WITH_PERSON) if near else [])   # (as
+        kinds = ([] if self.look else ["free"] * 4) + ["gather", "craft"] + ([k for k in WITH_PERSON if k != "help" or not self.look] if near else [])   # (as
         #   it plays, a goal always set: the planner chose free once in 1266 thoughts, 8 live trials - #181)
         kind = "help" if forced_person else rng.choice(kinds)
         person = forced_person or (rng.choice(near) if kind in WITH_PERSON else None)
@@ -163,6 +163,10 @@ class Goals:
         p = self.agent(g.person)
         d = math.dist((p.x, p.y), (a.x, a.y)) if p is not None and p.online else 99.0
         done = judge(g, sim.tick, a.count, results, got_from, d, p.id if p is not None else None, rival)
+        if (not done or g.struck) and g.kind == "help" and rival is not None and rival.outcome is not None \
+                and getattr(rival, "p", None) is not None and rival.p.name == g.person:
+            self.draw()                                   # (their foe gone, not helped: it ends there - 180 s more of
+            return 0.0                                    #   nothing to help with was where r70 built, 59% of it)
         if not done or g.struck:
             return 0.0
         self.counts[g.kind][0] += 1

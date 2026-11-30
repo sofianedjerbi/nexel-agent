@@ -46,7 +46,7 @@ class SimEnv:
         world's spawn; live_seed/live_pct: that share of the episodes in the live world's seed (its land, unaltered)."""
         self.ep_ticks, self.decide, self.rivals, self.roam, self.gamma, self.mined = ep_ticks, decide, rivals, roam, gamma, mined
         self.played = played                          # (it chooses among what live lets stand: rl/project.py played)
-        self.ach = ach            # 0: the one-shot achievements counted, not paid: only goals, hurt, death and the potentials
+        self.ach = ach            # 0: the one-shot achievements and the build potential counted, not paid: goals, hurt, death, goal shaping
         self.live_seed, self.live_pct, self.n_folk, self.use_goals = live_seed, live_pct, folk, goals
         self.death_ends = death_ends      # 0: as live, a death drops the pack and you wake at your spawn; the episode goes on
         self.shadow_pct = shadow_pct      # the share of episodes a neighbour stays right beside the player all along
@@ -230,7 +230,9 @@ class SimEnv:
             L.counts["visit_" + self.rival.outcome] = L.counts.get("visit_" + self.rival.outcome, 0) + 1
             self.rival.outcome = None
         r += self.ach * self.marks.update(L, lost > 0, died)
-        r += self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)     # (rl/judge.py)
+        r += self.ach * self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)   # (rl/judge.py;
+        #   ach=0 not paid: a potential the critic cannot see (the home's grade, its pieces laid, out of view) is read as
+        #   pay for each piece laid, its payback spread on all else - r70: -6.9 an episode, its largest term)
         if self.social.traded_back():
             r += self.ach * L.unlock("traded")
         self.last = i
