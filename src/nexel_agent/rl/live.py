@@ -45,6 +45,7 @@ class LiveBody:
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
         self.results: list = []                                 # (the actions that came back since the last look)
+        self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
         self.ledger, self.made, self.pack = Ledger(), {}, None      # what it has done this life, as in the sim (rl/achieve.py)
         self.social, self.social_done, self.http, self.game = SocialMemory(a.name, PACK), set(), None, None
         self.tick, self.me, self.obs_entities, self.fighting = 0, {}, [], False
@@ -67,6 +68,8 @@ class LiveBody:
         if not r.get("ok"):
             self.stats["fails"] += 1
             self.fails_by[r.get("error")] = self.fails_by.get(r.get("error"), 0) + 1
+            if self.log:
+                self.refused.append([tool, args, r.get("error"), r.get("detail")])    # (the game's own words, #198)
         elif tool == "craft":
             self.stats["crafted"] += 1
             self.crafts.add(args["recipe"])
@@ -266,7 +269,9 @@ class LiveBody:
                     s = obs["self"]
                     self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
                                                "act": action_name(i), "hurt": self.hurt,
-                                               **({"steered": True} if steered else {})}) + "\n")
+                                               **({"steered": True} if steered else {}),
+                                               **({"refused": self.refused} if self.refused else {})}) + "\n")
+                    self.refused = []
                     if time.monotonic() - t_report > 60:
                         t_report = time.monotonic()
                         self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")
