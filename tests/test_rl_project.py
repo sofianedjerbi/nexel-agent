@@ -402,3 +402,22 @@ def test_with_played_the_sim_draws_no_free_filler_as_the_planner_does_not():
             env.goals.draw()
             drawn.add(env.goals.goal.kind)
         assert ("free" in drawn) == free, (played_, drawn)
+
+
+def test_a_person_goal_done_after_four_skill_goals_is_still_paid(monkeypatch):
+    """With a goal always set (#181) the skill's quick gather and craft goals took the 4 pays of an episode, and the
+    person goals - where the body chooses - went unpaid (12 of 16 worlds at the cap, 46% of decisions after it). The
+    two are paid up to MAX_PER_EPISODE each."""
+    import nexel_agent.rl.goals as goals
+    from nexel_agent.rl.core import SimEnv
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
+    env.reset(3)
+    g = env.goals
+    monkeypatch.setattr(goals, "judge", lambda *a, **k: True)
+    pays = []
+    for kind in ("gather",) * goals.MAX_PER_EPISODE + ("craft", "give"):
+        g.goal = goals.Goal(kind, "wood", "Neighbour0" if kind == "give" else None, env.sim.tick, 0)
+        g.goal.until = env.sim.tick + 10 ** 6
+        pays.append(g.paid_now([], {}, None))
+    assert pays == [goals.REWARD] * goals.MAX_PER_EPISODE + [0.0, goals.REWARD], pays   # (a 5th skill goal: unpaid)
+    assert g.paid == {"skill": goals.MAX_PER_EPISODE, "person": 1}, g.paid

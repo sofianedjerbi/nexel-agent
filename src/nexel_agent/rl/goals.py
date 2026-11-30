@@ -1,7 +1,8 @@
 """Goals: what the player is after right now, set from outside the policy (in the sim at random, so every kind gets
 trained; live, by the LLM: rl/mind.py). The policy sees the goal (kind, item, the person and where they are) and is
 paid when it is done, read from the game: never per step of trying (the progress of a long recipe chain is paid
-sooner, and paid back when the goal ends: rl/progress.py, a shaping that sums to nothing). Free play is common."""
+sooner, and paid back when the goal ends: rl/progress.py, a shaping that sums to nothing). As live (played), a
+goal is always set, free play only after one is done; skill and person goals are paid up to MAX_PER_EPISODE each."""
 
 import math
 import re
@@ -110,7 +111,8 @@ class Goals:
         self.sim, self.a, self.rng, self.gamma, self.mined, self.look = sim, a, rng, gamma, mined, look
         self.peaceful = peaceful or (lambda: [o.name for o in sim.agents.values() if o is not a])
         self.where = where or (lambda name: None)
-        self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), 0, 0.0
+        self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), {}, 0.0   # (paid, by
+        #   skill and person goals apart: with a goal always set, the skill's quick ones took every pay - #181)
         self.counts = {k: [0, 0] for k in KINDS if k != "free"}          # kind: [done, set]
 
     def agent(self, name):
@@ -161,7 +163,8 @@ class Goals:
             return 0.0
         self.counts[g.kind][0] += 1
         self.goal = Goal(start=sim.tick, until=sim.tick + sec(10))      # (a spell of free play, then another)
-        if self.paid >= MAX_PER_EPISODE:
+        side = "person" if g.kind in WITH_PERSON else "skill"
+        if self.paid.get(side, 0) >= MAX_PER_EPISODE:
             return 0.0
-        self.paid += 1
+        self.paid[side] = self.paid.get(side, 0) + 1
         return REWARD
