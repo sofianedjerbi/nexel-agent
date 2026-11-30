@@ -22,18 +22,18 @@ def _at(obs, key, X, Y):
     return rows[gy][gx]
 
 
-def flat(obs, X, Y, plan=None) -> bool:
+def flat(obs, X, Y, plan=None, base=None) -> bool:
     """The hut whose inside's top-left is (X, Y) stands on one level, clear of a hill's rim: no lower tile beside it,
     diagonals too (the game builds nothing there: world.rim). A pit dug in it since makes it no site."""
     plan = plan or _hut()
     if not obs.get("heights"):
         return True                                          # (no relief in view at all)
-    lv = next((h for sx, sy in (*plan.ground, *sorted(plan.clear)) if (h := _land(obs, X, Y, plan, sx, sy))
+    lv = next((h for sx, sy in footprint_first(plan) if (h := _land(obs, X, Y, plan, sx, sy, base))
                is not None), None)                 # (its ground out of view: read on what of it is in view - the T on
     if lv is None:                                 # seed 203 gave up four sites gathering beside them; none in view:
         return True                                # unknown, not uneven)
     for dx, dy in plan.clear | plan.rim:                     # (its own tiles and those round them: a compound's
-        h = _land(obs, X, Y, plan, dx, dy)                   # ground between its parts is the land's own)
+        h = _land(obs, X, Y, plan, dx, dy, base)             # ground between its parts is the land's own)
         if h is None or (dx, dy) in plan.dug_tiles:          # (its own trench and room dug: no pit to fill)
             continue                                         # (out of view: unknown, not lower - r59 left home after
         if h < lv or ((dx, dy) in plan.clear and h != lv):   # home each time it walked 9 tiles off)
@@ -70,23 +70,44 @@ def _built_over(plan) -> dict:
     return plan._built_over
 
 
-def _land(obs, X, Y, plan, dx, dy):
+def _land(obs, X, Y, plan, dx, dy, base=None):
     """The land's level at the plan's tile (dx, dy) as the view's heights show it, or None: out of view, or read on
     the build itself - a stone or earth roof is land laid up there, and the heights show its top (live trial 10: from
     the far end of a stone-roofed house the land under the roof read 7 high, the site 'dug into', 45 minutes of walks
-    to fill a pit that was the roof)."""
+    to fill a pit that was the roof). Only its own: at the home's kept level `base` plus the plan's height there or
+    over, the plan's own land laid; with no level kept, nothing is dropped (#213)."""
     from .actions import LEVEL
     h = LEVEL.get(_at(obs, "heights", X + dx, Y + dy))
-    return None if h is not None and h >= _built_over(plan).get((dx, dy), 99) else h
+    over = _built_over(plan).get((dx, dy))
+    if h is None or over is None or base is None:
+        return h
+    return None if h >= base + over else h          # (its own laid land - a roof, a dirt wall up to it: not its land)
 
 
-def _pit(obs, X, Y, plan=None):
+def inside_walls(plan) -> list:
+    """The plan's ground tiles inside the box of its walls (all of them for a plan with none): the home's own."""
+    tiles = list(dict.fromkeys((*plan.ground, *sorted(plan.clear))))
+    walls = [(x, y) for x, y, z, p in plan.cells if p == "wall"]
+    if not walls:
+        return tiles
+    x0, x1, y0, y1 = min(x for x, _ in walls), max(x for x, _ in walls), min(y for _, y in walls), max(y for _, y in walls)
+    return [t for t in tiles if x0 <= t[0] <= x1 and y0 <= t[1] <= y1]
+
+
+def footprint_first(plan) -> list:
+    """The plan's ground tiles, those inside its walls first and its path's after: a level is read off the home, never
+    off its path's far end (#213: a path running up a slope read 9 for a home on 5 to 8)."""
+    inside = inside_walls(plan)
+    return inside + [t for t in dict.fromkeys((*plan.ground, *sorted(plan.clear))) if t not in inside]
+
+
+def _pit(obs, X, Y, plan=None, base=None):
     """A tile in reach of a stand that is lower than the spot, on or beside it: ((x, y), the stand), or None."""
     plan = plan or _hut()
     sx, sy = plan.ground[0]
-    lv = _land(obs, X, Y, plan, sx, sy)
+    lv = _land(obs, X, Y, plan, sx, sy, base)
     for dx, dy in sorted(plan.clear | plan.rim, key=lambda q: (q[0], q[1])):
-        h = _land(obs, X, Y, plan, dx, dy)
+        h = _land(obs, X, Y, plan, dx, dy, base)
         if (dx, dy) in plan.dug_tiles:
             continue
         s = next((s for s in plan.ground if max(abs(s[0] - dx), abs(s[1] - dy)) <= REACH), None)
@@ -117,22 +138,22 @@ def climb_out(obs, social, tx, ty, dirs, tool_for, ground_ch):
     return None
 
 
-def _bump(obs, X, Y, plan, ground_ch, laid=frozenset()):
+def _bump(obs, X, Y, plan, ground_ch, laid=frozenset(), base=None):
     """A tile of the site higher than its land, with a lower one of it beside to dig it down from: ((x, y, its
     level), (x, y) the tile beside, the way from there to it), or None (the inverse of _pit). Not one whose top is a
     block it laid (`laid`: social.up_laid - its walls are blocks, #141, and read as a bump were dug back out)."""
-    lv = next((h for p in (*plan.ground, *sorted(plan.clear)) if (h := _land(obs, X, Y, plan, *p)) is not None), None)
+    lv = next((h for p in footprint_first(plan) if (h := _land(obs, X, Y, plan, *p, base)) is not None), None)
     if lv is None:
         return None
     ways = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
     for dx, dy in sorted(plan.clear):
-        h = _land(obs, X, Y, plan, dx, dy)
+        h = _land(obs, X, Y, plan, dx, dy, base)
         if h is None or h <= lv or (dx, dy) in plan.dug_tiles or (dx, dy) in getattr(plan, "steps", ()) \
                 or _at(obs, "grid", X + dx, Y + dy) not in ground_ch or (X + dx, Y + dy, h, "block") in laid:
             continue                                         # (bare land: not a flight of its stairs, nothing on it)
         for d, (i, j) in ways.items():                       # (from a tile at the land's level, open, in view)
             sx, sy = X + dx - i, Y + dy - j
-            if _land(obs, X, Y, plan, dx - i, dy - j) == lv and _at(obs, "grid", sx, sy) in ground_ch | {YOU}:
+            if _land(obs, X, Y, plan, dx - i, dy - j, base) == lv and _at(obs, "grid", sx, sy) in ground_ch | {YOU}:
                 return (X + dx, Y + dy, h), (sx, sy), d
     return None
 

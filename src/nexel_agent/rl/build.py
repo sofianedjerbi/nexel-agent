@@ -118,8 +118,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         return toward(obs, dx, dy, ground_ch, no_way(social)) or climb_out(obs, social, dx, dy, dirs, tool_for, ground_ch)
     is_laid = laid_by(obs, social, plan)
     fresh(social, sum(map(is_laid, plan.cells)))
-    if not flat(obs, hx, hy, plan):                          # (dug into since: the game refuses a wall by a pit)
-        pit = _pit(obs, hx, hy, plan)
+    if not flat(obs, hx, hy, plan, kept_level(social, plan)):                          # (dug into since: the game refuses a wall by a pit)
+        pit = _pit(obs, hx, hy, plan, kept_level(social, plan))
         earth = next((k for k in EARTH if inv.get(k)), None)
         if not any(is_laid(c) for c in plan.cells):          # (nothing laid on it yet: another spot - the planner's call;
             return left(social, "dug", lambda: again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan))
@@ -128,7 +128,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             if (me["x"], me["y"]) != (hx + sx, hy + sy):     # the pack; without earth it goes on with what still goes
                 return "move_to", {"x": hx + sx, "y": hy + sy}       # down - r63 left a closed room for a pit 4 tiles off)
             return "place", {"item": earth, "x": px, "y": py}
-        if (bump := _bump(obs, hx, hy, plan, ground_ch, getattr(social, "up_laid", ()))) is not None and not tried(
+        if (bump := _bump(obs, hx, hy, plan, ground_ch, getattr(social, "up_laid", ()), kept_level(social, plan))) is not None and not tried(
                 social, *bump[0][:2], bump[1], count=(me["x"], me["y"]) == bump[1] and not me.get("action"), at=obs.get("tick")):
             (bx, by, h), (sx, sy), d = bump                  # (a bump on it, met once begun - seed 708, a hill under
             pick = max((k for k in inv if "pickaxe" in k and inv[k]), key=lambda k: TIER.get(k, 0), default=None)
@@ -203,18 +203,35 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     #  path", 30 minutes; rl/pursue.py. All laid: its bed lain in when the planner sent it home - social.rest)
 
 
-def home_level(obs, social, plan) -> int:
-    """The land's level at the home: read where it is in view, and kept (out of view it is not 0; what is laid up there
-    is known by its height)."""
+def kept_level(social, plan):
+    """The home's land level last read off its own footprint, or None."""
     hx, hy = social.home
-    X, Y, kept = hx + plan.ground[0][0], hy + plan.ground[0][1], getattr(social, "home_at", None)
+    kept = getattr(social, "home_at", None)
+    return kept[1] if kept and kept[0] == (hx + plan.ground[0][0], hy + plan.ground[0][1]) else None
+
+
+def home_level(obs, social, plan) -> int:
+    """The land's level at the home: read off its own footprint where it is in view, and kept (out of view it is not
+    0; what is laid up there is known by its height). Its path's tiles only when nothing else is read, never kept: a
+    path up a slope is not the home's level (#213)."""
+    hx, hy = social.home
+    X, Y, base = hx + plan.ground[0][0], hy + plan.ground[0][1], kept_level(social, plan)
     if not obs.get("heights"):
         return 0
-    lv = next((h for p in (*plan.ground, *sorted(plan.clear)) if (h := _land(obs, hx, hy, plan, *p)) is not None), None)
-    if lv is None:                                   # (its land in view, not a stone roof laid over it: site.py _land)
-        return kept[1] if kept and kept[0] == (X, Y) else 0
-    social.home_at = ((X, Y), lv)
-    return lv
+    from .site import footprint_first, inside_walls
+    tiles, inside = footprint_first(plan), inside_walls(plan)
+    from .site import _built_over
+    over = _built_over(plan)
+    covered = (lambda p: False) if base is not None else \
+        (lambda p: p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1")    # (no level kept: its own roof may be
+    lv = next((h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
+    if lv is not None:                                                             # laid - a memory from before #213)
+        social.home_at = ((X, Y), lv)
+        return lv
+    if base is not None:
+        return base
+    return next((h for p in sorted(tiles, key=covered) if (h := _land(obs, hx, hy, plan, *p, base)) is not None), 0)
+    #   (not kept: what is uncovered first, its path; its own roof's top last)
 
 
 def own(social) -> set:

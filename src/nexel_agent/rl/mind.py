@@ -58,8 +58,10 @@ class Mind(Building):
         self.told = dict(mem.get("told", {}))                  # item: what a person told it that takes, in their words
         self.now = now or Now(name)       # (what is happening to it: fed by the live body; it keeps the records)
         self.relations = self.now.relations                  # name: {ally, record}
-        self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home")}))
+        self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home", "home_at")}))
         self.home = tuple(mem["home"]) if mem.get("home") else None   # where its home is (the body chose it: rl/home.py)
+        at = mem.get("home_at")                                  # (its land's level, read off its own footprint: #213 -
+        self.home_at = ((tuple(at[0]), at[1]) if at else None)   # a stone roof laid reads as land after a restart)
         self.social, self.home_back, self.home_read = None, False, None   # (the body's memory, live.py hands it: its home handed back once)
         self.goal, self.goal_at, self.think_s, self.starving = Goal(), time.monotonic(), THINK_S, False
         self.tick, self.pack, self.ended = 0, {}, ""     # (the game's tick and the pack, last seen; how the last goal went)
@@ -296,4 +298,5 @@ class Mind(Building):
                 self.told[item_name(item)] = f'{by}: "{str(t["what"]).strip()[:80]}"'
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"aims": self.aims, "agenda": self.agenda.saved(), "people": self.relations, "told": self.told, "notes": self.notes.saved(),
-                                         **({"home": list(self.home)} if self.home else {})}, indent=1))
+                                         **({"home": list(self.home)} if self.home else {}),
+                                         **({"home_at": [list(self.home_at[0]), self.home_at[1]]} if self.home and self.home_at else {})}, indent=1))
