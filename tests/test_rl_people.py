@@ -212,3 +212,32 @@ def test_no_fight_to_the_end_with_someone_it_struck_first():
     assert len(split(to_command_for(env, "attack"))) == 1
     env.social.began[f.a.name] = f.a.name                                          # (had she begun it: one swing too)
     assert len(split(to_command_for(env, "attack"))) == 1
+
+
+def test_reach_to_a_person_counts_the_height_the_game_says():
+    """#205: live, a give to Mira two tiles off on the map, a level apart, was refused 552 times in place. Reach is the
+    game's in_reach with dz: what the game says (nexel-worlds#619), else the heights read off the grid."""
+    from nexel_agent.rl.actions import within
+    beside = {"dx": 1, "dy": 0}
+    assert within({}, {**beside, "dz": 0}, "give") and not within({}, {**beside, "dz": 8}, "give")
+    assert within({}, beside, "give")                                   # (nothing said, no heights: the same level)
+
+
+def test_give_and_attack_are_masked_off_a_neighbour_on_a_ledge_above():
+    from types import SimpleNamespace
+    from nexel_agent.rl.goals import Goal
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, shadow_pct=0)
+    env.reset(5)
+    f = neighbour_beside(env)
+    env.a.inventory["wood"] = 3
+    g = Goal("give", "wood", f.a.name, env.sim.tick, 0)
+    env.goals = SimpleNamespace(goal=g, step=lambda *x: 0, draw=lambda *x, **k: None, counts={})
+    x, y = env.a.x + 1, env.a.y
+    f.a.x, f.a.y = x, y
+    for up, can in ((0, True), (8, False)):
+        env.sim.world.set(x, y, level=env.sim.world.level(env.a.x, env.a.y) + up)
+        f.a.z = -99                                                     # (stands on whatever ground is there)
+        env.obs = env.sim.observe(env.a)
+        mask = env.encoded()["mask"]
+        assert bool(mask[idx("give")]) is can and bool(mask[idx("attack")]) is can, (up, env.sim.height(f.a))
+        assert env.sim.near(env.a, x, y, 2, env.sim.height(f.a)) is can           # (the game's own answer)

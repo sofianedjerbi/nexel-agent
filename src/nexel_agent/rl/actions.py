@@ -151,7 +151,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "ask":
         return "say", {"text": f"could you spare some {wanted(obs, goal) or 'help'}?", "ask": wanted(obs, goal)}
     if kind == "give":
-        p = next((e for e in _people(obs, USE_R) if handed(obs, goal, social, e.get("name"))), None)
+        p = next((e for e in _people(obs, VIEW_R) if handed(obs, goal, social, e.get("name")) and within(obs, e, "give")), None)
         return "give", {"target": p["id"] if p else -1, "item": (handed(obs, goal, social, p.get("name")) if p else "") or "", "n": 1}
     if kind == "approach":
         p = person(obs, goal)
@@ -197,6 +197,23 @@ def built(obs, social):
 
 
 LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height char of the grid: the game's height_char, read back)
+
+
+def dz_of(obs, e) -> int:
+    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else read off the heights, the land's
+    top at its tile less mine (wrong in a cave or on a storey: what the game said is all that is right there)."""
+    if e.get("dz") is not None:
+        return e["dz"]
+    hs = obs.get("heights")
+    dx, dy = round(e["dx"]), round(e["dy"])
+    if not hs or abs(dx) > VIEW_R or abs(dy) > VIEW_R:
+        return 0
+    return LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], 0) - LEVEL.get(hs[VIEW_R][VIEW_R], 0)
+
+
+def within(obs, e, kind, *how) -> bool:
+    """`e` within my `kind` reach as the game counts it: the crow's distance with the height (bodies.in_reach)."""
+    return in_reach(e["dx"], e["dy"], dz_of(obs, e), reach_of(kind, *how))
 
 
 _TOOL_OF = {b.char: b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
@@ -263,8 +280,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             ents = obs.get("entities", [])
             e = (social.hitter(obs) if social else None) if arg == "back" else (ents[arg or 0] if len(ents) > (arg or 0) else None)
             if e is not None and not CREATURES.get(e.get("kind"), {}).get("untouchable"):
-                dz = (LEVEL.get(hs[VIEW_R + e["dy"]][VIEW_R + e["dx"]], 0) - LEVEL.get(hs[VIEW_R][VIEW_R], 0)) if hs and abs(e["dx"]) <= VIEW_R and abs(e["dy"]) <= VIEW_R else 0
-                m[i] = in_reach(e["dx"], e["dy"], dz, reach_of("melee", weapon, e.get("kind")))   # (the server's own rule)
+                m[i] = within(obs, e, "melee", weapon, e.get("kind"))   # (the server's own rule)
             else:
                 m[i] = False
         elif kind == "pick_up":
@@ -295,10 +311,10 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "ask":
             m[i] = bool(_people(obs, VIEW_R)) and wanted(obs, goal) is not None and (social is None or social.can_talk(obs["tick"]))
         elif kind == "give":
-            m[i] = any(handed(obs, goal, social, e.get("name")) for e in _people(obs, USE_R))
+            m[i] = any(handed(obs, goal, social, e.get("name")) and within(obs, e, "give") for e in _people(obs, VIEW_R))
         elif kind == "approach":
             p = person(obs, goal)
-            m[i] = p is not None and max(abs(p["dx"]), abs(p["dy"])) > 1
+            m[i] = p is not None and (max(abs(p["dx"]), abs(p["dy"])) > 1 or not within(obs, p, "use"))   # (a level apart: not beside)
         elif kind == "pursue":
             m[i] = pursued(obs, goal, social) is not None
         elif kind == "build":
