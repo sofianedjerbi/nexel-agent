@@ -88,3 +88,40 @@ def test_its_level_is_kept_across_a_restart(tmp_path):
     m2.social = SimpleNamespace(home=None)
     m2.keep_home()
     assert m2.social.home == (14, -72) and m2.social.home_at == ((16, -71), 6)
+
+
+def test_a_home_saved_with_no_level_and_its_roof_laid_reads_its_land_not_its_roof():
+    """A memory from before #213 keeps no level: read off a covered tile, its stone roof's top would be kept as its
+    level for good (the review of #214: 6 kept on land 2)."""
+    from nexel_agent.rl.build import home_level
+    env, plan = _site(2, 2)
+    sim, a = env.sim, env.a
+    hx, hy = env.social.home
+    env.social.home_at = None                                            # (an old memory: no level kept)
+    for dx, dy, dz, p in plan.cells:
+        if p == "stone_block":
+            sim.placed.put(hx + dx, hy + dy, 2 + dz, p)
+            sim.set_cell(hx + dx, hy + dy, 2 + dz, True, by=a, cause="place")
+    a.x, a.y = hx + plan.ground[-1][0], hy + plan.ground[-1][1]          # (on its path, outside)
+    env.obs = sim.observe(a)
+    assert home_level(env.obs, env.social, plan) == 2
+    assert env.social.home_at is None                                    # (read off its path: not kept)
+
+
+def test_a_finished_dirt_roofed_home_seen_from_under_its_roof_is_flat():
+    """Under its own dirt eave the game says it is in a cave (land over its head): its walls of dirt, read 4 over its
+    land, are still its own laid land, not a site dug into (the review of #214)."""
+    import sys
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))
+    from test_rl_regrown import HUT11, PACK
+    from test_rl_project import run, plan_of
+    from nexel_agent.rl.build import kept_level
+    from nexel_agent.rl.site import flat
+    env, left, n = run(HUT11, 9, 3000, PACK)
+    assert not left, (n, left[:4])
+    hx, hy = env.social.home
+    plan = plan_of(env.social)
+    env.a.x, env.a.y = hx - 1, hy - 1                                    # (under its eave)
+    env.obs = env.sim.observe(env.a)
+    assert env.obs["self"].get("in_cave"), env.obs["self"]
+    assert flat(env.obs, hx, hy, plan, kept_level(env.social, plan))

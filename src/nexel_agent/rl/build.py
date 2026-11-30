@@ -220,13 +220,18 @@ def home_level(obs, social, plan) -> int:
         return 0
     from .site import footprint_first, inside_walls
     tiles, inside = footprint_first(plan), inside_walls(plan)
-    lv = next((h for p in inside if (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
-    if lv is not None:
+    from .site import _built_over
+    over = _built_over(plan)
+    covered = (lambda p: False) if base is not None else \
+        (lambda p: p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1")    # (no level kept: its own roof may be
+    lv = next((h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
+    if lv is not None:                                                             # laid - a memory from before #213)
         social.home_at = ((X, Y), lv)
         return lv
     if base is not None:
         return base
-    return next((h for p in tiles if (h := _land(obs, hx, hy, plan, *p, base)) is not None), 0)
+    return next((h for p in sorted(tiles, key=covered) if (h := _land(obs, hx, hy, plan, *p, base)) is not None), 0)
+    #   (not kept: what is uncovered first, its path; its own roof's top last)
 
 
 def own(social) -> set:

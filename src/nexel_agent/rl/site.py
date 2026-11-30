@@ -75,11 +75,11 @@ def _land(obs, X, Y, plan, dx, dy, base=None):
     the build itself - a stone or earth roof is land laid up there, and the heights show its top (live trial 10: from
     the far end of a stone-roofed house the land under the roof read 7 high, the site 'dug into', 45 minutes of walks
     to fill a pit that was the roof). Only its own: at the home's kept level `base` plus the plan's height there or
-    over, the plan's own land laid; with no level kept, nothing is dropped; in a cave the heights show the floor (#213)."""
+    over, the plan's own land laid; with no level kept, nothing is dropped (#213)."""
     from .actions import LEVEL
     h = LEVEL.get(_at(obs, "heights", X + dx, Y + dy))
     over = _built_over(plan).get((dx, dy))
-    if h is None or over is None or base is None or (obs.get("self") or {}).get("in_cave"):
+    if h is None or over is None or base is None:
         return h
     return None if h >= base + over else h          # (its own laid land - a roof, a dirt wall up to it: not its land)
 
