@@ -96,6 +96,7 @@ class Check(BaseCallback):
         self.log("        top: " + json.dumps(m["top"]))
         self.log("        social: " + json.dumps(m["social_kinds"]))
         self.model.save(self.out / "last.zip")     # (before the live-like pass: a run stopped in it keeps this policy, r69)
+        self.model.save(self.out / f"at_{self.num_timesteps // 1000}k.zip")   # (each check's own: r70's best stretch was lost)
         if getattr(ev, "live_like", None) is not None:
             from .evaluate import LIVE_LIKE_SEEDS
             lk = metrics(run(ev.live_like, lambda o: pol.predict(o, deterministic=False, action_masks=np.stack(ev.live_like.masks))[0],
