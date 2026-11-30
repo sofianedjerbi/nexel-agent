@@ -11,7 +11,7 @@ from nexel_worlds.sim.bodies import in_reach, reach_of
 from nexel_worlds.sim.constants import FOOD_MAX, VIEW_R
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.sim.observe import HIGH, ITEMS, LOW, WATER, YOU, height_char
-from . import bed, ring, vocab
+from . import bed, ring, vocab, works
 from .facts import short
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
@@ -24,7 +24,7 @@ EAT = tuple(FOOD)
 FARM = ("chicken", "cow", "chick", "calf")
 WEAR_ORDER = tuple(sorted(WEAR, key=lambda w: (-ARMOR.get(w, 0), w)))
 GROUND_CH = {g.char for g in GROUNDS} | {WATER, ITEMS, YOU}       # (a tile with nothing standing on it)
-SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"}
+SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"} - {ITEMS}    # ("$": bed_w, or items on bare ground)
 BLOCK_NAME = {b.char: b.name for b in BLOCKS}
 
 
@@ -91,8 +91,8 @@ def wanted(obs, goal) -> str | None:
         return None
     if goal.kind in ("gather", "ask"):
         return goal.item
-    if goal.kind == "craft" and goal.item in RECIPES:
-        return next(iter(short(RECIPES[goal.item], obs["self"].get("inventory", {}))), None)
+    if goal.kind == "craft" and goal.item in works.MAKES:      # (made by a recipe or a work)
+        return next(iter(short(works.MAKES[goal.item], obs["self"].get("inventory", {}))), None)
     return None
 
 
@@ -133,7 +133,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
     if kind == "sleep":                                     # (the bed in reach the mask saw, by where it is: rl/bed.py)
-        return "sleep", bed.in_reach(obs, _STATION_CH["bed"], USE_R) or {"dir": facing}
+        return "sleep", bed.in_reach(obs, USE_R) or {"dir": facing}
     if kind in ("feed", "milk"):
         near = _near(obs, FARM if kind == "feed" else ("cow",))
         food = next((f for f in FEED if inv.get(f)), None)
@@ -197,7 +197,6 @@ def built(obs, social):
 
 
 LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height char of the grid: the game's height_char, read back)
-_STATION_CH = {b.name: b.char for b in BLOCKS}
 
 
 _TOOL_OF = {b.char: b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
@@ -230,7 +229,6 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     hoe tills and only a pickaxe cuts into, a hill's rim where nothing is built, a tile already taken), a full belly."""
     me = obs["self"]
     inv = me.get("inventory", {})
-    near = {ch for row in obs["grid"][VIEW_R - USE_R:VIEW_R + USE_R + 1] for ch in row[VIEW_R - USE_R:VIEW_R + USE_R + 1]}
     m = np.ones(N_ACTIONS, bool)
     worn = set((me.get("wearing") or {}).values())
     fronts = {d: _front(obs, d) for d in DIRS}
@@ -285,7 +283,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":
-            m[i] = _STATION_CH["bed"] in near
+            m[i] = bed.in_reach(obs, USE_R) is not None
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":

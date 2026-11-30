@@ -15,8 +15,8 @@ import re
 from typing import NamedTuple
 
 from nexel_worlds.sim.entities import CREATURES
-from nexel_worlds.tiles import RECIPES
 
+from .works import MAKES, WORKED, fact, how
 
 HOSTILE = tuple(k for k, c in CREATURES.items() if c.get("damage"))      # the creatures that come at you (the game's: they do damage)
 
@@ -109,31 +109,24 @@ def ground(obs: dict) -> list:
 
 # ------------------------------------------------------------------ what a thing takes
 
-def _recipe(r) -> str:
-    return counted(r.inputs) + (f" at a {r.station}" if r.station else "")
-
-
 def short(r, have: dict) -> dict:
-    """What of recipe `r`'s inputs the pack `have` lacks, in the recipe's order: {item: n}. (The game's can_craft
-    answers the same in newer nexel-worlds; the pinned one has no can_craft yet.)"""
+    """What of recipe `r`'s inputs the pack `have` lacks, in the recipe's order: {item: n}."""
     return {k: n - have.get(k, 0) for k, n in r.inputs.items() if have.get(k, 0) < n}
 
 
-def needs(item: str, obs: dict, known=()) -> str:
-    """What owning `item` takes, from the game's own recipe table (tiles.py RECIPES): how many it has, the
-    recipe and what of it is short - one step down for a short input that is made too -, or that no recipe makes it
-    (and, `known` given, that no item goes by that name)."""
+def needs(item: str, obs: dict, known=(), social=None) -> str:
+    """What owning `item` takes, from the game's own recipes and works (rl/works.py MAKES): how many it has, how it is
+    made and what of it is short (one step down for a short input made too), or that nothing makes it."""
     me = obs.get("self") or {}
-    have, r = me.get("inventory") or {}, RECIPES.get(item)
-    out = f"you have {have.get(item, 0)}"
+    have, r = me.get("inventory") or {}, MAKES.get(item)
     if r is None:
-        return out + ", no recipe makes it" + ("" if not known or item in known else ", and no item you know goes by that name")
-    out += "; made from " + _recipe(r)
+        return f"you have {have.get(item, 0)}, no recipe makes it" + ("" if not known or item in known else ", and no item you know goes by that name")
+    out = f"you have {have.get(item, 0)}; made from " + how(r)
     if miss := short(r, have):
-        down = [f"{k} is made from {_recipe(RECIPES[k])}" for k in miss if k in RECIPES]
-        return out + "; you lack " + counted(miss) + "".join(f" ({d})" for d in down)
-    far = r.station and r.station not in (me.get("stations") or ())
-    return out + (f"; no {r.station} in reach" if far else "; you can make it now")
+        down = [f"{k} is made from {how(MAKES[k])}" for k in miss if k in MAKES]
+        return out + "; you lack " + counted(miss) + "".join(f" ({d})" for d in down) + (fact(r, have, obs, social) if item in WORKED else "")
+    far = f"; no {r.station} in reach" if r.station and r.station not in (me.get("stations") or ()) else ""
+    return out + ((fact(r, have, obs, social) if item in WORKED else far) or "; you can make it now")
 
 
 # ------------------------------------------------------------------ events

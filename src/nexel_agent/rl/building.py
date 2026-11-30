@@ -149,11 +149,11 @@ class Building:
         self.build_end = ""
 
     @staticmethod
-    def aim_needs(item: str, obs: dict, known=()) -> str:
+    def aim_needs(item: str, obs: dict, known=(), social=None) -> str:
         """An aim it owns already reads as owned, and its recipe's inputs are no longer lacks (live trial 4: two beds
         carried, 'bed: you lack 3 fiber' read for an hour, 15 fiber gathers, no build)."""
         have = ((obs.get("self") or {}).get("inventory") or {}).get(item, 0)
-        return f"you have {have}: it is yours already" if have else needs(item, obs, known)
+        return f"you have {have}: it is yours already" if have else needs(item, obs, known, social)
 
     def home_needs(self, obs: dict) -> str:
         """What its home still takes, for the aim "home": its lacks beyond the pack, or that it has not chosen one."""

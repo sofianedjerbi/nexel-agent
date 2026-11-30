@@ -14,7 +14,7 @@ from nexel_worlds.sim.observe import ITEMS, WATER, YOU
 from nexel_worlds.sim.storeys import EARTH, STOREY
 from nexel_worlds.tiles import BLOCKS, GROUNDS, TILL_TOOL
 
-from .bed import to_bed
+from .bed import is_bed, to_bed
 from .chest import from_chest, to_chest
 from .mine import out as mine_out
 from .pile import to_pile
@@ -83,10 +83,10 @@ def laid(obs, X, Y, piece) -> bool:
         return ch == PATH_CH
     if piece == "floor":
         return ch == GROUND_OF["floor"]
-    if piece == "till":                                     # (tilled, or sown already)
-        return ch in TILLED_CH or ch in SOWN_CH
-    if piece == "seed":
-        return ch in SOWN_CH
+    if piece in ("till", "seed"):                           # (sown; tilled, or sown already)
+        return ch in SOWN_CH or piece == "till" and ch in TILLED_CH
+    if piece == "bed":                                      # (whichever way its head points: tiles.BEDS)
+        return is_bed(obs, X - obs["self"]["x"], Y - obs["self"]["y"], ch)
     return ch in WALL_CH if piece == "wall" else ch in DOOR_CH if piece == "door" else ch in TORCH_CH if piece == "torch" else ch == CH.get(piece)
 
 
@@ -139,7 +139,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for dx, dy in sorted(plan.clear, key=near_me):          # (the ground cleared first, the nearest first, as a player clears
         X, Y = hx + dx, hy + dy                                           # it: a tree, a stump, a flower grown since)
         ch, piece = _at(obs, "grid", X, Y), on_land.get((dx, dy))
-        if ch == ITEMS:                                      # (a pile on it - what was dug there dropped: taken up)
+        if ch == ITEMS and not is_bed(obs, X - me["x"], Y - me["y"], ch):    # (a pile on it, dropped: taken up)
             return "move_to", {"x": X, "y": Y}
         if ch == YOU and any(i.get("dx") == 0 and i.get("dy") == 0 for i in obs.get("items") or []):
             return "pick_up", {}

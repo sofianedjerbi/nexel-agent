@@ -11,13 +11,16 @@ import math
 from collections import Counter
 
 from nexel_worlds.sim.constants import DAY_TICKS, TICK_HZ, VIEW_R
-from nexel_worlds.tiles import BLOCKS, GROUNDS, RECIPES
+from nexel_worlds.sim.observe import ITEMS
+from nexel_worlds.tiles import BLOCKS, GROUNDS
 
 from . import judge
 from .actions import LEVEL
+from .bed import is_bed, thing
 from .build import HUT, WALLS, plan_of
 from .facts import compass, counted
 from .walls import HIGH, WALL_OF
+from .works import MAKES
 
 _BLOCK, _GROUND = {b.name for b in BLOCKS}, {g.name for g in GROUNDS}
 NIGHT, SOON_S = .75, 300     # night: the day's last quarter (the game's is_night: glooms patrol); told from 5 min before
@@ -39,7 +42,8 @@ class Seen:
         me, legend = obs["self"], obs.get("legend") or {}
         self.up, self.floor = mine_walls(obs, social)
         self.x0, self.y0 = me["x"] - VIEW_R, me["y"] - VIEW_R
-        self.names = [[legend.get(ch, "") for ch in row] for row in obs.get("grid") or []]
+        self.names = [[legend.get(ch, "") if ch != ITEMS or is_bed(obs, i - VIEW_R, j - VIEW_R, ch) else "" for i, ch in enumerate(row)]
+                      for j, row in enumerate(obs.get("grid") or [])]          # ("$": bed_w, or items lying there)
         self.heights, self.roofs = obs.get("heights"), obs.get("roofs")
 
     def _at(self, rows, x, y):
@@ -69,7 +73,7 @@ def stands(world, x, y, piece) -> bool:
     if piece == "path":
         return world.ground(x, y) == "cobble"
     return bool(world.roof(x, y)) if piece == "roof" else b in WALLS if piece == "wall" else \
-        b in judge.ENCLOSE and not judge._SOLID.get(b, True) if piece == "door" else b == piece
+        b in judge.ENCLOSE and not judge._SOLID.get(b, True) if piece == "door" else thing(b) == piece
 
 
 def lacks(obs: dict, home, social=None) -> dict:
@@ -94,7 +98,7 @@ def lacks(obs: dict, home, social=None) -> dict:
                 pieces[item] = pieces.get(item, 0) + (len(HIGH) if p == "wall" else 1)    # (a wall: its two blocks)
     out: dict = {}
     for item, n in pieces.items():
-        short, r = n - have.get(item, 0), RECIPES.get(item)
+        short, r = n - have.get(item, 0), MAKES.get(item)
         if short <= 0:
             continue
         if r is None:

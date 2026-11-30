@@ -2,6 +2,7 @@
 bed, so it wakes there after dying (the showcase: a house with a bed never lain in; killed, Rook woke far from home).
 Only then: when to sleep is the planner's (#150)."""
 
+import pytest
 from test_rl_project import HOUSE, run
 
 from nexel_agent.rl.bed import slept
@@ -69,3 +70,36 @@ def test_under_an_upper_floor_it_sleeps_from_the_ground_storey_not_the_floor_ove
     assert up == ("move_to", {"x": me["x"], "y": me["y"], "z": stand[2]}), up
     here = to_bed({"self": {**me, "z": stand[2]}}, 10, 10, 0, plan, lambda c: True, lambda s: True)
     assert here == ("sleep", {"x": 10 + bed[0], "y": 10 + bed[1]}), here
+
+
+@pytest.mark.parametrize("face", ["N", "E", "S", "W"])
+def test_a_bed_set_down_any_way_is_read_laid_and_slept_in(face):
+    """The game sets a bed down four ways, a block and a char each (tiles.BEDS, nexel-worlds#543): any of them is its
+    bed laid, the bed the body learned ("B"), and the bed it sleeps in. bed_w's "$" is the grid's items on bare ground
+    too: a pile lying beside it is no bed."""
+    from nexel_worlds.tiles import BEDS
+
+    from nexel_agent.rl.build import laid
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.encode import CHAR_ID, SIDE, encode
+    from rl_kit import idx
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    a.inventory["bed"] = 1
+    act = sim.submit(a, "place", {"x": a.x + 2, "y": a.y + 1, "item": "bed", "face": face})
+    while act.result is None:
+        sim.step()
+    assert act.result.get("ok") and sim.world.block(a.x + 2, a.y + 1) == BEDS[face], (act.result, sim.world.block(a.x + 2, a.y + 1))
+    sim.items[(a.x - 1, a.y)] = {"wood": 1}                       # (a pile: "$" on the grid, as bed_w is)
+    env.obs = obs = sim.observe(a)
+    assert laid(obs, a.x + 2, a.y + 1, "bed") and not laid(obs, a.x - 1, a.y, "bed")
+    grid, r = encode(obs)["grid"].reshape(SIDE, SIDE), SIDE // 2
+    assert grid[r + 1, r + 2] == (CHAR_ID["$"] if face == "W" else CHAR_ID["B"]) and grid[r, r - 1] == CHAR_ID["$"]
+    assert env.encoded()["mask"][idx("sleep")]
+    env.step(idx("sleep"))
+    assert "sleep_bed" in env.ledger.done and tuple(a.spawn[:2]) == (a.x + 2, a.y + 1), (face, a.spawn, env.ledger.done)

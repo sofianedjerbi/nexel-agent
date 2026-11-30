@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from nexel_worlds.sim.constants import sec
-from nexel_worlds.tiles import FOOD, RECIPES
+from nexel_worlds.tiles import FOOD
 from .facts import Attack, Give, Say, counted, dist, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
@@ -22,6 +22,7 @@ from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
+from .works import FUEL, MAKES
 from . import home, mine, pile, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
@@ -30,7 +31,7 @@ PROMISE = sec(120)         # a promise to hand something over is kept within thi
 THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
-GOALS_DOC = ("Goals: gather (an item; an ore is dug where you stand), craft (an item; once you have a home, the ore it takes is mined by it), give (an item, to a person), ask (a person, for an item), "
+GOALS_DOC = (f"Goals: gather (an item; an ore is dug where you stand), craft (an item; once you have a home, the ore it takes is mined by it; an ingot or cooked food is smelted or cooked over time: the ore or the food, and {' or '.join(FUEL)} to burn, put in a furnace or a campfire and taken out once made), give (an item, to a person), ask (a person, for an item), "
              "stay (with a person), help (a person, in a fight), avoid (a person), build (what you describe in "
              "\"build\": a home, a tower of up to 3 storeys, a round house or a walled yard, a home dug underground, a "
              "garden; its roof flat, gabled or domed, of shingles, planks, stone or earth; once your home stands, "
@@ -151,10 +152,10 @@ class Mind(Building):
         have, known = me.get("inventory", {}), self.now.items
         self.home_read = home.reading(obs, self.home, self.social) if self.home else None    # (what it is told of its home: the brain view shows it)
         self.built()
-        close = sorted((sum(short(r, have).values()), name) for name, r in RECIPES.items() if name not in have)
-        close = [f"{name} ({needs(name, obs)})" for miss, name in close if 0 < miss <= 2][:5]
+        close = sorted((sum(short(r, have).values()), name) for name, r in MAKES.items() if name not in have)
+        close = [f"{name} ({needs(name, obs, social=self.social)})" for miss, name in close if 0 < miss <= 2][:5]
         lines = [self.now.text(),
-                 ("Your aims: " + "; ".join(f"{a} ({self.home_needs(obs) if a == HOME else self.aim_needs(a, obs, known)})" for a in self.aims) + "."
+                 ("Your aims: " + "; ".join(f"{a} ({self.home_needs(obs) if a == HOME else self.aim_needs(a, obs, known, self.social)})" for a in self.aims) + "."
                   if self.aims
                   else "You have set yourself no aims yet."),
                  (f"Your goal now: {self.doing()}" + (f": {self.stands()[0]}." if self.doing() == BUILD else ".") if self.building else
@@ -195,8 +196,8 @@ class Mind(Building):
         with it or gave it some), how far it trusts each and who owes whom, who of them is here, and what in sight gives
         it (the game's drops: a tree, wood). Facts only: whether to ask, trade or go and get it is the model's call."""
         out, seen = [], set("".join((obs or {}).get("grid") or []))
-        aims = [a for a in self.aims if a in RECIPES and not have.get(a)]
-        for item, n in {k: n for a in aims for k, n in short(RECIPES[a], have).items()}.items():
+        aims = [a for a in self.aims if a in MAKES and not have.get(a)]
+        for item, n in {k: n for a in aims for k, n in short(MAKES[a], have).items()}.items():
             had = [", ".join([p + (" (here)" if p in here else "")] + self.now.standing(p)) for p in self.now.who_has(item)[:2]]
             src = sorted({BLOCK_NAME[c].replace("_", " ") for c in set(DROPS.get(item, ())) & seen})   # (rope: no drop)
             land = sorted({BLOCK_NAME[c].replace("_", " ") for c in DROPS.get(item, ())})

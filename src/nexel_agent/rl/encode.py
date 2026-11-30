@@ -12,6 +12,7 @@ from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.tiles import BLOCKS, FOOD, RECIPES
 from .actions import ACTIONS, DIRS, LEVEL, N_ACTIONS, action_name, legal, person, to_command  # noqa: F401 (one place to import from)
 from . import vocab
+from .bed import BED, BED_CH
 from .goals import KINDS as GOAL_KINDS
 
 SIDE = 2 * VIEW_R + 1
@@ -55,6 +56,8 @@ VEC = V4 + len(ITEMS_V2) + (N_ACTIONS - ACTIONS_V4)
 _GRID_LUT = np.zeros(128, np.uint8)
 for _ch, _i in CHAR_ID.items():
     _GRID_LUT[ord(_ch)] = _i
+for _ch in BED_CH - set(CHARS):          # (a bed set down another way: the bed it learned, "B"; "$" stays the items
+    _GRID_LUT[ord(_ch)] = CHAR_ID[next(b.char for b in BLOCKS if b.name == BED)]          # lying there it learned)
 _LEVEL_LUT = np.zeros(128, np.float32)
 for _ch, _v in LEVEL.items():
     _LEVEL_LUT[ord(_ch)] = _v
