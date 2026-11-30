@@ -106,3 +106,28 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
     down = {"self": {"x": 0, "y": 0, "z": z0 - 3}}
     assert told(down, s, None) == f"You are digging a mine, at height {z0 - 3}, 3 under where you began.", told(down, s, None)
     assert "go home first" not in told(down, s, "torch")                                # (already down its mine)
+
+
+def test_an_ore_a_craft_needs_is_mined_by_its_home_the_planners_own_where_it_stands():
+    """#172 made the planner's own gather of an ore mine where it stands; it also made the ore a recipe needs (an
+    iron sword's) mined there, far from the home and its stations: 1240 decisions for the sword, not 695 (seeds
+    2000-2019, the old game pin). An input of a thing made is mined by its home again."""
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.pursue import craft, gather
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.a.inventory.update({"pickaxe": 1, "workbench": 1, "wood": 5, "fiber": 5})   # (the torch lacks its coal only)
+    env.obs = env.sim.observe(env.a)
+    s = env.social
+    s.home = (env.a.x + 60, env.a.y)
+    seen = []
+    import nexel_agent.rl.pursue as pursue
+    real = pursue.gather
+    pursue.gather = lambda obs, item, *a, **k: seen.append((item, a[5] if len(a) > 5 else k.get("look"))) or real(obs, item, *a, **k)
+    try:
+        craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
+    finally:
+        pursue.gather = real
+    assert ("coal", "build") in seen, seen                           # (the torch's coal: by its home)
+    assert gather(env.obs, "coal", GROUND_CH, tool_for, STEP, look=True, social=s)[0] == "dig"   # (its own: here)
