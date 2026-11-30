@@ -404,8 +404,7 @@ def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, cli
         for z in range(z0 + land + 1, z0 + land + planks + 1):
             sim.set_block(x, ty, z, "plank")                             # (not laid by it: nothing in its memory)
     env.obs = sim.observe(a)
-    if planks and "built" not in env.obs:
-        pytest.skip("the game in this venv sends no built layer yet (nexel-worlds#622)")
+    assert not planks or "built" in env.obs, env.obs.keys()               # (the game shows it: nexel-worlds#623)
     env.social.see(env.obs)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (land, planks, env.obs.get("built"))
     a.inventory["pickaxe"], env.facing = 1, "N"                          # (the plain dig, a pickaxe: head height first)
