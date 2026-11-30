@@ -239,6 +239,18 @@ def tool_for(obs, d=None) -> str | None:
     return want if want and obs["self"].get("inventory", {}).get(want) else None
 
 
+def _under_built(obs, d, h) -> bool:
+    """The game digs no built cell under another (storeys.py "take the block on top of it first"): is the cell at
+    height h in front one, as the game shows it - its ground column built from `built` up (observe's built layer,
+    nexel-worlds#622) and solid over h (its top, heights)."""
+    b, hs = obs.get("built"), obs.get("heights")
+    if not b or not hs:
+        return False
+    dx, dy = STEP[d]
+    lo = b[VIEW_R + dy][VIEW_R + dx]
+    return lo != "-" and lo in LEVEL and LEVEL[lo] <= h < LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], h)
+
+
 def _front(obs, d):
     """(the char in front, its height over mine, on a hill's rim: a lower tile beside it)"""
     dx, dy = STEP[d]
@@ -276,16 +288,19 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         if kind == "step":
             m[i] = rel <= 0 and ch not in SOLID_CH
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
-            m[i] = rel >= arg
+            m[i] = rel >= arg and not _under_built(obs, d, me.get("z", 0) + arg)
         elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
-            m[i] = rel >= 1 and ch not in SOLID_CH and not (at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
+            m[i] = rel >= 1 and ch not in SOLID_CH and not _under_built(obs, d, me.get("z", 0) + 2) and not (
+                at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
+            #   (what is seen, nexel-worlds#622, and what it laid itself: a wall of an earlier session was climbed 416 times)
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
                 m[i] = False
-                m[i] = False
             elif bare:                    # (no block there: a hoe tills it on the level, a pickaxe cuts into land)
-                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0)
+                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0
+                                                        and not _under_built(obs, d or facing, me.get("z", 0) + 2))
+                #   (the game's dig takes the cell at head height first: under a built one, refused - #207 review)
             else:
                 m[i] = arg != "hoe" and _NEEDS.get(ch, arg) == arg      # (ore: a pickaxe in hand, the game's needs_tool)
         elif kind == "attack":
