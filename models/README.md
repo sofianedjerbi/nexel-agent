@@ -16,7 +16,11 @@ The learned body of the shipped AI player, as numpy weights (`nexel_agent/rl/npo
 | Actions | 240 (`rl/vocab.py`, `pursue` and `build` included) |
 | Size | 5.0 MB, sha256 `fb26f9f207db71a185fe9247c32c8375c8f8e1427e400e40e1c3e06790b054d9` |
 
-Known limits: spears, axes and pickaxes are still rare, about three crafts in four are still repeats of one already made, and it closes a room in few episodes (0 to 6% in these passes).
+Known limits: failed actions are higher than r63's in the sim (10%: the build verb's own placements, #197); live,
+with the planner on, both r63 and r73 fail about 60% of their acts (loops of climbs and gives in place, #198), a live
+path's bug, not this body's. Live checks before shipping (tools/live_gate.py's scorecards, 10 min silent; a 30 min trial
+with the 4B planner, the 30B not fitting the memory free): r73 struck no one first, killed no one, never struck the
+visitor Mira; r63 in the same trial struck first 27 times an hour, killed 7, struck Mira 14 times.
 
 The words and the planner come from a local model, not from this file: serve Qwen3-30B-A3B-Instruct-2507 (4-bit) on
 :8080 (`python -m mlx_lm.server --model mlx-community/Qwen3-30B-A3B-Instruct-2507-4bit --port 8080`), or the 4B on a
