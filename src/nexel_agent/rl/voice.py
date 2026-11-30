@@ -27,7 +27,8 @@ CHAT_STYLE = ("Type the way people really type in a game chat: mostly lowercase,
               "never formal or robotic. You have your own things going on: friendly and easy, but not needy, you never "
               "fish for attention or keep the talk going for its own sake.")
 
-WORDS_TOKENS, THOUGHT_TOKENS = 70, 200         # (a thought: its why, its JSON, and what it learned, if anything)
+WORDS_TOKENS, THOUGHT_TOKENS = 70, 400         # (a thought: its why, its JSON, and what it learned, if anything. At 200,
+#                                                 every unparsed thought of two live trials was a reply cut at the cap, #198)
 # The model to serve for the words and the planner (rl_runs/bench, 2026-11-23, with training at 4 envs): the 30B-A3B
 # answered fastest (p90 0.6 s), never off-topic, and planned as well as any; the 8B broke the planner's JSON at 100
 # tokens (19 of 20). It needs ~16 GB: with less free, the 4B (p90 0.8 s) is the fallback.
@@ -82,7 +83,7 @@ class Voice:
         u = d.get("usage") or {}
         out = d["choices"][0]["message"]["content"] or ""
         return out, {"queue_s": round(t1 - t0, 2), "llm_s": round(t2 - t1, 2), "prompt_tokens": u.get("prompt_tokens"),
-                     "gen_tokens": u.get("completion_tokens"),
+                     "gen_tokens": u.get("completion_tokens"), "finish": d["choices"][0].get("finish_reason"),
                      "tok_s": round((u.get("completion_tokens") or 0) / max(1e-3, t2 - t1), 1)}
 
     def thread(self, who: str) -> list:
