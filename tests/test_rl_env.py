@@ -386,3 +386,28 @@ def test_with_ach_0_the_achievements_are_counted_not_paid():
         assert not over, over
     assert runs[1][0] == runs[0][0] and runs[1][0], runs                # (the same unlocked, counted)
     assert runs[1][1] > runs[0][1] + 1.0, runs                          # (paid only with ach=1)
+
+
+@pytest.mark.parametrize("land, planks, climbs", [(0, 3, False), (0, 2, True), (3, 0, True), (2, 1, True), (1, 2, False)])
+def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, climbs):
+    """#198: live, 416 climb parts were refused at a plank wall of an earlier session, unknown to its memory of what
+    it laid. What is seen says it now (observe's built layer, nexel-worlds#622): a built cell under another at head
+    height is masked; land, and a plank over land, are climbed."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    for ty in (y, y - 1):
+        sim.set_tile(x, ty, block="none")
+        if land:
+            sim.world.set(x, ty, level=z0 + land)
+        for z in range(z0 + land + 1, z0 + land + planks + 1):
+            sim.set_block(x, ty, z, "plank")                             # (not laid by it: nothing in its memory)
+    env.obs = sim.observe(a)
+    if planks and "built" not in env.obs:
+        pytest.skip("the game in this venv sends no built layer yet (nexel-worlds#622)")
+    env.social.see(env.obs)
+    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (land, planks, env.obs.get("built"))
+    fails = env.ledger.counts["fails"]
+    env.step(idx("climb_N"))                                             # (asked anyway: what the game does)
+    assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
