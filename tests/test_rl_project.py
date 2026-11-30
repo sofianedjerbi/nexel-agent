@@ -375,3 +375,15 @@ def test_with_played_the_sims_gather_and_craft_goals_look_further_as_the_planner
             if g.kind in ("gather", "craft"):
                 seen.add(bool(getattr(g, "look", False)))
         assert seen == {want}, (played_, seen)
+
+
+def test_among_equal_lacks_the_name_last_is_gathered_first_as_measured(monkeypatch):
+    """The order among equal lacks is the measured one, not a principle: a lit house from nothing lacks stone 4 and
+    fiber 4 on every seed; #156 flipped it to fiber first and the scenario fell from 18 to 11 of 20 (seeds
+    2000-2019; 17 with stone first again). Why fiber first fails is #182."""
+    import nexel_agent.rl.project as project
+    monkeypatch.setattr(project, "lacking", lambda plan, is_laid, inv: project.Counter({"stone": 4, "fiber": 4, "coal": 1, "wood": 2}))
+    monkeypatch.setattr("nexel_agent.rl.build.laid_by", lambda obs, social, plan: (lambda c: False))
+    monkeypatch.setattr(Project, "gather", lambda self, obs, social, build_ok=False: ("go", self.item))
+    p = Project()
+    assert p.act({"self": {"inventory": {}}, "tick": 0}, SimpleNamespace(plan=object(), home=(0, 0), stored=False), False) == ("go", "stone")
