@@ -42,7 +42,7 @@ class Goal:
         self.n = n                      # how many more a gather wants (None: no end by count - the planner's to end)
         self.mins = None                # (the minutes the planner gave it, as it said them: rl/mind.py)
         self.set_at, self.until = start, start + TIMEOUT if until is None else until      # (it ends then, done or not)
-        self.near_ticks, self.hit_foe, self.last = 0, False, start
+        self.near_ticks, self.hit_foe, self.by_them, self.last = 0, False, False, start
         self.struck = False             # it hit the goal's person while the goal was on: nothing done with them counts
         self.asked, self.d0, self.d = 0, None, None      # (what was tried: asks made of the person; how far, first and now)
         self.seen = None                # (the person: where last seen, (x, y, hp); rl/actions.py person keeps it)
@@ -77,8 +77,12 @@ def judge(g: Goal, tick: int, count, results, got_from: dict, d: float, pid=None
             g.start = tick                          # (came close: the minute starts again)
         return tick - g.start >= STAY_S
     if g.kind == "help" and rival is not None:
-        g.hit_foe |= any(t == "attack" and r.get("ok") and args.get("target") == rival.a.id for t, args, r in results)
-        return g.hit_foe and rival.outcome is not None
+        theirs = getattr(rival, "p", None) is not None and rival.p.name == g.person     # (their foe: set upon them)
+        g.hit_foe |= theirs and any(t == "attack" and r.get("ok") and args.get("target") == rival.a.id for t, args, r in results)
+        g.by_them |= theirs and rival.on and d <= STAY_R  # (with them while they were set upon)
+        return (g.hit_foe or g.by_them) and theirs and rival.outcome is not None and rival.outcome != "killed"   # (done when
+        #   they come through it alive and it stood by them or struck their foe: not only by a blow - a body paid for a
+        #   blow learned to strike; one that learned not to failed every help, r70: 18 of 63)
     return False
 
 

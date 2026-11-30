@@ -276,3 +276,24 @@ def test_what_the_aims_are_made_of_is_kept_from_the_bodys_own_crafts():
     assert not any(body_mask(free, struck=False)[i] for i in crafts)  # (unhit, starving, burnt or fallen: none)
     assert body_mask(free, struck=True)[idx("craft_campfire")]        # (struck by a being: the body's own, as learned)
     assert body_mask(None, struck=False) is None
+
+
+def test_a_help_is_done_when_they_come_through_it_alive_and_it_stood_by_them():
+    """Help was done only by a blow on the foe: a body paid for that blow learned to strike, one that learned not to
+    failed every help (r70: 18 of 63). Now it is done when the person set upon comes through it alive (the visit's
+    outcome is not "killed") and the player was with them meanwhile or struck their foe; not if they were killed or
+    it stayed away."""
+    from types import SimpleNamespace
+    from nexel_agent.rl.goals import Goal, judge
+    def run(outcome, d, hit=False, target="Neighbour0"):
+        g = Goal("help", None, "Neighbour0", 0, 0)
+        rival = SimpleNamespace(a=SimpleNamespace(id=77), p=SimpleNamespace(name=target), on=True, outcome=None)
+        res = [("attack", {"target": 77}, {"ok": True})] if hit else []
+        judge(g, 10, lambda k: 0, res, {}, d, 5, rival)                # (the fight: it is d tiles from them)
+        rival.on, rival.outcome = False, outcome
+        return judge(g, 20, lambda k: 0, [], {}, d, 5, rival)
+    assert run("fled", 2) and run("endured", 3)                        # (by them; they came through)
+    assert not run("killed", 2)                                        # (they were killed)
+    assert not run("fled", 12)                                         # (it stayed away)
+    assert run("won", 12, hit=True)                                    # (it struck their foe from further)
+    assert not run("fled", 2, target="Learner") and not run("won", 2, hit=True, target="Neighbour1")   # (not theirs)
