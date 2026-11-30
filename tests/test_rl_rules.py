@@ -316,3 +316,18 @@ def test_a_help_ends_when_their_foe_is_gone_unhelped():
     g.goal = help_
     rival.p.name = "Neighbour1"                                         # (another's foe: it stays on)
     assert g.paid_now([], {}, rival) == 0.0 and g.goal is help_
+
+
+def test_with_played_help_is_set_only_when_a_foe_goes_for_someone():
+    """A help drawn at random, nobody set upon, had nothing to help with for its 180 s; with played it is set only
+    when the rival goes for a neighbour (core.py, forced_person)."""
+    from nexel_agent.rl.core import SimEnv
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
+    env.reset(3)
+    kinds = set()
+    for _ in range(80):
+        env.goals.draw()
+        kinds.add(env.goals.goal.kind)
+    assert "help" not in kinds, kinds
+    env.goals.draw(forced_person="Neighbour0")
+    assert env.goals.goal.kind == "help"
