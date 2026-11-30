@@ -147,8 +147,6 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
     at = works.near(obs, r.station) if worked else None
     state = works.held(social, at)
-    if worked and not works.fuelled(r, inv, state):
-        return None                          # (nothing to burn: the planner is told so - facts.needs; what to burn is its)
     lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     from .mine import out
     up, later = out(obs, social) if social is not None else None, None    # (down its mine: what it can do there first -
@@ -166,6 +164,9 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
             return step
     if lacks:
         return later
+    if worked and not works.fuelled(r, inv, state):
+        return None                          # (the ore got, nothing to burn: the planner is told so - facts.needs; what to
+        #                                       burn is its call. Checked before the ore, it stopped the mining too, #194)
     if r.station and (at is None if worked else r.station not in (obs["self"].get("stations") or ())):  # (the game
         at = next(iter(_cells(obs, works.WORKER_CH[r.station] if worked else {STATION_CH[r.station]}, blocked)), None)  # says
         #                                                                                which stations are in reach)

@@ -97,6 +97,15 @@ def test_with_nothing_to_burn_it_takes_no_step_and_the_planner_is_told():
     assert needs("iron_ingot", env.obs, social=env.social).endswith("you can make it now")
 
 
+def test_with_nothing_to_burn_it_still_goes_for_the_ore():
+    """The fuel is the planner's call only once the ore is got: checked before it, the skill stopped the mining too
+    (the copper helmet 12 -> 9 of 20, #194). No fuel, no ore: a step toward the ore."""
+    env = _env({"pickaxe": 1})
+    _furnace(env)
+    step = to_command(PURSUE, env.obs, env.facing, env.social, env.goals.goal)
+    assert step is not None and step[0] in ("dig", "move_to", "step", "dig_down"), step
+
+
 def test_its_own_furnace_holding_another_ore_is_emptied_first_anothers_is_left():
     env = _env({"iron_ore": 1, "coal": 1})
     _furnace(env, holds={"copper_ore": 2})
