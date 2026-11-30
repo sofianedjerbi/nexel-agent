@@ -221,6 +221,10 @@ def test_reach_to_a_person_counts_the_height_the_game_says():
     beside = {"dx": 1, "dy": 0}
     assert within({}, {**beside, "dz": 0}, "give") and not within({}, {**beside, "dz": 8}, "give")
     assert within({}, beside, "give")                                   # (nothing said, no heights: the same level)
+    obs = {"self": {"x": 0, "y": 0, "z": 4}}
+    from nexel_agent.rl.actions import to_person
+    assert to_person(obs, {**beside, "dz": 8}) == {"x": 1, "y": 0, "z": 12}   # (a level apart: to their height)
+    assert to_person(obs, {**beside, "dz": 0}) == {"x": 1, "y": 0}
 
 
 def test_give_and_attack_are_masked_off_a_neighbour_on_a_ledge_above():
@@ -241,3 +245,28 @@ def test_give_and_attack_are_masked_off_a_neighbour_on_a_ledge_above():
         mask = env.encoded()["mask"]
         assert bool(mask[idx("give")]) is can and bool(mask[idx("attack")]) is can, (up, env.sim.height(f.a))
         assert env.sim.near(env.a, x, y, 2, env.sim.height(f.a)) is can           # (the game's own answer)
+
+
+def test_beside_a_person_a_level_apart_the_give_goal_walks_to_their_height():
+    """#205 review: beside on the map, out of reach by height, the skill gave no step and approach walked to the tile
+    at any height (a 0-step loop). With the game's dz (nexel-worlds#619) it goes to where they stand."""
+    import pytest
+    from types import SimpleNamespace
+    from nexel_agent.rl.encode import to_command
+    from nexel_agent.rl.goals import Goal
+    from nexel_agent.rl.project import PURSUE
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, shadow_pct=0)
+    env.reset(5)
+    f = neighbour_beside(env)
+    env.a.inventory["wood"] = 3
+    g = Goal("give", "wood", f.a.name, env.sim.tick, 0)
+    env.goals = SimpleNamespace(goal=g, step=lambda *x: 0, draw=lambda *x, **k: None, counts={})
+    x, y = env.a.x + 1, env.a.y
+    f.a.x, f.a.y, f.a.z = x, y, -99
+    env.sim.world.set(x, y, level=env.sim.world.level(env.a.x, env.a.y) + 8)
+    env.obs = env.sim.observe(env.a)
+    seen = next(e for e in env.obs["entities"] if e.get("name") == f.a.name)
+    if "dz" not in seen:
+        pytest.skip("the game in this venv does not say dz yet (nexel-worlds#620)")
+    cmd = to_command(PURSUE, env.obs, env.facing, env.social, g)
+    assert cmd == ("move_to", {"x": x, "y": y, "z": env.sim.height(f.a)}), cmd

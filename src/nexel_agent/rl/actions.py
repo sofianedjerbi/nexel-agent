@@ -155,7 +155,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         return "give", {"target": p["id"] if p else -1, "item": (handed(obs, goal, social, p.get("name")) if p else "") or "", "n": 1}
     if kind == "approach":
         p = person(obs, goal)
-        return "move_to", {"x": me["x"] + (p["dx"] if p else 0), "y": me["y"] + (p["dy"] if p else 0)}
+        return "move_to", to_person(obs, p) if p else {"x": me["x"], "y": me["y"]}
     if kind == "craft":
         return "craft", {"recipe": vocab.now(arg)}      # (a learned row, as the game names its recipe now: rl/vocab.py)
     if kind == "pursue":
@@ -200,15 +200,27 @@ LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height cha
 
 
 def dz_of(obs, e) -> int:
-    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else read off the heights, the land's
-    top at its tile less mine (wrong in a cave or on a storey: what the game said is all that is right there)."""
+    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else the heights' char at its tile
+    less my own height. That reading is blind across a cave roof (a cave shows its floor) and on a storey: only what
+    the game says is right there."""
     if e.get("dz") is not None:
         return e["dz"]
     hs = obs.get("heights")
     dx, dy = round(e["dx"]), round(e["dy"])
     if not hs or abs(dx) > VIEW_R or abs(dy) > VIEW_R:
         return 0
-    return LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], 0) - LEVEL.get(hs[VIEW_R][VIEW_R], 0)
+    me = obs.get("self", {}).get("z")
+    return LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], 0) - (LEVEL.get(hs[VIEW_R][VIEW_R], 0) if me is None else me)
+
+
+def to_person(obs, p) -> dict:
+    """move_to where the person stands: their tile, and their height when the game says it (a level apart, beside
+    them on the map, a walk to the tile alone goes nowhere: the path finder takes any height there)."""
+    me = obs["self"]
+    out = {"x": me["x"] + p["dx"], "y": me["y"] + p["dy"]}
+    if p.get("dz") and me.get("z") is not None:
+        out["z"] = me["z"] + p["dz"]
+    return out
 
 
 def within(obs, e, kind, *how) -> bool:
