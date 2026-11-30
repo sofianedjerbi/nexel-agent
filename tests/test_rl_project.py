@@ -391,7 +391,7 @@ def test_among_equal_lacks_the_name_last_is_gathered_first_as_measured(monkeypat
 
 def test_with_played_the_sim_draws_no_free_filler_as_the_planner_does_not():
     """The planner chose free once in 1266 thoughts over 8 live trials (#181); the sim drew it 4 times in 6 and its
-    body spent 70% of its decisions walking free. With played no goal drawn is free (a spell of free play still
+    body spent 63% of its decisions walking free. With played no goal drawn is free (a spell of free play still
     follows a goal done, as live's planner thinks again); without, as before."""
     from nexel_agent.rl.core import SimEnv
     for played_, free in ((1, False), (0, True)):
