@@ -204,11 +204,14 @@ def with_person(obs, goal, social, p, wanted, handed, ground_ch):
     if goal.kind == "ask" and p.get("seen") and d <= ASK_R:
         it = wanted(obs, goal)
         return ("say", {"text": f"could you spare some {it}?", "ask": it}) if it and (social is None or social.can_talk(obs["tick"])) else None
-    if goal.kind == "give" and p.get("seen") and in_reach(p["dx"], p["dy"], 0, reach_of("give")):
+    from .actions import to_person, within                # (the one reach reading, height counted: #205)
+    if goal.kind == "give" and p.get("seen") and within(obs, p, "give"):      # (height counted, as the game: #205)
         it = handed(obs, goal, social, goal.person)
         return ("give", {"target": p["id"], "item": it, "n": 1}) if it and p.get("id") is not None else None
-    if goal.kind == "stay" and d <= 2:
+    if goal.kind == "stay" and d <= 2 and within(obs, p, "use"):
         return None                                       # (beside them already: staying is the policy's)
+    if p.get("seen") and p.get("dz") and not within(obs, p, "use"):
+        return ("move_to", to_person(obs, p))             # (a level apart: to where they stand, their height too)
     return _walk(obs, round(p["dx"]), round(p["dy"]), ground_ch) if d > 1.5 else None
 
 
