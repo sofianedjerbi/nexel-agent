@@ -77,7 +77,9 @@ def _land(obs, X, Y, plan, dx, dy):
     to fill a pit that was the roof)."""
     from .actions import LEVEL
     h = LEVEL.get(_at(obs, "heights", X + dx, Y + dy))
-    return None if h is not None and h >= _built_over(plan).get((dx, dy), 99) else h
+    return None if (dx, dy) in _built_over(plan) and _at(obs, "roofs", X + dx, Y + dy) == "1" else h   # (covered, as the
+    #  game's roofs show, and the plan lays stone or earth over it: its top. Never the plan's dz, a height over the
+    #  land, against the heights' level: on land 4 high or more every roofed tile read None - #213)
 
 
 def _pit(obs, X, Y, plan=None):
