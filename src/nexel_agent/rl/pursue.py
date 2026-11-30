@@ -149,8 +149,8 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
             return made           # something here gives it, else made; the stone of its mine's blocks, not a climb out
             #                       for a rock - copper; never back from what it is made for: stone, stone_block, stone)
         step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look and "build", social) or made   # (an
-        #   input of a thing made: its ore mined by its home, where its stations are - mined where it stood, the
-        #   iron sword took 1240 decisions, not 695, #172; the planner's own gather of an ore mines where it stands)
+        #   input of a thing made: its ore mined by its home, as told (mine.told) - mined where its search ended, 137-275
+        #   tiles off, the iron sword took 1240 decisions, not 695, #172; its own gather of an ore digs where it stands)
         if step is not None and up is not None and step == up:
             later = later or step
         elif step is not None:

@@ -100,6 +100,8 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
     line = told(land, s, "torch")
     assert line.startswith(f"You stand at height {z0};") and "coal lies from height 2 down to -80" in line, line
     assert "go home first" in line and "copper" not in line, line
+    craft = told(land, s, "torch", "craft")                             # (a thing made: its ore by its home)
+    assert "mined by your home" in craft and "go home first" not in craft, craft
     assert "copper_ore lies from height -2" in told(land, s, "copper_ingot")
     assert "go home first" not in told(land, SimpleNamespace(), "torch")             # (no home: nothing to go to)
     s.mine_from, s.mine_top = (0, 0), z0
@@ -108,26 +110,22 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
     assert "go home first" not in told(down, s, "torch")                                # (already down its mine)
 
 
-def test_an_ore_a_craft_needs_is_mined_by_its_home_the_planners_own_where_it_stands():
-    """#172 made the planner's own gather of an ore mine where it stands; it also made the ore a recipe needs (an
-    iron sword's) mined there, far from the home and its stations: 1240 decisions for the sword, not 695 (seeds
-    2000-2019, the old game pin). An input of a thing made is mined by its home again."""
+
+def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
+    """#172 made the planner's own gather of an ore mine where it stands; it also mined the ore a recipe needs where
+    its search ended, 137-275 tiles off: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
+    An input of a thing made walks home to be mined, as the planner is told (mine.told, for a craft goal); the build
+    verb's own crafts (look False) dig where they stand."""
     from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
-    from nexel_agent.rl.pursue import craft, gather
+    from nexel_agent.rl.pursue import craft
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     env.a.inventory.clear()
     env.a.inventory.update({"pickaxe": 1, "workbench": 1, "wood": 5, "fiber": 5})   # (the torch lacks its coal only)
     env.obs = env.sim.observe(env.a)
-    s = env.social
-    s.home = (env.a.x + 60, env.a.y)
-    seen = []
-    import nexel_agent.rl.pursue as pursue
-    real = pursue.gather
-    pursue.gather = lambda obs, item, *a, **k: seen.append((item, a[5] if len(a) > 5 else k.get("look"))) or real(obs, item, *a, **k)
-    try:
-        craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
-    finally:
-        pursue.gather = real
-    assert ("coal", "build") in seen, seen                           # (the torch's coal: by its home)
-    assert gather(env.obs, "coal", GROUND_CH, tool_for, STEP, look=True, social=s)[0] == "dig"   # (its own: here)
+    s, x0 = env.social, env.a.x
+    s.home = (x0 + 60, env.a.y)                                      # (home 60 tiles east)
+    walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
+    dx = walk[1].get("x", x0 + {"E": 1, "W": -1}.get(walk[1].get("dir"), 0)) - x0
+    assert walk[0] in ("move_to", "step") and dx > 0 and s.__dict__.get("mine_from") is None, walk
+    assert craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=False, social=s)[0] == "dig"   # (the build's: here)
