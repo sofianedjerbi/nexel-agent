@@ -217,8 +217,9 @@ class Mind(Building):
                 '{"why": "one sentence first: what you want most now, and the quickest way to it from these facts", '
                 '"aims": ["1 to 3 items you want to own or build, from your character (kept: repeat them, or change them)"], '
                 '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "site": "with build or home and no home yet: the number of a place to build you were told", "new_home": true|false (true with build: leave your home and build a new one), "build": "the build you want, in your own words (what, how big, its roof, of what): drawn when you name it; your body lays it to the end, gathering what it takes, only while your goal is build; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", "n": "gather only: how many more, 1 to 10000, counted from when you set it; empty keeps what runs; on a new goal, empty: no count", "minutes": "how long you give a gather, craft, give, ask, stay, help or avoid goal, 1 to 600, from now; empty keeps what runs; on a new goal, empty: until done or changed", "think_in": "seconds till you think again, 5 to 600 (empty: 20); you are woken anyway when spoken to, hit or given something", '
-                '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, a few words, or empty", "forget": [numbers of your notes no longer true], '
-                '"learned": {"ITEM": {"by": "who told you", "what": "what they said it takes or where it is found, short"}}}. '
+                '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, at most 8 words, or empty", "forget": [numbers of your notes no longer true], '
+                '"learned": {"ITEM": {"by": "the other player who said it, by name", "what": "what they said it takes or where it is found, short"}} '
+                '(only what another player said in these facts; what you know yourself is not learned: else {})}. '
                 "The line you say, if any: " + CHAT_STYLE)
         return [{"role": "system", "content": sys_}, {"role": "user", "content": self.facts(obs) + "\n/no_think"}]
 
