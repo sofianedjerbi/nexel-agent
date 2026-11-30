@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from nexel_worlds.sim.entities import CREATURES
 
-from .works import MAKES, WORKED, how, near
+from .works import MAKES, WORKED, fact, how
 
 HOSTILE = tuple(k for k, c in CREATURES.items() if c.get("damage"))      # the creatures that come at you (the game's: they do damage)
 
@@ -114,19 +114,19 @@ def short(r, have: dict) -> dict:
     return {k: n - have.get(k, 0) for k, n in r.inputs.items() if have.get(k, 0) < n}
 
 
-def needs(item: str, obs: dict, known=()) -> str:
+def needs(item: str, obs: dict, known=(), social=None) -> str:
     """What owning `item` takes, from the game's own recipes and works (rl/works.py MAKES): how many it has, how it is
     made and what of it is short (one step down for a short input made too), or that nothing makes it."""
     me = obs.get("self") or {}
     have, r = me.get("inventory") or {}, MAKES.get(item)
-    out = f"you have {have.get(item, 0)}"
     if r is None:
-        return out + ", no recipe makes it" + ("" if not known or item in known else ", and no item you know goes by that name")
-    out += "; made from " + how(r)
+        return f"you have {have.get(item, 0)}, no recipe makes it" + ("" if not known or item in known else ", and no item you know goes by that name")
+    out = f"you have {have.get(item, 0)}; made from " + how(r)
     if miss := short(r, have):
         down = [f"{k} is made from {how(MAKES[k])}" for k in miss if k in MAKES]
-        return out + "; you lack " + counted(miss) + "".join(f" ({d})" for d in down)
-    return out + (f"; no {r.station} in reach" if r.station and (near(obs, r.station) is None if item in WORKED else r.station not in (me.get("stations") or ())) else "; you can make it now")
+        return out + "; you lack " + counted(miss) + "".join(f" ({d})" for d in down) + (fact(r, have, obs, social) if item in WORKED else "")
+    far = f"; no {r.station} in reach" if r.station and r.station not in (me.get("stations") or ()) else ""
+    return out + ((fact(r, have, obs, social) if item in WORKED else far) or "; you can make it now")
 
 
 # ------------------------------------------------------------------ events

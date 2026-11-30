@@ -199,7 +199,7 @@ class SimEnv:
                 L.counts["said"] = L.counts.get("said", 0) + 1
             r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
-                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error")):
+                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works")):
                 r += self.ach * L.unlock(k)
             if p[1] == "craft" and res.get("ok"):
                 for k, n in (res.get("made") or {}).items():  # noqa: B007

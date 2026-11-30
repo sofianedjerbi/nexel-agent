@@ -163,7 +163,8 @@ class SocialMemory:
         return max(inv, key=inv.get) if inv else None
 
     def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None,
-                 why: str | None = None) -> list:
+                 why: str | None = None, held=None) -> list:
+        works.told(self, args, held)               # (a furnace's or a campfire's state, as a store or a take answered)
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)

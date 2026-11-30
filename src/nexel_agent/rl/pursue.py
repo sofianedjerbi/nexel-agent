@@ -147,6 +147,8 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
     at = works.near(obs, r.station) if worked else None
     state = works.held(social, at)
+    if worked and not works.fuelled(r, inv, state):
+        return None                          # (nothing to burn: the planner is told so - facts.needs; what to burn is its)
     lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     from .mine import out
     up, later = out(obs, social) if social is not None else None, None    # (down its mine: what it can do there first -
@@ -191,7 +193,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                 return ("place", {"dir": d, "item": r.station}) if d else None
             return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)
         return _walk(obs, *at, ground_ch)                   # (in view, not in reach: walk to it)
-    return works.step(r, inv, state, at) if worked else ("craft", {"recipe": item})
+    return works.step(r, inv, state, at, works.mine(social, at)) if worked else ("craft", {"recipe": item})
 
 
 def with_person(obs, goal, social, p, wanted, handed, ground_ch):
