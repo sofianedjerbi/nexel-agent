@@ -30,7 +30,7 @@ PROMISE = sec(120)         # a promise to hand something over is kept within thi
 THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
-GOALS_DOC = ("Goals: gather (an item; an ore is dug where you stand), craft (an item), give (an item, to a person), ask (a person, for an item), "
+GOALS_DOC = ("Goals: gather (an item; an ore is dug where you stand), craft (an item; once you have a home, the ore it takes is mined by it), give (an item, to a person), ask (a person, for an item), "
              "stay (with a person), help (a person, in a fight), avoid (a person), build (what you describe in "
              "\"build\": a home, a tower of up to 3 storeys, a round house or a walled yard, a home dug underground, a "
              "garden; its roof flat, gabled or domed, of shingles, planks, stone or earth; once your home stands, "
@@ -171,7 +171,7 @@ class Mind(Building):
             lines.append(f"Your last goal: {self.ended}.")
         lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
         lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
-        lines += [x for x in (siting.told(obs, self.social), mine.told(obs, self.social, self.goal.item)) if x]   # (siting; the mine)
+        lines += [x for x in (siting.told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; the mine)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")

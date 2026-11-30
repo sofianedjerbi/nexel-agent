@@ -100,9 +100,32 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
     line = told(land, s, "torch")
     assert line.startswith(f"You stand at height {z0};") and "coal lies from height 2 down to -80" in line, line
     assert "go home first" in line and "copper" not in line, line
+    craft = told(land, s, "torch", "craft")                             # (a thing made: its ore by its home)
+    assert "mined by your home" in craft and "go home first" not in craft, craft
     assert "copper_ore lies from height -2" in told(land, s, "copper_ingot")
     assert "go home first" not in told(land, SimpleNamespace(), "torch")             # (no home: nothing to go to)
     s.mine_from, s.mine_top = (0, 0), z0
     down = {"self": {"x": 0, "y": 0, "z": z0 - 3}}
     assert told(down, s, None) == f"You are digging a mine, at height {z0 - 3}, 3 under where you began.", told(down, s, None)
     assert "go home first" not in told(down, s, "torch")                                # (already down its mine)
+
+
+
+def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
+    """#172 made the planner's own gather of an ore mine where it stands; it also mined the ore a recipe needs where
+    its search ended: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
+    An input of a thing made walks home to be mined, as the planner is told (mine.told, for a craft goal); the build
+    verb's own crafts (look False) dig where they stand."""
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.pursue import craft
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.a.inventory.update({"pickaxe": 1, "workbench": 1, "wood": 5, "fiber": 5})   # (the torch lacks its coal only)
+    env.obs = env.sim.observe(env.a)
+    s, x0 = env.social, env.a.x
+    s.home = (x0 + 60, env.a.y)                                      # (home 60 tiles east)
+    walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
+    dx = walk[1].get("x", x0 + {"E": 1, "W": -1}.get(walk[1].get("dir"), 0)) - x0
+    assert walk[0] in ("move_to", "step") and dx > 0 and s.__dict__.get("mine_from") is None, walk
+    assert craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=False, social=s)[0] == "dig"   # (the build's: here)

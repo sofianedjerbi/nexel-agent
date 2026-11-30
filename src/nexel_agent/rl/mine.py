@@ -161,10 +161,11 @@ def out(obs, social, dirs=None):
 
 
 
-def told(obs, social, item=None) -> str | None:
+def told(obs, social, item=None, kind="gather") -> str | None:
     """The mine's facts for the planner, while it digs one or when its goal takes an ore: its height, how far under
     where it began, and the heights the goal's ores lie at (the game's ores.py, in the game's own names). Where to
-    dig is its call: an ore is dug where it stands; the body's search below (its way, its depth steps) is technique."""
+    dig is its call: its own gather of an ore digs where it stands; the ore a thing made takes is mined by its home
+    (pursue.craft), unless it is already down a mine or gathers the ore first. The search below is technique."""
     from collections import Counter
     from .project import bill
     me, top = obs["self"], getattr(social, "mine_top", None)
@@ -176,5 +177,10 @@ def told(obs, social, item=None) -> str | None:
     where = f"You are digging a mine, at height {z}" + (f", {top - z} under where you began" if top is not None else "") \
         if digging else f"You stand at height {z}"
     lies = "; ".join(f"{k} lies from height {ORE_OF[k].top} down to {ORE_OF[k].bottom}" for k in ores)
-    home = "" if digging or getattr(social, "home", None) is None else ": to mine by your home, go home first"
-    return where + (f"; {lies}; an ore is dug where you stand{home}." if ores else ".")
+    if digging or getattr(social, "home", None) is None:
+        how = "an ore is dug where you stand"
+    elif kind == "craft":
+        how = "the ore a thing made takes is mined by your home; to mine it elsewhere, gather the ore there first"   # (once down a mine: where it stands)
+    else:
+        how = "an ore is dug where you stand: to mine by your home, go home first"
+    return where + (f"; {lies}; {how}." if ores else ".")
