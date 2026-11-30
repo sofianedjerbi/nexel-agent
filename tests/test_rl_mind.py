@@ -661,3 +661,22 @@ def test_where_to_build_and_a_new_home_are_the_planners_levers(tmp_path):
     assert m.social.site == 2 and m.social.home is None              # (a new home here, at the place it chose)
     m.apply({"goal": "gather", "item": "wood"})
     assert m.social.site == 2                                         # (another goal leaves it be)
+
+
+def test_an_act_the_game_refuses_is_logged_with_its_words():
+    """#198: live, the log keeps each refused act and the game's own words for it, not only a count by code."""
+    from collections import Counter
+    from types import SimpleNamespace
+    from nexel_agent.rl.live import LiveBody
+    body = SimpleNamespace(results=[], refused=[], log=True, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
+                           crafts=set(), obs_entities=[], tick=0, social_done=set(),
+                           ledger=SimpleNamespace(result=lambda *a: None),
+                           social=SimpleNamespace(achieved=lambda *a: ()))
+    LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"}, 42)
+    LiveBody.done(body, "step", {"dir": "N"}, {"ok": True, "result": {}})
+    assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall", 42]]
+    assert json.loads(json.dumps(body.refused)) == body.refused
+    assert body.fails_by == {"blocked": 1} and body.stats["fails"] == 1 and body.stats["acts"] == 2
+    body.log, body.refused = None, []                                    # (no log: nothing kept)
+    LiveBody.done(body, "give", {"to": "Mira"}, {"ok": False, "error": "out_of_range", "detail": "Mira is too far"})
+    assert body.refused == []

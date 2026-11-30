@@ -45,6 +45,7 @@ class LiveBody:
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
         self.results: list = []                                 # (the actions that came back since the last look)
+        self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
         self.ledger, self.made, self.pack = Ledger(), {}, None      # what it has done this life, as in the sim (rl/achieve.py)
         self.social, self.social_done, self.http, self.game = SocialMemory(a.name, PACK), set(), None, None
         self.tick, self.me, self.obs_entities, self.fighting = 0, {}, [], False
@@ -54,7 +55,7 @@ class LiveBody:
         self.log = open(a.log, "a") if a.log else None
         self.brain = Brain(a.brain, a.log and Path(a.log).with_name("brain.jsonl"), a.name, a.persona) if getattr(a, "brain", 0) else None
 
-    def done(self, tool, args, r):
+    def done(self, tool, args, r, tick=None):
         res = from_wire(r)
         self.results.append((tool, args, res))                 # (for the goal's judge, rl/goals.py: what came back)
         self.ledger.result(tool, args, res, self.foes.get(args.get("target"), ""), self.me.get("hp", 20))
@@ -67,6 +68,8 @@ class LiveBody:
         if not r.get("ok"):
             self.stats["fails"] += 1
             self.fails_by[r.get("error")] = self.fails_by.get(r.get("error"), 0) + 1
+            if self.log:
+                self.refused.append([tool, args, r.get("error"), r.get("detail"), tick])    # (the game's own words, #198)
         elif tool == "craft":
             self.stats["crafted"] += 1
             self.crafts.add(args["recipe"])
@@ -88,7 +91,7 @@ class LiveBody:
 
     async def call(self, game, cmd):
         """One action as in the env (core.split): a tool call, or a climb's digs then jump."""
-        r = None
+        r, sent = None, self.tick                     # (the deciding look's tick: a late refusal is traced to it)
         self.fighting = cmd[0] == "attack"
         for step in split(cmd):
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
@@ -96,10 +99,10 @@ class LiveBody:
                 r = await (self.voice.speak(step[1]["text"], self.ask_to()) if self.voice else self.say(step[1]["text"]))
                 if r is None:
                     continue                           # (it chose to say nothing, or the speaker held it back)
-                self.done("say", step[1], r)
+                self.done("say", step[1], r, sent)
                 continue
             r = await game.act(step[0], **step[1])
-            self.done(step[0], step[1], r)
+            self.done(step[0], step[1], r, sent)
         self.fighting = False
         return r
 
@@ -266,7 +269,9 @@ class LiveBody:
                     s = obs["self"]
                     self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
                                                "act": action_name(i), "hurt": self.hurt,
-                                               **({"steered": True} if steered else {})}) + "\n")
+                                               **({"steered": True} if steered else {}),
+                                               **({"refused": self.refused} if self.refused else {})}) + "\n")
+                    self.refused = []
                     if time.monotonic() - t_report > 60:
                         t_report = time.monotonic()
                         self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")
