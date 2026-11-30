@@ -97,6 +97,31 @@ def test_with_nothing_to_burn_it_takes_no_step_and_the_planner_is_told():
     assert needs("iron_ingot", env.obs, social=env.social).endswith("you can make it now")
 
 
+def test_with_nothing_to_burn_it_still_goes_for_the_ore():
+    """The fuel is the planner's call only once the ore is got: checked before it, the skill stopped the mining too
+    (the copper helmet 12 -> 9 of 20, #194). No fuel, no ore: the skill gets the ore, then gives no step."""
+    env = _env({"pickaxe": 1})
+    _furnace(env)
+    for _ in range(300):
+        if to_command(PURSUE, env.obs, env.facing, env.social, env.goals.goal) is None:
+            break
+        env.step(PURSUE)
+    else:
+        raise AssertionError(f"still stepping after 300: {dict(env.a.inventory)}")
+    assert env.a.inventory.get("iron_ore", 0) >= 1 and not env.a.inventory.get("iron_ingot"), dict(env.a.inventory)
+
+
+def test_a_thing_made_of_a_worked_input_tells_the_planner_nothing_is_there_to_burn():
+    """The helmet's ingots are smelted: with the ore and nothing to burn, the planner is told so one level up (#194)."""
+    env = _env({"pickaxe": 1, "copper_ore": 3})
+    _furnace(env)
+    told = needs("copper_helmet", env.obs, social=env.social)
+    assert f"nothing to burn: {' or '.join(FUEL)}" in told, told
+    env.a.inventory["coal"] = 1
+    env.obs = env.sim.observe(env.a)
+    assert "nothing to burn" not in needs("copper_helmet", env.obs, social=env.social)
+
+
 def test_its_own_furnace_holding_another_ore_is_emptied_first_anothers_is_left():
     env = _env({"iron_ore": 1, "coal": 1})
     _furnace(env, holds={"copper_ore": 2})
