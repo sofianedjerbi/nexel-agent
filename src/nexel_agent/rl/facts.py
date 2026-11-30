@@ -123,7 +123,8 @@ def needs(item: str, obs: dict, known=(), social=None) -> str:
         return f"you have {have.get(item, 0)}, no recipe makes it" + ("" if not known or item in known else ", and no item you know goes by that name")
     out = f"you have {have.get(item, 0)}; made from " + how(r)
     if miss := short(r, have):
-        down = [f"{k} is made from {how(MAKES[k])}" for k in miss if k in MAKES]
+        down = [f"{k} is made from {how(MAKES[k])}" + (fact(MAKES[k], have, obs, social) if k in WORKED else "")
+                for k in miss if k in MAKES]                 # (a short input worked: what stands in its way too, #194)
         return out + "; you lack " + counted(miss) + "".join(f" ({d})" for d in down) + (fact(r, have, obs, social) if item in WORKED else "")
     far = f"; no {r.station} in reach" if r.station and r.station not in (me.get("stations") or ()) else ""
     return out + ((fact(r, have, obs, social) if item in WORKED else far) or "; you can make it now")
