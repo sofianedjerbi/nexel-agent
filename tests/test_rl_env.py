@@ -161,7 +161,8 @@ def test_a_pit_is_not_a_trap():
     assert env.encoded()["mask"][idx("dig_at_N_2")]                  # (legal in a pit: land in front, that high)
     for _ in range(3):
         until_done("dig_at_N_2")
-        until_done("jump_N")
+        can = bool(env.encoded()["mask"][idx("jump_N")])              # (the notch cut: the jump into it legal, #217)
+        assert can == bool(until_done("jump_N")["ok"])                # (the mask is the game's answer, each time)
     assert sim.height(a) > low
 
 
@@ -494,3 +495,32 @@ def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
     while act.result is None:
         sim.step()
     assert bool(act.result.get("ok")) == can, act.result
+
+
+def test_up_a_notch_cut_and_up_a_ladder_the_masks_say_what_the_game_lands():
+    """#217's review: the heights show a column's top, not a notch cut at head height nor a ladder's reach; the masks
+    read the game's own landing (self.step_up, jump_up: nexel-worlds#630)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, h = a.x, a.y, sim.height(a)
+    sim.set_tile(x, y - 1, block="none")
+    sim.world.set(x, y - 1, level=h + 3)                                 # (a cliff N...)
+    sim.world.set_cell(x, y - 1, h + 2, False)                           # (...a notch cut at head height)
+    env.obs = sim.observe(a)
+    assert "jump_up" in env.obs["self"], env.obs["self"]
+    assert env.encoded()["mask"][idx("jump_N")]
+    env.step(idx("jump_N"))
+    assert sim.height(a) == h + 1
+    env2 = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env2.reset(5)
+    sim, a = env2.sim, env2.a
+    x, y = a.x, a.y
+    for i in (-1, 0, 1):
+        sim.world.set(x + i, y - 2, level=6)
+    sim.set_tile(x, y - 1, block="ladder")
+    a.x, a.y = x, y - 1                                                  # (on the ladder)
+    env2.obs = sim.observe(a)
+    assert env2.encoded()["mask"][idx("step_N")], env2.obs["self"].get("step_up")
+    env2.step(idx("step_N"))
+    assert sim.height(a) == 6

@@ -286,10 +286,11 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
                 m[i] = False
                 continue
         ch, rel, rim = fronts[d] if d else (fch, frel, frim)
-        if kind == "step":
-            m[i] = rel <= 0 and ch not in SOLID_CH
-        elif kind == "jump":              # (the game's lands(): a hop, or onto one layer with room over the step and over
-            m[i] = ch not in SOLID_CH and (rel <= 0 or (rel == 1 and not me.get("over_head")))   # its head - #208)
+        if kind in ("step", "jump"):      # (on the level or down; up where the game's own landing says, nexel-worlds#630:
+            ups = me.get(f"{kind}_up")    #  a stair, a ladder, a step with room, a notch cut - the heights show the top)
+            if ups is None:               # (an older server: the heights' reading, #208)
+                ups = [d] if kind == "jump" and rel == 1 and not me.get("over_head") else []
+            m[i] = (rel <= 0 and ch not in SOLID_CH) or d in ups
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
             m[i] = rel >= arg and not _under_built(obs, d, me.get("z", 0) + arg)
         elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
