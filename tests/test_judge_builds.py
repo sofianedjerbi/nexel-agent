@@ -105,3 +105,21 @@ def test_a_home_of_stacked_pieces_is_closed_where_the_game_has_it_solid(tmp_path
     (logs / "memory.json").write_text(json.dumps({"home": [1, 1], "home_at": [[1, 1], lv]}))
     h = J.its_home(tmp_path, "Rook")
     assert "closed" not in h["v1_failed"] and "door" not in h["v1_failed"], h
+
+
+def test_the_land_s_own_hollow_is_no_home(tmp_path):
+    """A pit in the land, its sides the land's own: no wall was laid, so nothing closes it (#219)."""
+    qa, logs = tmp_path / "saves" / "qa", tmp_path / "Rook"
+    qa.mkdir(parents=True)
+    logs.mkdir()
+    sim = Simulation(qa / "world.sqlite", seed=12, event_log=tmp_path / "sim.jsonl")
+    lv = sim.world.level(1, 1)
+    for i in range(-1, 4):
+        for j in range(-1, 4):
+            sim.world.set(i, j, ground="grass", block="none")
+            for h in (1, 2):
+                sim.world.set_cell(i, j, lv + h, not (0 <= i <= 2 and 0 <= j <= 2))   # (land around, a hollow inside)
+    sim.flush()
+    sim.close()
+    (logs / "memory.json").write_text(json.dumps({"home": [1, 1], "home_at": [[1, 1], lv]}))
+    assert "closed" in J.its_home(tmp_path, "Rook")["v1_failed"]

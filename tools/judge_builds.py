@@ -85,19 +85,20 @@ def opened(db: Path):
 
 class AtLevel:
     """A save's world as the judge reads it at a home's level: a tile is a wall where the game has its two body cells
-    over that floor solid (rl/walls.py HIGH), named after what the lower one is made of. The flat block layer alone
-    holds no wall of stacked pieces: a plank house laid live read 0 of 6 there while the game had it closed (#219)."""
+    over that floor solid and built (rl/walls.py HIGH: laid pieces, not the land's own rock or earth, as the flat
+    layer's walls are), named after what the lower one is. The flat block layer alone holds no wall of stacked
+    pieces: a plank house laid live read 0 of 6 there while the game had it closed (#219)."""
 
     def __init__(self, sim, floor: int):
         self.sim, self.world, self.floor = sim, sim.world, floor
 
     def block(self, x, y):
         b = self.world.block(x, y)
-        if b in judge.ENCLOSE or not all(self.world.solid(x, y, self.floor + h) for h in HIGH):
+        if b in judge.ENCLOSE:
             return b
-        z = self.floor + HIGH[0]
-        kind = (self.sim.floors.get(x, y, z) or [None])[0] or self.sim.placed.kind(x, y, z)
-        return WALL_OF.get(kind, WALL_OF["stone_block"])     # (the land's own rock or earth: a wall of stone)
+        kinds = [(self.sim.floors.get(x, y, z) or [None])[0] or self.sim.placed.kind(x, y, z) if self.world.solid(x, y, z)
+                 else None for z in (self.floor + h for h in HIGH)]
+        return WALL_OF.get(kinds[0], WALL_OF["plank"]) if all(kinds) else b
 
     def __getattr__(self, name):
         return getattr(self.world, name)
