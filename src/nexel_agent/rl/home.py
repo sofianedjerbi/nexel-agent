@@ -165,7 +165,7 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
         return f"Your home is {r['where']}: too far to see how it stands."
     if "pieces" in r:
         n, of = r["pieces"]
-        left = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in r["left"].items())
+        left = counted(r["left"])
         return (f"Your build {r['where']}" + (f" ({r['what']})" if r.get("what") else "") + f": {n} of {of} pieces done" + (f"; left: {left}" if left else ", whole")
                 + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
                 + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal." if r.get("refused") else ""))
