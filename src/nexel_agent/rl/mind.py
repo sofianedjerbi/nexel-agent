@@ -252,7 +252,8 @@ class Mind(Building):
         if self.building and kind not in ("build", "home", "store", "fetch"):
             self.stop_building("you set another goal")
         new_home = str(d.get("new_home")).lower() in ("true", "yes")
-        fresh = not self.building or new_home                  # (a build chosen anew: after another goal, or a new home)
+        fresh = (not self.building and kind in ("build", "home")) or (new_home and kind == "build")   # (a build chosen
+        #   anew: after another goal, or a new home - not a store or fetch, not the same build reworded: #212)
         self.building = memory.building_again(self.social, self.body_goal(kind, item_name(d.get("item")) or None,
                                                                           whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
                                                                           new_home), fresh)   # (steer)
