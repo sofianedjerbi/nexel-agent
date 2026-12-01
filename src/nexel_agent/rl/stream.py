@@ -149,10 +149,11 @@ class View:
         items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
                        key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         signs = []
-        for k, text in sorted((int(k), v) for k, v in (self.region.get("signs") or {}).items()):
+        for k, text in ((int(k), v) for k, v in (self.region.get("signs") or {}).items()):
             x, y = self.region["x"] + k % self.region["w"], self.region["y"] + k // self.region["w"]
             if abs(x - mx) <= R and abs(y - my) <= R:
                 signs.append({"dx": x - mx, "dy": y - my, "kind": self.block(x, y), "text": text})
+        signs.sort(key=lambda e: (abs(e["dx"]) + abs(e["dy"]), e["dy"], e["dx"]))   # (observe's order before its cap, #624)
         o = self.rules["ores_seen"]
         ores = []
         for k, zs in (self.region.get("ores") or {}).items():
