@@ -418,3 +418,27 @@ def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, cli
         while act.result is None:
             sim.step()
         assert act.result.get("error") == "bad_target", act.result
+
+
+@pytest.mark.parametrize("roofed", [False, True])
+def test_a_climb_digs_over_its_head_only_when_a_block_is_there(roofed):
+    """#198: live, outside a cave under an overhang the climb jumped with a block over its head (169 refused, 'no room
+    over your head') and dug up into nothing elsewhere (15): the game says it now (self.over_head, nexel-worlds#629)."""
+    from nexel_agent.rl.core import split
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory["pickaxe"] = 1
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)                           # (a step up, N)
+    if roofed:
+        sim.set_block(a.x, a.y, z0 + 2, "plank")                       # (a plank over its head: a roof, not a cave's land)
+    env.obs = sim.observe(a)
+    assert "over_head" in env.obs["self"], "the game in this venv does not say over_head (nexel-worlds#629)"
+    assert not env.obs["self"].get("in_cave"), env.obs["self"]          # (outside a cave: in_cave told it nothing)
+    cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
+    assert [s[1].get("dir") for s in split(cmd) if s[0] == "dig"][:1] == (["up"] if roofed else []), cmd
+    env.step(idx("climb_N"))
+    assert sim.height(a) == z0 + 1, (sim.height(a), z0, cmd)

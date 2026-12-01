@@ -118,7 +118,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind in ("dig", "dig_at", "climb", "dig_down"):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
-        shut = {"up": bool(me.get("in_cave")), "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}
+        up = me["over_head"] if me.get("over_head") is not None else bool(me.get("in_cave"))   # (the game says it,
+        shut = {"up": up, "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}   # nexel-worlds#629)
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
                                                        **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
