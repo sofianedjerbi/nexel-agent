@@ -2,7 +2,8 @@
 in the hello, the land in a `region`, the bodies and the items in the ticks of a `watch`. What it builds is observe()'s
 dict, field for field, so encode() and legal() read it unchanged; observe() is the reference it is tested against
 (tests/test_rl_stream.py). What only the game knows of the body itself (its health, its pack, what it can do now) stays
-observe()'s `self`, and so, until the game makes them pure over a region, do step_up, jump_up and sheltered.
+observe()'s `self`. step_up, jump_up and sheltered are the server's own code over the regions sent (stream_land.py,
+nexel-worlds #635), where the game has it; observe()'s on an older one.
 
 The game's own values (the view's reach, the chars, the heights' chars, the lowest height, the stairs' kind, each
 structure's footprint) are read from the hello's rules, not the game's code; a column is decoded as the region sends it
@@ -11,7 +12,13 @@ when the agent moves or the land changes (a dig, a placing, water running), and 
 
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 
+try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
+    from nexel_worlds.stream_land import StreamLand
+except ImportError:                             # (an older game: observe's own, below)
+    StreamLand = None
+
 AGENT = "P"                                     # (another player's char, until the rules name it: the legend's)
+ROUND = 16                                      # (regions this far round the view: a shelter's search, stream_land.py #635)
 
 
 class View:
@@ -25,6 +32,7 @@ class View:
         self.names = {c: t.get("name") for c, t in rules["tiles"].items()}
         self.ground = {c for c, t in rules["tiles"].items() if t.get("ground")}
         self.region, self.tick = None, None
+        self.land = StreamLand() if StreamLand else None
         self.low, self.stairs = rules["low"], rules["stairs"]
         self.hlow, self.hhigh = rules["height_chars"]["low"], rules["height_chars"]["high"]
         self.agent = ch.get("agent", AGENT)
@@ -34,8 +42,9 @@ class View:
         """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
         (a part in view is told as its structure, whose anchor may lie outside the view)."""
         pw, ph = (max((f[k] for f in self.foot.values()), default=1) - 1 for k in (0, 1))
-        r = self.r
-        return {"x": x - r - pw, "y": y - r, "w": 2 * r + 1 + pw, "h": 2 * r + 1 + ph}
+        pad = ROUND if StreamLand else 0                 # (a shelter is searched round: land beyond reads open)
+        r, west, south = self.r, max(pw, pad), max(ph, pad)
+        return {"x": x - r - west, "y": y - r - pad, "w": 2 * r + 1 + west + pad, "h": 2 * r + 1 + pad + south}
 
     def height_char(self, lv: int) -> str:
         """The heights' char (observe.py height_char, with the rules' ends)."""
@@ -98,6 +107,15 @@ class View:
         for k, z, kind, thing in g.get("floors") or []:
             self.floors.setdefault(k, {})[z] = (kind, thing)
         self.water = {k for k, *_ in g.get("water") or []}
+        if self.land is not None:
+            self.land.add(g)
+
+    def climbs(self, x, y, z) -> dict:
+        """step_up, jump_up and sheltered from the land sent (the server's code: stream_land.py), or none (observe's stand)."""
+        if self.land is None:
+            return {}
+        me = StreamLand.body(x, y, z)
+        return {"step_up": self.land.ways_up(me, False), "jump_up": self.land.ways_up(me, True), "sheltered": self.land.sheltered(x, y)}
 
     # ------------------------------------------------------------ the view
     def view(self, me_id, self_obs: dict, events=()) -> dict:
@@ -161,7 +179,7 @@ class View:
         legend = self.rules["legend"]
         return {
             "tick": t["tick"], "time": t["time"],
-            "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside,
+            "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside, **self.climbs(mx, my, mz),
                      "over_head": bool(self.col(mx, my) >> (mz + 2 - self.low) & 1)},
             "grid": grid,
             **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
