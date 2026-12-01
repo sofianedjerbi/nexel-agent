@@ -56,6 +56,7 @@ def world(tmp_path):
         for h in (1, 2):
             sim.set_block(a.x + dx, a.y - 2, lv + h, "plank")
     sim.world.set_meta(a.x - 2, a.y, {"text": "keep out", "by": "Ash"})
+    sim.world.set_meta(a.x + 1, a.y - 1, {"text": "well east", "by": "Ash"})     # (a second, nearer: their order told)
     sim.add_items(a.x + 1, a.y + 1, {"wood": 2})
     b = sim.login("Mira", "tok2")
     b.x, b.y = a.x + 3, a.y - 3
@@ -91,7 +92,8 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
     for k in ("grid", "heights", "roofs", "built", "legend", "items", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
-    assert sorted(map(str, mine["signs"])) == sorted(map(str, obs["signs"]))
+    assert mine["signs"] == obs["signs"], (mine["signs"], obs["signs"])
+    assert [s["text"] for s in obs["signs"]] == ["well east", "keep out"], obs["signs"]
     assert mine["entities"] == obs["entities"], (mine["entities"], obs["entities"])
     assert obs["grid"][R][0] == "Y", obs["grid"][R]           # (the well's part at the view's edge, told as the well)
     for k in ("x", "y", "z", "in_cave", "over_head"):
