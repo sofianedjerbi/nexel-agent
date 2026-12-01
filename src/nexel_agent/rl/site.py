@@ -221,15 +221,19 @@ def no_way(social) -> set:
     return social.__dict__.setdefault("no_way", set()) if social is not None else set()
 
 
-def fresh(social, laid: int):
-    """Ways found shut are tried again once the build has grown (`laid` pieces): a stand up a storey has no way to it
-    until its flight is laid - the tower on seed 304, its last roof cell's stand shut for good, one cell left."""
-    if social.__dict__.get("laid_n") != laid:
-        social.laid_n = laid
+def fresh(social, laid: set):
+    """Ways found shut are tried again once the build has grown (`laid`: its cells laid, (x, y, z)): a stand up a
+    storey has no way to it until its flight is laid - the tower on seed 304, its last roof cell's stand shut for good,
+    one cell left. A refused cell is tried again only when a piece was laid under or beside it: what the game asks of a
+    block (something solid under or beside it), not any piece anywhere - live, every piece laid reset them all and the
+    same pieces were refused 84 times (#212)."""
+    old = social.__dict__.get("laid_at")
+    if old != laid:
+        social.laid_at = set(laid)
         no_way(social).clear()
         social.__dict__.get("clear_tries", {}).clear()
         from .social import try_again
-        try_again(social)                                    # (and what the game refused: the world moved)
+        try_again(social, near=laid - (old or set()) if old is not None else None)
 
 
 def walked_nowhere(social, to: dict, me: dict) -> bool:
