@@ -1,0 +1,94 @@
+"""The agent's view made from the world's stream is observe()'s (#211, nexel-worlds #624): the same world and tick, the
+view built from the hello's rules, a region and a watch's tick (rl/stream.py) against observe(), field by field, then
+what the body is given: encode() and legal() equal, cell for cell. Needs a game whose agent socket streams
+(nexel-worlds #624); skipped on one that does not yet."""
+
+import asyncio
+import json
+
+import numpy as np
+import pytest
+
+from nexel_worlds.server import RULES_TABLE
+
+pytestmark = pytest.mark.skipif("view" not in RULES_TABLE, reason="the game's agent socket does not stream yet (#624)")
+
+
+def stream(gs, a, ops):
+    """`ops` on an agent socket of `a` (after its hello), a tick sent after them -> every message it got."""
+    got = []
+
+    class Ws:
+        request = type("R", (), {"path": "/agent", "headers": {}})()
+        remote_address = ("127.0.0.1", 0)
+
+        async def send(self, m):
+            got.append(json.loads(m))
+
+        async def close(self, *x):
+            pass
+
+        def __aiter__(self):
+            async def it():
+                for i, m in enumerate([{"op": "hello", "name": a.name, "token": "tok"}, *ops]):
+                    yield json.dumps({"id": i, **m})
+                    await asyncio.sleep(0)
+                gs.push_ticks()
+                await asyncio.sleep(0.01)
+            return it()
+    asyncio.run(gs.agent_session(Ws()))
+    return got
+
+
+def world(tmp_path):
+    """A world with what the view must tell: a hill, a cave, a plank wall two high, a person on the hill, a
+    creature, a pile, a sign."""
+    from nexel_worlds.devtools import dev_op
+    from nexel_worlds.server import GameServer
+    from nexel_worlds.sim.entities import Creature
+    gs = GameServer(tmp_path / "w", seed=3, dev=True)
+    sim = gs.sim
+    a = sim.login("Ash", "tok")
+    dev_op(sim, a, "dev_stamp", {"x": a.x + 2, "y": a.y - 4, "rows": ["...."] * 3, "levels": ["3333", "3443", "3333"]})
+    dev_op(sim, a, "dev_col", {"tiles": [[a.x - 3, a.y + 2]], "col": [1, 3, 6]})
+    lv = sim.height(a)
+    for dx in range(-2, 3):
+        for h in (1, 2):
+            sim.set_block(a.x + dx, a.y - 2, lv + h, "plank")
+    sim.world.set_meta(a.x - 2, a.y, {"text": "keep out", "by": "Ash"})
+    sim.add_items(a.x + 1, a.y + 1, {"wood": 2})
+    b = sim.login("Mira", "tok2")
+    b.x, b.y = a.x + 3, a.y - 3
+    sim.height(b)
+    sim.creatures[999] = Creature(999, "chicken", a.x - 4, a.y + 3, 4)
+    return gs, sim, a
+
+
+def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_path):
+    from nexel_worlds.sim.constants import VIEW_R
+
+    from nexel_agent.rl.actions import legal
+    from nexel_agent.rl.encode import encode
+    from nexel_agent.rl.stream import View
+    gs, sim, a = world(tmp_path)
+    R, w = VIEW_R, 2 * VIEW_R + 1
+    x0, y0 = a.x - R, a.y - R
+    got = stream(gs, a, [{"op": "watch", "x": x0, "y": y0, "w": w, "h": w}, {"op": "region", "x": x0, "y": y0, "w": w, "h": w}])
+    hello = got[0]
+    v = View(hello["rules"])
+    v.set_region(next(m for m in got if m.get("rows")))
+    v.tick = next(m for m in got if m.get("type") == "tick")
+    obs = sim.observe(a, consume_events=False)
+    mine = v.view(a.id, obs["self"], obs["events"])
+    assert all(obs.get(k) for k in ("heights", "roofs", "built", "items", "signs")) and {e["kind"] for e in obs["entities"]} == {"agent", "chicken"}
+    assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
+    for k in ("grid", "heights", "roofs", "built", "legend", "items", "ores"):
+        assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
+    assert sorted(map(str, mine["signs"])) == sorted(map(str, obs["signs"]))
+    assert sorted(map(str, mine["entities"])) == sorted(map(str, obs["entities"])), (mine["entities"], obs["entities"])
+    for k in ("x", "y", "z", "in_cave", "over_head"):
+        assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
+    e1, e2 = encode(mine), encode(obs)
+    assert e1.keys() == e2.keys() and all(np.array_equal(e1[k], e2[k]) for k in e1), [k for k in e1 if not np.array_equal(e1[k], e2[k])]
+    assert np.array_equal(legal(mine), legal(obs))
+    gs.sim.close()
