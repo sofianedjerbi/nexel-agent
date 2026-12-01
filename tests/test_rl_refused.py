@@ -77,15 +77,55 @@ def test_the_build_skips_a_refused_cell_never_reads_it_laid_and_tells_the_planne
     placed = []
     orig = env.submit
     env.submit = lambda cmd, tool, args, **k: (placed.append(args) if tool == "place" else None) or orig(cmd, tool, args, **k)
-    grew = set()
-    for _ in range(80):
+    from nexel_agent.rl.social import _beside
+    near, seen = 1, set()                                          # (the first look tries all: then only a piece laid
+    for _ in range(80):                                            #  under or beside it tries it again - #212)
         if built(env.obs, s) is None:
             break
         env.step(idx("build"))
-        grew.add(s.__dict__.get("laid_n", "start"))
+        now = s.__dict__.get("laid_at") or set()
+        if _beside(key, now - seen):
+            near += 1
+        seen = set(now)
     tried = sum((p.get("x"), p.get("y"), p.get("z")) == key for p in placed)
-    assert 1 <= tried <= REFUSED * len(grew), (tried, len(grew))    # (REFUSED tries each time the build grew, no more)
+    assert 1 <= tried <= REFUSED * near, (tried, near)             # (REFUSED tries each time a piece was laid by it)
     assert sum(laid_by(env.obs, s, HUT)(w) for w in walls) >= 1      # (the others laid)
     assert not laid_by(env.obs, s, HUT)(c)                         # (never read as laid)
     line = told(env.obs, s.home, reading(env.obs, s.home, s))
-    assert "The game refused: plank" in line and "ladder" in line and "choosing build again tries them again" in line, line
+    assert "The game refused: plank" in line and "ladder" in line and "laid under or beside it" in line, line
+
+
+def test_a_piece_laid_far_off_does_not_retry_a_refused_cell():
+    """#212: every piece laid anywhere reset every refused count (site.fresh on the laid count): live, one piece was
+    refused 84 times. A refused cell is tried again only when a piece is laid under or beside it."""
+    from nexel_agent.rl.site import fresh
+    s = SocialMemory("Rook", ("plank",))
+    wall = {"x": 4, "y": 5, "z": 1, "item": "plank"}
+    fresh(s, set())
+    for _ in range(REFUSED):
+        s.achieved("place", wall, False, 0, 99.0, why="a block goes against something solid")
+    fresh(s, {(20, 20, 1)})                                        # (far off)
+    assert refused(s, 4, 5, 1, 1)
+    fresh(s, {(20, 20, 1), (4, 5, 0)})                             # (under it)
+    assert not refused(s, 4, 5, 1, 1)
+
+
+def test_a_build_kept_in_new_words_does_not_retry_what_the_game_refused(tmp_path):
+    """#212: the planner kept build each thought, rewording it ('8 of 117 pieces', then '9/117'), and each reset the
+    refused counts. Only build chosen after another goal, or a new home, retries."""
+    from nexel_agent.rl.mind import Mind
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.social = SocialMemory("Rook", ("plank",))
+    wall = {"x": 4, "y": 5, "z": 1, "item": "plank"}
+
+    def refuse():
+        for _ in range(REFUSED):
+            m.social.achieved("place", wall, False, 0, 99.0, why="a block goes against something solid")
+
+    m.apply({"goal": "build", "build": "a hut, 8 of 117 pieces done"})
+    refuse()
+    m.apply({"goal": "build", "build": "a hut, 9/117 pieces done"})   # (kept, reworded)
+    assert refused(m.social, 4, 5, 1, 1)
+    m.apply({"goal": "gather", "item": "wood"})
+    m.apply({"goal": "build"})                                         # (chosen again after another goal)
+    assert not refused(m.social, 4, 5, 1, 1)

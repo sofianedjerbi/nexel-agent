@@ -251,9 +251,11 @@ class Mind(Building):
         kind = str(d.get("goal", "free")).split()[0].lower() if d.get("goal") else "free"
         if self.building and kind not in ("build", "home", "store", "fetch"):
             self.stop_building("you set another goal")
+        new_home = str(d.get("new_home")).lower() in ("true", "yes")
+        fresh = not self.building or new_home                  # (a build chosen anew: after another goal, or a new home)
         self.building = memory.building_again(self.social, self.body_goal(kind, item_name(d.get("item")) or None,
                                                                           whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
-                                                                          str(d.get("new_home")).lower() in ("true", "yes")))   # (steer)
+                                                                          new_home), fresh)   # (steer)
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"

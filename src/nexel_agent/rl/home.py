@@ -168,7 +168,7 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
         left = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in r["left"].items())
         return (f"Your build {r['where']}" + (f" ({r['what']})" if r.get("what") else "") + f": {n} of {of} pieces done" + (f"; left: {left}" if left else ", whole")
                 + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
-                + (" The game refused: " + "; ".join(r["refused"]) + "; choosing build again tries them again." if r.get("refused") else ""))
+                + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal." if r.get("refused") else ""))
     line = f"Your home {r['where']}: {r['told']}"
     if r["closed"]:
         if r["sense"]["failed"]:
@@ -176,7 +176,7 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
         if r["looks"]["failed"]:
             line += "; it does not look good: " + ", ".join(lacking(k) for k in r["looks"]["failed"])
     return (line + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
-            + (" The game refused: " + "; ".join(r["refused"]) + "; choosing build again tries them again." if r.get("refused") else ""))
+            + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal." if r.get("refused") else ""))
 
 
 def inside(home, social=None) -> tuple:

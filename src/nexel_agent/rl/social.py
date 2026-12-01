@@ -216,15 +216,25 @@ def refused(social, X, Y, z, dz) -> bool:
     return any(rf.get(k, {}).get("tries", 0) >= REFUSED for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 
-def try_again(social):
-    """Every refused cell is tried again (the count told the planner stays): the build grew, or the planner chose to
-    build again knowing what was refused."""
-    for v in getattr(social, "refused", {}).values():
-        v["tries"] = 0
+def try_again(social, near=None):
+    """Refused cells are tried again (the count told the planner stays): all of them when the planner chose to build
+    again knowing what was refused; with `near` (cells just laid), only those under or beside one of them."""
+    for k, v in getattr(social, "refused", {}).items():
+        if near is None or _beside(k, near):
+            v["tries"] = 0
 
 
-def building_again(social, wants: bool) -> bool:
-    """The planner's build decision; choosing it again is its retry of what the game refused."""
-    if wants and social is not None:
+def _beside(k, near) -> bool:
+    """Is refused cell k = (x, y, z or None) under-or-beside-laid: a cell laid under it, or beside it at its height."""
+    x, y, z = k
+    return any((nx, ny) == (x, y) and (z is None or nz == z - 1) or abs(nx - x) + abs(ny - y) == 1 and (z is None or nz == z)
+               for nx, ny, nz in near)
+
+
+def building_again(social, wants: bool, fresh: bool = True) -> bool:
+    """The planner's build decision; choosing it anew (after another goal, or a new home) is its retry of what the
+    game refused. Keeping the build it has, in whatever words, is not (live: it kept build each thought, rewording it,
+    and each reset the refused counts - #212)."""
+    if wants and fresh and social is not None:
         try_again(social)
     return wants
