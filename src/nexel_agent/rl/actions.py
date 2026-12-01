@@ -294,6 +294,10 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = rel >= 1 and ch not in SOLID_CH and not _under_built(obs, d, me.get("z", 0) + 2) and not (
                 at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
             #   (what is seen, nexel-worlds#622, and what it laid itself: a wall of an earlier session was climbed 416 times)
+            over = (at[0], at[1], me.get("z", 0) + 2)
+            m[i] = m[i] and not (me.get("over_head") and social is not None and (      # (its dig up would take a block of
+                over in getattr(social, "built", ()) or (*over, "block") in getattr(social, "up_laid", ())))   # its own roof:
+            #   what it laid, as the home guard above - #198 review)
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
