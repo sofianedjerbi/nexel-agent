@@ -55,6 +55,7 @@ def world(tmp_path):
     for dx in range(-2, 3):
         for h in (1, 2):
             sim.set_block(a.x + dx, a.y - 2, lv + h, "plank")
+    sim.set_block(a.x + 1, a.y, lv + 1, "plank")             # (a step up east of it: step_up and jump_up told)
     sim.world.set_meta(a.x - 2, a.y, {"text": "keep out", "by": "Ash"})
     sim.world.set_meta(a.x + 1, a.y - 1, {"text": "well east", "by": "Ash"})     # (a second, nearer: their order told)
     sim.add_items(a.x + 1, a.y + 1, {"wood": 2})
@@ -87,16 +88,18 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     v.set_region(next(m for m in got if m.get("rows")))
     v.tick = next(m for m in got if m.get("type") == "tick")
     obs = sim.observe(a, consume_events=False)
-    mine = v.view(a.id, obs["self"], obs["events"])
+    mine = v.view(a.id, {k: x for k, x in obs["self"].items() if k not in ("step_up", "jump_up", "sheltered")}, obs["events"])
     assert all(obs.get(k) for k in ("heights", "roofs", "built", "items", "signs")) and {e["kind"] for e in obs["entities"]} == {"agent", "chicken"}
     assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
+    assert "E" in obs["self"]["jump_up"], obs["self"]       # (the step east: a way up the game tells)
     for k in ("grid", "heights", "roofs", "built", "legend", "items", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     assert mine["signs"] == obs["signs"], (mine["signs"], obs["signs"])
     assert [s["text"] for s in obs["signs"]] == ["well east", "keep out"], obs["signs"]
     assert mine["entities"] == obs["entities"], (mine["entities"], obs["entities"])
     assert obs["grid"][R][0] == "Y", obs["grid"][R]           # (the well's part at the view's edge, told as the well)
-    for k in ("x", "y", "z", "in_cave", "over_head"):
+    from nexel_agent.rl.stream import StreamLand
+    for k in ("x", "y", "z", "in_cave", "over_head", *(("step_up", "jump_up", "sheltered") if StreamLand else ())):
         assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
     e1, e2 = encode(mine), encode(obs)
     assert e1.keys() == e2.keys() and all(np.array_equal(e1[k], e2[k]) for k in e1), [k for k in e1 if not np.array_equal(e1[k], e2[k])]
