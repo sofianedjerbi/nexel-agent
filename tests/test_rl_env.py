@@ -474,3 +474,23 @@ def test_under_its_own_home_roof_the_climb_is_masked():
     assert env.encoded()["mask"][idx("climb_N")]                        # (another's roof, or none of its own here)
     env.social.built.add((a.x, a.y, z0 + 2))                            # (it laid that plank: its own roof)
     assert not env.encoded()["mask"][idx("climb_N")]
+
+
+@pytest.mark.parametrize("up, roofed, can", [(0, False, True), (1, False, True), (1, True, False), (2, False, False)])
+def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
+    """#208: the plain jump had no mask: onto a step two layers high, or one with a block over its head, the game
+    refuses it ('too high to jump', 'no room over your head'): 14 and more refused live."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + up)
+    if roofed:
+        sim.set_block(a.x, a.y, z0 + 2, "plank")
+    env.obs = sim.observe(a)
+    assert bool(env.encoded()["mask"][idx("jump_N")]) == can, (up, roofed, env.obs["self"].get("over_head"))
+    act = sim.submit(a, "jump", {"dir": "N"})
+    while act.result is None:
+        sim.step()
+    assert bool(act.result.get("ok")) == can, act.result

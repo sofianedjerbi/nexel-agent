@@ -288,6 +288,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         ch, rel, rim = fronts[d] if d else (fch, frel, frim)
         if kind == "step":
             m[i] = rel <= 0 and ch not in SOLID_CH
+        elif kind == "jump":              # (the game's lands(): a hop, or onto one layer with room over the step and over
+            m[i] = ch not in SOLID_CH and (rel <= 0 or (rel == 1 and not me.get("over_head")))   # its head - #208)
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
             m[i] = rel >= arg and not _under_built(obs, d, me.get("z", 0) + arg)
         elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
