@@ -1,0 +1,176 @@
+"""The agent's view made from the world's stream (#211, nexel-worlds #624), as a screen's player makes theirs: the rules
+in the hello, the land in a `region`, the bodies and the items in the ticks of a `watch`. What it builds is observe()'s
+dict, field for field, so encode() and legal() read it unchanged; observe() is the reference it is tested against
+(tests/test_rl_stream.py). What only the game knows of the body itself (its health, its pack, what it can do now) stays
+observe()'s `self`, and so, until the game makes them pure over a region, do step_up, jump_up and sheltered.
+
+The game's own values (the view's reach, the chars, the heights' chars, the lowest height, the stairs' kind, each
+structure's footprint) are read from the hello's rules, not the game's code; a column is decoded as the region sends it
+(cells.col_runs). The view is a snapshot of the last region and tick: whoever drives it asks a region again (need())
+when the agent moves or the land changes (a dig, a placing, water running), and watches the same rectangle."""
+
+from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
+
+AGENT = "P"                                     # (another player's char, until the rules name it: the legend's)
+
+
+class View:
+    """What the stream has told: the rules (hello), the land (the last region over the view), the bodies and items (the
+    last tick). view(self_obs) -> observe()'s dict."""
+
+    def __init__(self, rules: dict):
+        self.rules, self.r = rules, rules["view"]
+        ch = rules["chars"]
+        self.you, self.items_ch, self.water_ch, self.bodies = ch["you"], ch["items"], ch["water"], ch["bodies"]
+        self.names = {c: t.get("name") for c, t in rules["tiles"].items()}
+        self.ground = {c for c, t in rules["tiles"].items() if t.get("ground")}
+        self.region, self.tick = None, None
+        self.low, self.stairs = rules["low"], rules["stairs"]
+        self.hlow, self.hhigh = rules["height_chars"]["low"], rules["height_chars"]["high"]
+        self.agent = ch.get("agent", AGENT)
+        self.foot = {t["name"]: tuple(t["foot"]) for t in rules["tiles"].values() if t.get("foot")}
+
+    def need(self, x, y) -> dict:
+        """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
+        (a part in view is told as its structure, whose anchor may lie outside the view)."""
+        pw, ph = (max((f[k] for f in self.foot.values()), default=1) - 1 for k in (0, 1))
+        r = self.r
+        return {"x": x - r - pw, "y": y - r, "w": 2 * r + 1 + pw, "h": 2 * r + 1 + ph}
+
+    def height_char(self, lv: int) -> str:
+        """The heights' char (observe.py height_char, with the rules' ends)."""
+        return str(lv) if 0 <= lv <= 9 else chr(55 + min(lv, self.hhigh)) if lv > 9 else chr(96 - max(lv, self.hlow))
+
+    def structure_at(self, x, y):
+        """The anchor of the structure a part tile belongs to (tiles.structure_at, with the rules' footprints)."""
+        for name, (w, h) in self.foot.items():
+            for i in range(w):
+                for j in range(h):
+                    if self.block(x - i, y + j) == name:
+                        return x - i, y + j, name
+        return None
+
+    # ------------------------------------------------------------ the land, by tile
+    def _i(self, x, y):
+        g = self.region
+        i, j = x - g["x"], y - g["y"]
+        if not (0 <= i < g["w"] and 0 <= j < g["h"]):
+            raise KeyError(f"({x}, {y}) is outside the region")
+        return j * g["w"] + i, i, j
+
+    def char(self, x, y) -> str:
+        k, i, j = self._i(x, y)
+        return self.region["rows"][j][i]
+
+    def block(self, x, y) -> str:
+        c = self.char(x, y)
+        return "none" if c in self.ground else self.names.get(c, c)
+
+    def land_col(self, x, y) -> int:
+        k, i, j = self._i(x, y)
+        runs = self.cols.get(k)
+        return runs_col(runs) if runs is not None else col_solid(ord(self.region["levels"][j][i]) - self.region["sea"])
+
+    def col(self, x, y) -> int:
+        """The land and what is built in it (the world's column: storeys.py land_col is it less the floors)."""
+        c = self.land_col(x, y)
+        for z in self.floors.get(self._i(x, y)[0], {}):
+            c |= 1 << (z - self.low)
+        return c
+
+    def built_low(self, x, y, inside):
+        """observe's built_low: how far down from the column's top its built cells go (not stairs), or None."""
+        col = self.floors.get(self._i(x, y)[0])
+        if not col:
+            return None
+        lv = col_floor(self.col(x, y))
+        if not inside and max(lv, col_top(self.land_col(x, y))) != lv:
+            return None
+        z = lv
+        while (cell := col.get(z)) is not None and cell[0] != self.stairs:
+            z -= 1
+        return z + 1 if z < lv else None
+
+    def set_region(self, g: dict):
+        self.region = g
+        self.cols = {int(k): v for k, v in (g.get("cols") or {}).items()}
+        self.floors = {}
+        for k, z, kind, thing in g.get("floors") or []:
+            self.floors.setdefault(k, {})[z] = (kind, thing)
+        self.water = {k for k, *_ in g.get("water") or []}
+
+    # ------------------------------------------------------------ the view
+    def view(self, me_id, self_obs: dict, events=()) -> dict:
+        t, R = self.tick, self.r
+        me = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me_id), None)
+        if me is None:
+            raise ValueError(f"agent {me_id} is not in the tick: out of the watched rectangle, or offline")
+        mx, my, mz = me["x"], me["y"], me["z"]
+        near = lambda e: abs(e["x"] - mx) <= R and abs(e["y"] - my) <= R and e is not me   # noqa: E731
+        people = [e for e in t["entities"] if e.get("kind") == "agent" and near(e)]
+        beasts = [e for e in t["entities"] if e.get("kind") != "agent" and near(e)]
+        at = {}
+        for e in people:
+            at[(e["x"], e["y"])] = self.agent
+        for e in beasts:
+            at.setdefault((e["x"], e["y"]), self.bodies.get(e["kind"], "?"))
+        ents = [{"id": e["id"], "kind": "agent", "name": e.get("name"), "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz,
+                 "hp": e.get("hp"), "holding": e.get("weapon") or "nothing", "doing": e.get("doing") or "idle"} for e in people]
+        ents += [{"id": e["id"], "kind": e["kind"], "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz, "hp": e.get("hp"),
+                  **({"name": e["name"]} if e.get("name") else {})} for e in beasts]
+        ents.sort(key=lambda e: abs(e["dx"]) + abs(e["dy"]))
+        piles = {(x, y): pile for x, y, pile in t.get("items") or [] if pile}
+        xs, ys = range(mx - R, mx + R + 1), range(my - R, my + R + 1)
+        grid, used = [], set()
+        for y in ys:
+            row = []
+            for x in xs:
+                if (x, y) == (mx, my):
+                    c = self.you
+                elif (x, y) in at:
+                    c = at[(x, y)]
+                else:
+                    c = self.char(x, y)
+                    if c in "Zz":                           # (the rest of a structure shows as the structure)
+                        hit = self.structure_at(x, y)
+                        c = self.char(*hit[:2]) if hit else c
+                    if self.block(x, y) == "none" and (x, y) in piles:
+                        c = self.items_ch
+                    elif self.block(x, y) == "none" and self._i(x, y)[0] in self.water:
+                        c = self.water_ch
+                used.add(c)
+                row.append(c)
+            grid.append("".join(row))
+        inside = bool(self.land_col(mx, my) >> (mz - self.low + 1))
+        heights = ["".join(self.height_char(col_floor(self.col(x, y)) if inside else max(col_floor(self.col(x, y)), col_top(self.land_col(x, y))))
+                           for x in xs) for y in ys]
+        roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
+        built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else self.height_char(lo) for x in xs) for y in ys]
+        items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
+                       key=lambda e: abs(e["dx"]) + abs(e["dy"]))
+        signs = []
+        for k, text in sorted((int(k), v) for k, v in (self.region.get("signs") or {}).items()):
+            x, y = self.region["x"] + k % self.region["w"], self.region["y"] + k // self.region["w"]
+            if abs(x - mx) <= R and abs(y - my) <= R:
+                signs.append({"dx": x - mx, "dy": y - my, "kind": self.block(x, y), "text": text})
+        o = self.rules["ores_seen"]
+        ores = []
+        for k, zs in (self.region.get("ores") or {}).items():
+            x, y = self.region["x"] + int(k) % self.region["w"], self.region["y"] + int(k) // self.region["w"]
+            if abs(x - mx) <= o["r"] and abs(y - my) <= o["r"]:
+                ores += [{"dx": x - mx, "dy": y - my, "z": int(z), "ore": ore} for z, ore in zs.items() if mz - o["below"] <= int(z) <= mz + o["above"]]
+        ores.sort(key=lambda e: (abs(e["dx"]) + abs(e["dy"]) + abs(e["z"] - mz)))
+        legend = self.rules["legend"]
+        return {
+            "tick": t["tick"], "time": t["time"],
+            "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside,
+                     "over_head": bool(self.col(mx, my) >> (mz + 2 - self.low) & 1)},
+            "grid": grid,
+            **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
+            **({"roofs": roofs} if any(set(r) - {"0"} for r in roofs) else {}),
+            **({"built": built} if any(set(b) - {"-"} for b in built) else {}),
+            "legend": {c: legend[c] for c in sorted(used) if c in legend},
+            "entities": ents[:20], "items": items[:15], "signs": signs[:10],
+            **({"ores": ores[:10]} if ores else {}),
+            "events": list(events),
+        }
