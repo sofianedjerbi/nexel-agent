@@ -2,19 +2,16 @@
 in the hello, the land in a `region`, the bodies and the items in the ticks of a `watch`. What it builds is observe()'s
 dict, field for field, so encode() and legal() read it unchanged; observe() is the reference it is tested against
 (tests/test_rl_stream.py). What only the game knows of the body itself (its health, its pack, what it can do now) stays
-observe()'s `self`, and so, until the game makes them pure over a region, do step_up, jump_up and sheltered."""
+observe()'s `self`, and so, until the game makes them pure over a region, do step_up, jump_up and sheltered.
 
-from nexel_worlds.cells import LOW, col_floor, col_top, runs_col
-from nexel_worlds.sim.climbing import STAIRS
-from nexel_worlds.sim.observe import height_char
-from nexel_worlds.tiles import structure_at
+The game's own values (the view's reach, the chars, the heights' chars, the lowest height, the stairs' kind, each
+structure's footprint) are read from the hello's rules, not the game's code; a column is decoded as the region sends it
+(cells.col_runs). The view is a snapshot of the last region and tick: whoever drives it asks a region again (need())
+when the agent moves or the land changes (a dig, a placing, water running), and watches the same rectangle."""
 
-AGENT = "P"                                     # (another player's char in the grid: the legend's)
+from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 
-
-def solid_to(h: int) -> int:
-    """A column solid from the bottom up to height h (cells.col_solid)."""
-    return (1 << (h - LOW + 1)) - 1
+AGENT = "P"                                     # (another player's char, until the rules name it: the legend's)
 
 
 class View:
@@ -28,6 +25,30 @@ class View:
         self.names = {c: t.get("name") for c, t in rules["tiles"].items()}
         self.ground = {c for c, t in rules["tiles"].items() if t.get("ground")}
         self.region, self.tick = None, None
+        self.low, self.stairs = rules["low"], rules["stairs"]
+        self.hlow, self.hhigh = rules["height_chars"]["low"], rules["height_chars"]["high"]
+        self.agent = ch.get("agent", AGENT)
+        self.foot = {t["name"]: tuple(t["foot"]) for t in rules["tiles"].values() if t.get("foot")}
+
+    def need(self, x, y) -> dict:
+        """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
+        (a part in view is told as its structure, whose anchor may lie outside the view)."""
+        pw, ph = (max((f[k] for f in self.foot.values()), default=1) - 1 for k in (0, 1))
+        r = self.r
+        return {"x": x - r - pw, "y": y - r, "w": 2 * r + 1 + pw, "h": 2 * r + 1 + ph}
+
+    def height_char(self, lv: int) -> str:
+        """The heights' char (observe.py height_char, with the rules' ends)."""
+        return str(lv) if 0 <= lv <= 9 else chr(55 + min(lv, self.hhigh)) if lv > 9 else chr(96 - max(lv, self.hlow))
+
+    def structure_at(self, x, y):
+        """The anchor of the structure a part tile belongs to (tiles.structure_at, with the rules' footprints)."""
+        for name, (w, h) in self.foot.items():
+            for i in range(w):
+                for j in range(h):
+                    if self.block(x - i, y + j) == name:
+                        return x - i, y + j, name
+        return None
 
     # ------------------------------------------------------------ the land, by tile
     def _i(self, x, y):
@@ -48,13 +69,13 @@ class View:
     def land_col(self, x, y) -> int:
         k, i, j = self._i(x, y)
         runs = self.cols.get(k)
-        return runs_col(runs) if runs is not None else solid_to(ord(self.region["levels"][j][i]) - self.region["sea"])
+        return runs_col(runs) if runs is not None else col_solid(ord(self.region["levels"][j][i]) - self.region["sea"])
 
     def col(self, x, y) -> int:
         """The land and what is built in it (the world's column: storeys.py land_col is it less the floors)."""
         c = self.land_col(x, y)
         for z in self.floors.get(self._i(x, y)[0], {}):
-            c |= 1 << (z - LOW)
+            c |= 1 << (z - self.low)
         return c
 
     def built_low(self, x, y, inside):
@@ -66,7 +87,7 @@ class View:
         if not inside and max(lv, col_top(self.land_col(x, y))) != lv:
             return None
         z = lv
-        while (cell := col.get(z)) is not None and cell[0] != STAIRS:
+        while (cell := col.get(z)) is not None and cell[0] != self.stairs:
             z -= 1
         return z + 1 if z < lv else None
 
@@ -81,14 +102,16 @@ class View:
     # ------------------------------------------------------------ the view
     def view(self, me_id, self_obs: dict, events=()) -> dict:
         t, R = self.tick, self.r
-        me = next(e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me_id)
+        me = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me_id), None)
+        if me is None:
+            raise ValueError(f"agent {me_id} is not in the tick: out of the watched rectangle, or offline")
         mx, my, mz = me["x"], me["y"], me["z"]
         near = lambda e: abs(e["x"] - mx) <= R and abs(e["y"] - my) <= R and e is not me   # noqa: E731
         people = [e for e in t["entities"] if e.get("kind") == "agent" and near(e)]
         beasts = [e for e in t["entities"] if e.get("kind") != "agent" and near(e)]
         at = {}
         for e in people:
-            at[(e["x"], e["y"])] = AGENT
+            at[(e["x"], e["y"])] = self.agent
         for e in beasts:
             at.setdefault((e["x"], e["y"]), self.bodies.get(e["kind"], "?"))
         ents = [{"id": e["id"], "kind": "agent", "name": e.get("name"), "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz,
@@ -109,7 +132,7 @@ class View:
                 else:
                     c = self.char(x, y)
                     if c in "Zz":                           # (the rest of a structure shows as the structure)
-                        hit = structure_at(self.block, x, y)
+                        hit = self.structure_at(x, y)
                         c = self.char(*hit[:2]) if hit else c
                     if self.block(x, y) == "none" and (x, y) in piles:
                         c = self.items_ch
@@ -118,11 +141,11 @@ class View:
                 used.add(c)
                 row.append(c)
             grid.append("".join(row))
-        inside = bool(self.land_col(mx, my) >> (mz - LOW + 1))
-        heights = ["".join(height_char(col_floor(self.col(x, y)) if inside else max(col_floor(self.col(x, y)), col_top(self.land_col(x, y))))
+        inside = bool(self.land_col(mx, my) >> (mz - self.low + 1))
+        heights = ["".join(self.height_char(col_floor(self.col(x, y)) if inside else max(col_floor(self.col(x, y)), col_top(self.land_col(x, y))))
                            for x in xs) for y in ys]
         roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
-        built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else height_char(lo) for x in xs) for y in ys]
+        built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else self.height_char(lo) for x in xs) for y in ys]
         items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
                        key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         signs = []
@@ -141,7 +164,7 @@ class View:
         return {
             "tick": t["tick"], "time": t["time"],
             "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside,
-                     "over_head": bool(self.col(mx, my) >> (mz + 2 - LOW) & 1)},
+                     "over_head": bool(self.col(mx, my) >> (mz + 2 - self.low) & 1)},
             "grid": grid,
             **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
             **({"roofs": roofs} if any(set(r) - {"0"} for r in roofs) else {}),

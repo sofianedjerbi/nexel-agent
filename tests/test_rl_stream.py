@@ -61,6 +61,11 @@ def world(tmp_path):
     b.x, b.y = a.x + 3, a.y - 3
     sim.height(b)
     sim.creatures[999] = Creature(999, "chicken", a.x - 4, a.y + 3, 4)
+    from nexel_worlds.sim.constants import VIEW_R
+    ax, ay = a.x - VIEW_R - 1, a.y                          # (a well whose anchor lies just west of the view: its
+    for i in range(2):                                      #  part in view is told as the well, read off the anchor)
+        for j in range(2):
+            sim.world.set(ax + i, ay - j, block="well" if (i, j) == (0, 0) else "part")
     return gs, sim, a
 
 
@@ -73,8 +78,10 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     gs, sim, a = world(tmp_path)
     R, w = VIEW_R, 2 * VIEW_R + 1
     x0, y0 = a.x - R, a.y - R
-    got = stream(gs, a, [{"op": "watch", "x": x0, "y": y0, "w": w, "h": w}, {"op": "region", "x": x0, "y": y0, "w": w, "h": w}])
+    v = View(RULES_TABLE)                                   # (the rules the hello sends: asserted equal below)
+    got = stream(gs, a, [{"op": "watch", "x": x0, "y": y0, "w": w, "h": w}, {"op": "region", **v.need(a.x, a.y)}])
     hello = got[0]
+    assert json.loads(json.dumps(RULES_TABLE)) == hello["rules"]
     v = View(hello["rules"])
     v.set_region(next(m for m in got if m.get("rows")))
     v.tick = next(m for m in got if m.get("type") == "tick")
@@ -85,7 +92,8 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     for k in ("grid", "heights", "roofs", "built", "legend", "items", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     assert sorted(map(str, mine["signs"])) == sorted(map(str, obs["signs"]))
-    assert sorted(map(str, mine["entities"])) == sorted(map(str, obs["entities"])), (mine["entities"], obs["entities"])
+    assert mine["entities"] == obs["entities"], (mine["entities"], obs["entities"])
+    assert obs["grid"][R][0] == "Y", obs["grid"][R]           # (the well's part at the view's edge, told as the well)
     for k in ("x", "y", "z", "in_cave", "over_head"):
         assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
     e1, e2 = encode(mine), encode(obs)
