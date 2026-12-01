@@ -1,7 +1,7 @@
 """Where to live is the planner's (#150 item 5): the places in view are told, it chooses one; a home far off or dug
 into is told, not given up by code. With no planner (the sim), the nearest, as before."""
 
-
+import re
 
 from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
 from nexel_agent.rl.build import HUT, next_step
@@ -26,7 +26,8 @@ def test_the_planner_is_told_the_places_and_its_choice_is_where_it_builds():
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) is None and s.site_wait == "choose"
     assert 1 <= len(s.site_options) <= SHOWN
     line = told(env.obs, s)
-    assert line.startswith("Places to build: 1. ") and '"site": its number' in line, line
+    assert line.startswith("Places to build: place 1 (") and f'"site": the place\'s number, 1 to {len(s.site_options)}' in line, line
+    assert not re.search(r"\b\d+\. \d", line), line          # (#222: '1. 9 tiles E' read as place 9)
     s.site = len(s.site_options)                                   # (it chooses the last told)
     want = tuple(s.site_options[-1][:2])
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == want and s.site_wait is None

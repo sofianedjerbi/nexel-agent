@@ -38,7 +38,7 @@ def test_facts_in_goal_aims_and_allies_out(tmp_path):
     assert m.due()
     asyncio.run(m.think(OBS))
     facts = http.sent[0]["messages"][1]["content"]
-    assert "Mira" in facts and "want to team up?" in facts and "gave you berries" in facts and "food 9/20" in facts
+    assert "Mira" in facts and "want to team up?" in facts and "gave you 1 berries" in facts and "food 9/20" in facts
     assert "no aims yet" in facts
     assert (m.goal.kind, m.goal.person) == ("stay", "Mira") and m.to_say == "sure, lets go"
     again = Mind("Rook", "a quiet player", "http://x", FakeHTTP("{}"), tmp_path / "memory.json")
@@ -124,7 +124,7 @@ def test_the_words_and_the_planner_see_the_same_fight(tmp_path):
     fight(now)
     s = now.text()
     for bit in ("health 17/20 (was 20", "3 sporeling (foe) 1 tiles away", "Mira right here, health 20, holding axe",
-                "Mira hit you", "a sporeling hit you x2", "you hit a sporeling", "climb north, attack back",
+                "Mira hit you", "a sporeling hit you (twice)", "you hit a sporeling", "climb north, attack back",
                 "you got 1 stone", 'Mira: "lol"'):
         assert bit in s, (bit, s)
     vh, mh = FakeHTTP("ow"), FakeHTTP("{}")
