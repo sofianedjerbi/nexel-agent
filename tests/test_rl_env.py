@@ -436,7 +436,7 @@ def test_a_climb_digs_over_its_head_only_when_a_block_is_there(roofed):
     if roofed:
         sim.set_block(a.x, a.y, z0 + 2, "plank")                       # (a plank over its head: a roof, not a cave's land)
     env.obs = sim.observe(a)
-    assert "over_head" in env.obs["self"], "the game in this venv does not say over_head (nexel-worlds#629)"
+    assert "over_head" in env.obs["self"], env.obs["self"]               # (the game says it: nexel-worlds#629)
     assert not env.obs["self"].get("in_cave"), env.obs["self"]          # (outside a cave: in_cave told it nothing)
     cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
     assert [s[1].get("dir") for s in split(cmd) if s[0] == "dig"][:1] == (["up"] if roofed else []), cmd
