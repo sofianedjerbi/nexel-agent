@@ -183,7 +183,8 @@ class LiveBody:
             self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
             self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
         t_end = time.monotonic() + self.a.minutes * 60 if self.a.minutes else math.inf
-        async with Client(self.a.game) as game:
+        from .stream import StreamGame
+        async with (StreamGame if getattr(self.a, "view", "observe") == "stream" else Client)(self.a.game) as game:
             self.game = game
             await game.hello(self.a.name, f"rl-{self.a.name}", self.a.persona)
             if self.a.teleport:                       # (a --dev server: put it somewhere first, for a demo or a test)

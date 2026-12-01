@@ -105,3 +105,43 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     assert e1.keys() == e2.keys() and all(np.array_equal(e1[k], e2[k]) for k in e1), [k for k in e1 if not np.array_equal(e1[k], e2[k])]
     assert np.array_equal(legal(mine), legal(obs))
     gs.sim.close()
+
+
+def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
+    """--view stream (rl/live.py): StreamGame over a real server's socket, its observe() the stream's view, equal to
+    the game's own observe of the same body, the encode and the mask with it."""
+    import socket
+
+    from nexel_worlds.server import GameServer
+
+    from nexel_agent.rl.actions import legal
+    from nexel_agent.rl.encode import encode
+    from nexel_agent.rl.stream import StreamGame
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    gs = GameServer(tmp_path / "w", seed=3, dev=True)
+
+    async def go():
+        server = asyncio.create_task(gs.run("127.0.0.1", port))
+        await asyncio.sleep(0.3)
+        try:
+            async with StreamGame(f"ws://127.0.0.1:{port}/agent") as game:
+                await game.hello("Ash", "tok")
+                mine = await game.observe()
+                a = next(x for x in gs.sim.agents.values() if x.name == "Ash")
+                return mine, gs.sim.observe(a, consume_events=False)
+        finally:
+            gs.stopping.set()
+            await server
+    mine, obs = asyncio.run(go())
+    for k in ("grid", "heights", "roofs", "built", "legend", "entities", "items", "signs", "ores"):
+        assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
+    for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "sheltered", "hp", "inventory"):
+        assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
+    assert obs["tick"] >= mine["tick"], (mine["tick"], obs["tick"])     # (a tick as new as its own fields; the reference
+    #     is read after, however many ticks a slow machine runs between: nothing in this world moves but the clock)
+    obs = {**obs, "tick": mine["tick"], "time": mine["time"]}
+    e1, e2 = encode(mine), encode(obs)
+    bad = {k: np.flatnonzero(np.asarray(e1[k] != e2[k]).ravel()).tolist()[:10] for k in e1 if not np.array_equal(e1[k], e2[k])}
+    assert not bad and np.array_equal(legal(mine), legal(obs)), (bad, mine["tick"], obs["tick"], mine["time"], obs["time"])

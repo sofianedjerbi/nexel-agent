@@ -20,5 +20,7 @@ def parser(policy, model_url) -> argparse.ArgumentParser:
     p.add_argument("--teleport", default="", help="x,y,z: on a --dev server, start there")
     p.add_argument("--brain", type=int, default=0, help="serve what it sees and thinks on 127.0.0.1:PORT/feed (rl/brain.py)")
     p.add_argument("--memory", default="", help="where the LLM layer keeps its notes on people (memory.json)")
+    p.add_argument("--view", default="observe", choices=("observe", "stream"),
+                   help="what it sees: the game's observe, or the view it makes from the world's stream (rl/stream.py, #211)")
     p.add_argument("--architect", type=int, default=1, help="a home not begun is drawn by the model first (#66)")
     return p
