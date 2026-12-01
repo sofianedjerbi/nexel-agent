@@ -21,6 +21,7 @@ from nexel_worlds.tiles import BLOCKS, GROUNDS
 from nexel_worlds.world import CHUNK
 
 from nexel_agent.rl import judge
+from nexel_agent.rl.walls import HIGH, WALL_OF
 
 PLAYERS = "players"           # the rooms nobody named laid: the world's real people's
 BLOCK_CH, GROUND_CH = {b.name: b.char for b in BLOCKS}, {g.name: g.char for g in GROUNDS}
@@ -82,22 +83,45 @@ def opened(db: Path):
         yield Simulation(copy, seed=int(seed), event_log=Path(tmp) / "events.jsonl"), copy
 
 
+class AtLevel:
+    """A save's world as the judge reads it at a home's level: a tile is a wall where the game has its two body cells
+    over that floor solid (rl/walls.py HIGH), named after what the lower one is made of. The flat block layer alone
+    holds no wall of stacked pieces: a plank house laid live read 0 of 6 there while the game had it closed (#219)."""
+
+    def __init__(self, sim, floor: int):
+        self.sim, self.world, self.floor = sim, sim.world, floor
+
+    def block(self, x, y):
+        b = self.world.block(x, y)
+        if b in judge.ENCLOSE or not all(self.world.solid(x, y, self.floor + h) for h in HIGH):
+            return b
+        z = self.floor + HIGH[0]
+        kind = (self.sim.floors.get(x, y, z) or [None])[0] or self.sim.placed.kind(x, y, z)
+        return WALL_OF.get(kind, WALL_OF["stone_block"])     # (the land's own rock or earth: a wall of stone)
+
+    def __getattr__(self, name):
+        return getattr(self.world, name)
+
+
 def its_home(run_dir: Path, who: str) -> dict:
     """The player's own home (the mind's memory.json home, rl/mind.py) on a live scorecard's QA copy, judged where the
     mind reads it (rl/home.py reading): {"at", "v1", "v2", "v3", "of", "v1_failed"}, {"at": None} with none chosen;
     and the share of its decisions that were builds the mind steered (rl.jsonl's "steered", rl/live.py)."""
     logs = run_dir / who
     try:
-        at = json.loads((logs / "memory.json").read_text()).get("home")
+        mem = json.loads((logs / "memory.json").read_text())
     except (OSError, ValueError):
-        at = None
+        mem = {}
+    at = mem.get("home")
     acts = []
     if (logs / "rl.jsonl").exists():
         acts = [d for ln in (logs / "rl.jsonl").read_text().splitlines() if ln.strip() and "act" in (d := json.loads(ln))]
     row = {"at": at, "decisions": len(acts), "steered": sum(bool(d.get("steered")) for d in acts)}
     if at:
         with opened(run_dir / "saves" / "qa" / "world.sqlite") as (sim, _):
-            v = [f(sim.world, *at) for f in (judge.verdict, judge.sense, judge.looks)]
+            lvl = mem.get("home_at", [None, None])[1]
+            world = AtLevel(sim, sim.world.level(*at) if lvl is None else lvl)
+            v = [f(world, *at) for f in (judge.verdict, judge.sense, judge.looks)]
         row.update(v1=v[0]["grade"], v2=v[1]["grade"], v3=v[2]["grade"], of=[x["of"] for x in v], v1_failed=v[0]["failed"])
     return row
 
