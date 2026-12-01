@@ -391,7 +391,7 @@ def test_its_own_note_is_kept_across_sessions_and_shown_when_it_thinks(tmp_path)
     again.now.see(OBS)
     again.see(OBS)
     asyncio.run(again.think(OBS))
-    assert "1. coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
+    assert "note 1: coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
     assert json.loads((tmp_path / "memory.json").read_text())["notes"] == []      # (forgotten by its number)
 
 
