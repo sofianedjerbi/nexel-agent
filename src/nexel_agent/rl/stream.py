@@ -13,12 +13,11 @@ when the agent moves or the land changes (a dig, a placing, water running), and 
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 
 try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
-    from nexel_worlds.stream_land import StreamLand
+    from nexel_worlds.stream_land import ROUND, StreamLand
 except ImportError:                             # (an older game: observe's own, below)
-    StreamLand = None
+    ROUND, StreamLand = 0, None
 
 AGENT = "P"                                     # (another player's char, until the rules name it: the legend's)
-ROUND = 16                                      # (regions this far round the view: a shelter's search, stream_land.py #635)
 
 
 class View:
@@ -42,7 +41,7 @@ class View:
         """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
         (a part in view is told as its structure, whose anchor may lie outside the view)."""
         pw, ph = (max((f[k] for f in self.foot.values()), default=1) - 1 for k in (0, 1))
-        pad = ROUND if StreamLand else 0                 # (a shelter is searched round: land beyond reads open)
+        pad = ROUND                                      # (a shelter is searched this far round: stream_land.py)
         r, west, south = self.r, max(pw, pad), max(ph, pad)
         return {"x": x - r - west, "y": y - r - pad, "w": 2 * r + 1 + west + pad, "h": 2 * r + 1 + pad + south}
 
