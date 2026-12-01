@@ -204,6 +204,7 @@ class StreamGame:
     def __init__(self, url: str):
         from nexel_worlds.client import Client
         self.client, self.view, self.tick, self.watching = Client(url), None, None, None
+        self.fallbacks = 0                               # (observes answered by the game's own view: no tick in time)
         self.fresh = asyncio.Event()
         self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
 
@@ -243,17 +244,26 @@ class StreamGame:
     async def observe(self) -> dict:
         obs = await self.client.observe()
         me = obs["self"]
-        rect = self.view.need(me["x"], me["y"])
-        if self.watching != rect:                        # (the watch follows it: ticks of the land round it)
+        r = self.view.r
+        rect = {"x": me["x"] - r, "y": me["y"] - r, "w": 2 * r + 1, "h": 2 * r + 1}   # (its view only: a watch is a screen
+        if self.watching != rect:                        #  the game spawns out of sight of)
             await self.client.request("watch", **rect)
-            self.watching = rect
-        async def newer():                               # (a tick as new as its own fields: one sent before them is
-            while self.tick is None or self.tick["tick"] < obs["tick"]:   # older than what it knows of itself)
+            self.watching, self.tick = rect, None         # (a tick before the watch's answer is of the old rectangle)
+
+        async def newer():                               # (a tick as new as its own fields, of this rectangle)
+            while self.tick is None or self.tick["tick"] < obs["tick"]:
                 self.fresh.clear()
                 await self.fresh.wait()
-        await asyncio.wait_for(newer(), self.TICK_S)
+        try:
+            await asyncio.wait_for(newer(), self.TICK_S)
+        except TimeoutError:                             # (no tick in time: the game's own view, counted)
+            self.fallbacks += 1
+            return obs
         t = self.tick
-        at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), me)
+        at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
+        if at is None:                                   # (not in its own watch's tick: the same)
+            self.fallbacks += 1
+            return obs
         self.view.set_region(await self.client.request("region", **self.view.need(at["x"], at["y"])))
         self.view.tick = t
         own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}

@@ -114,8 +114,6 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
 
     from nexel_worlds.server import GameServer
 
-    from nexel_agent.rl.actions import legal
-    from nexel_agent.rl.encode import encode
     from nexel_agent.rl.stream import StreamGame
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -124,17 +122,36 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
 
     async def go():
         server = asyncio.create_task(gs.run("127.0.0.1", port))
-        await asyncio.sleep(0.3)
         try:
-            async with StreamGame(f"ws://127.0.0.1:{port}/agent") as game:
-                await game.hello("Ash", "tok")
-                mine = await game.observe()
-                a = next(x for x in gs.sim.agents.values() if x.name == "Ash")
-                return mine, gs.sim.observe(a, consume_events=False)
+            return await play()
         finally:
             gs.stopping.set()
             await server
-    mine, obs = asyncio.run(go())
+
+    async def play():
+        while True:                                      # (till the server listens: its state, not a time)
+            try:
+                game = await StreamGame(f"ws://127.0.0.1:{port}/agent").__aenter__()
+                break
+            except OSError:
+                await asyncio.sleep(0)
+        try:
+            await game.hello("Ash", "tok")
+            a = next(x for x in gs.sim.agents.values() if x.name == "Ash")
+            first = await game.observe(), gs.sim.observe(a, consume_events=False)
+            await game.request("dev_teleport", x=a.x + 200, y=a.y + 200, z=0)   # (a respawn far off: the watch moves)
+            moved = await game.observe(), gs.sim.observe(a, consume_events=False)
+            assert game.fallbacks == 0
+            return first, moved
+        finally:
+            await game.__aexit__(None, None, None)
+    for mine, obs in asyncio.run(go()):
+        same(mine, obs)
+
+
+def same(mine, obs):
+    from nexel_agent.rl.actions import legal
+    from nexel_agent.rl.encode import encode
     for k in ("grid", "heights", "roofs", "built", "legend", "entities", "items", "signs", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "sheltered", "hp", "inventory"):
