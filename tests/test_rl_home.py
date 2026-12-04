@@ -11,6 +11,7 @@ from nexel_agent.rl import home
 from nexel_agent.rl.build import PLAN
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.mind import Mind
+from nexel_agent.rl.stream import look
 
 PLAN_JSON = '{"goal": "free", "aims": ["a home with a bed"]}'
 
@@ -30,7 +31,7 @@ def hut(laid):
             sim.world.set(hx + dx, hy + dy, block={"wall": "wood_wall", "door": "door"}.get(p, p))
     a.inventory.clear()
     a.inventory.update({"wood": 2})
-    return env, (hx, hy), sim.observe(a)
+    return env, (hx, hy), look(sim, a)
 
 
 def test_its_home_is_told_from_the_judge_and_what_it_lacks():

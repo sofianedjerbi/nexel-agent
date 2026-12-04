@@ -45,7 +45,7 @@ def env_for(seed):
     env.folk = []
     env.goals = SimpleNamespace(goal=None, step=lambda *a: 0, draw=lambda *a, **k: None, counts={})
     env.a.inventory.clear()
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     return env
 
 
@@ -119,7 +119,7 @@ def run_home(seed, budget, spec=HOUSE, pack=None, rest=False):
     env = env_for(seed)
     env.social.plan, env.social.rest = of_structure(design_of(spec)), rest
     env.a.inventory.update(pack or {})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     d = _project(env, budget)
     return env, (d if _whole(env) else None)
 
@@ -171,7 +171,7 @@ def run_mine(seed, budget, n=4):
     """Coal out of the stone, from the surface with a wooden pickaxe (rl/mine.py): n coal in the pack."""
     env = env_for(seed)
     env.a.inventory.update({"wood_pickaxe": 1})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     for d in range(1, budget + 1):
         g = Goal("gather", "coal", None, env.obs["tick"], env.a.inventory.get("coal", 0))
         g.look = True
@@ -203,12 +203,12 @@ def run_pile(seed, budget):
     env = env_for(seed)
     a = env.a
     a.inventory.update({"stone_block": 40, "wood": 12, "axe": 1})
-    env.obs = env.sim.observe(a)
+    env.obs = env.look()
     env.social.see(env.obs)
     fell = (a.x, a.y)
     env.sim.kill_agent(a, "bitten", None)
     a.x, a.y = fell[0] + 9, fell[1] + 4
-    env.obs = env.sim.observe(a)
+    env.obs = env.look()
     env.social.see(env.obs)
     env.social.fetch = True                                  # (the planner's goal: back for its things)
     for d in range(1, budget + 1):

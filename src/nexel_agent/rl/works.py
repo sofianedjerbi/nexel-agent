@@ -11,11 +11,12 @@ from nexel_worlds.recipes import Recipe
 from nexel_worlds.sim.constants import TICK_HZ
 from nexel_worlds.tiles import BLOCKS, RECIPES, REACH
 from nexel_worlds.works import FUEL, WORKERS, WORKS  # noqa: F401 (FUEL: what burns, for its readers)
+from . import chars
 
 WORKED = {w.out: Recipe(w.out, {k: w.n}, {w.out: w.gives}, round(w.s * TICK_HZ), kind)
           for kind, table in WORKS.items() for k, w in table.items() if w.out not in RECIPES}
 MAKES = {**RECIPES, **WORKED}
-WORKER_CH = {kind: frozenset(b.char for b in BLOCKS if WORKERS.get(b.name) == kind) for kind in WORKS}
+WORKER_CH = {kind: frozenset(chars.ch(b.name) for b in BLOCKS if WORKERS.get(b.name) == kind) for kind in WORKS}
 
 
 def how(r) -> str:

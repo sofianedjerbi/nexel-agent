@@ -9,6 +9,7 @@ from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
 from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
+from nexel_agent.rl.stream import look
 
 
 def test_obs_shape():
@@ -172,7 +173,7 @@ def test_farming_and_depth_milestones():
     a = env.a
     env.sim.set_tile(a.x + 1, a.y, block="none")
     a.inventory.update({"hoe": 1, "seed": 2, "watering_can": 1})
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     for name in ("dig_E_hoe", "place_seed", "water"):
         assert env.encoded()["mask"][idx(name)]
         env.step(idx(name))
@@ -233,7 +234,7 @@ def test_each_swing_is_the_bodys_choice_and_swung_on_it_wins():
     rv.a.x, rv.a.y, rv.a.z = a.x + 1, a.y, 99          # (right beside: in reach)
     env.social.hit_me[rv.a.name] = sim.tick            # (it has just hit the player)
     env.social.began[rv.a.name] = rv.a.name            # (it began it: a fight back)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     hp0, t0 = rv.a.hp, sim.tick
     env.step(idx("attack"))                            # one decision: one swing
     assert rv.a.hp < hp0 and "defeat_player" not in env.ledger.done, (rv.a.hp, hp0)
@@ -284,7 +285,7 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
             if i or j:
                 sim.set_tile(a.x + i, a.y + j, block="none")
     sim.set_tile(a.x + dx, a.y + dy, block="bed")
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert env.encoded()["mask"][idx("sleep")]
     tool, args = to_command(idx("sleep"), env.obs, "S", env.social, None)
     assert (args.get("x"), args.get("y")) == (a.x + dx, a.y + dy), args
@@ -319,7 +320,7 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
         sim.set_tile(x, ty, block="none")                            # (its flower picked: nothing in the way)
         for z in range(z0 + 1, z0 + high + 1):
             _lay(env, x, ty, z, item)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     env.social.see(env.obs)                                          # (as each step of the env sees)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (item, high, env.social.built)
     fails = env.ledger.counts["fails"]
@@ -333,13 +334,13 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
 def _do(env, tool, args):
     """A tool sent as the env sends it: from its last look, the result told (achieved), then the next look."""
     sim, a = env.sim, env.a
-    env.social.see(sim.observe(a))
+    env.social.see(look(sim, a))
     act = sim.submit(a, tool, dict(args))
     while act.result is None:
         sim.step()
     res = act.result
     env.social.achieved(tool, args, bool(res.get("ok")), sim.tick, 99.0, res.get("to"), res.get("cell"), res.get("error"))
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     env.social.see(env.obs)
     return res
 
@@ -404,12 +405,12 @@ def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, cli
             sim.world.set(x, ty, level=z0 + land)
         for z in range(z0 + land + 1, z0 + land + planks + 1):
             sim.set_block(x, ty, z, "plank")                             # (not laid by it: nothing in its memory)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert not planks or "built" in env.obs, env.obs.keys()               # (the game shows it: nexel-worlds#623)
     env.social.see(env.obs)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (land, planks, env.obs.get("built"))
     a.inventory["pickaxe"], env.facing = 1, "N"                          # (the plain dig, a pickaxe: head height first)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert bool(env.encoded()["mask"][idx("dig_N_pickaxe")]) == climbs, env.obs.get("built")
     fails = env.ledger.counts["fails"]
     env.step(idx("climb_N"))                                             # (asked anyway: what the game does)
@@ -436,7 +437,7 @@ def test_a_climb_digs_over_its_head_only_when_a_block_is_there(roofed):
     sim.world.set(a.x, a.y - 1, level=z0 + 1)                           # (a step up, N)
     if roofed:
         sim.set_block(a.x, a.y, z0 + 2, "plank")                       # (a plank over its head: a roof, not a cave's land)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert "over_head" in env.obs["self"], env.obs["self"]               # (the game says it: nexel-worlds#629)
     assert not env.obs["self"].get("in_cave"), env.obs["self"]          # (outside a cave: in_cave told it nothing)
     cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
@@ -456,7 +457,7 @@ def test_in_a_tall_cave_a_climb_does_not_dig_up_into_nothing():
     sim.set_tile(a.x, a.y - 1, block="none")
     sim.world.set(a.x, a.y - 1, level=z0 + 1)
     sim.world.set_cell(a.x, a.y, z0 + 6, True)                          # (the cave's roof, high over its head)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert env.obs["self"].get("in_cave") and env.obs["self"]["over_head"] is False, env.obs["self"]
     cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
     assert "up" not in [s[1].get("dir") for s in split(cmd) if s[0] == "dig"], cmd
@@ -471,7 +472,7 @@ def test_under_its_own_home_roof_the_climb_is_masked():
     sim.set_tile(a.x, a.y - 1, block="none")
     sim.world.set(a.x, a.y - 1, level=z0 + 1)
     sim.set_block(a.x, a.y, z0 + 2, "plank")
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert env.encoded()["mask"][idx("climb_N")]                        # (another's roof, or none of its own here)
     env.social.built.add((a.x, a.y, z0 + 2))                            # (it laid that plank: its own roof)
     assert not env.encoded()["mask"][idx("climb_N")]
@@ -489,7 +490,7 @@ def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
     sim.world.set(a.x, a.y - 1, level=z0 + up)
     if roofed:
         sim.set_block(a.x, a.y, z0 + 2, "plank")
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert bool(env.encoded()["mask"][idx("jump_N")]) == can, (up, roofed, env.obs["self"].get("over_head"))
     act = sim.submit(a, "jump", {"dir": "N"})
     while act.result is None:
@@ -507,7 +508,7 @@ def test_up_a_notch_cut_and_up_a_ladder_the_masks_say_what_the_game_lands():
     sim.set_tile(x, y - 1, block="none")
     sim.world.set(x, y - 1, level=h + 3)                                 # (a cliff N...)
     sim.world.set_cell(x, y - 1, h + 2, False)                           # (...a notch cut at head height)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert "jump_up" in env.obs["self"], env.obs["self"]
     assert env.encoded()["mask"][idx("jump_N")]
     env.step(idx("jump_N"))
@@ -520,7 +521,7 @@ def test_up_a_notch_cut_and_up_a_ladder_the_masks_say_what_the_game_lands():
         sim.world.set(x + i, y - 2, level=6)
     sim.set_tile(x, y - 1, block="ladder")
     a.x, a.y = x, y - 1                                                  # (on the ladder)
-    env2.obs = sim.observe(a)
+    env2.obs = look(sim, a)
     assert env2.encoded()["mask"][idx("step_N")], env2.obs["self"].get("step_up")
     env2.step(idx("step_N"))
     assert sim.height(a) == 6

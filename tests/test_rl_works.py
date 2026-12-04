@@ -11,6 +11,7 @@ from nexel_agent.rl.facts import needs
 from nexel_agent.rl.goals import Goal, judge
 from nexel_agent.rl.project import PURSUE
 from nexel_agent.rl.works import MAKES, WORKED
+from nexel_agent.rl.stream import look
 
 
 def _env(pack, seed=5):
@@ -19,7 +20,7 @@ def _env(pack, seed=5):
     env.folk = []
     env.a.inventory.clear()
     env.a.inventory.update(pack)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     g = Goal("craft", "iron_ingot", None, env.obs["tick"], 0)
     g.look = True
     env.goals = SimpleNamespace(goal=g, step=lambda *x: 0, draw=lambda *x, **k: None, counts={})
@@ -52,7 +53,7 @@ def _furnace(env, mine=True, holds=None):
         sim.set_tile(x, y, block="furnace")
     if holds:
         sim.world.set_meta(x, y, {"in": dict(holds)})
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     env.social.see(env.obs)
     return x, y
 
@@ -93,7 +94,7 @@ def test_with_nothing_to_burn_it_takes_no_step_and_the_planner_is_told():
     told = needs("iron_ingot", env.obs, social=env.social)
     assert f"nothing to burn: {' or '.join(FUEL)}" in told and "you can make it now" not in told, told
     env.a.inventory["wood"] = 1
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert needs("iron_ingot", env.obs, social=env.social).endswith("you can make it now")
 
 
@@ -118,7 +119,7 @@ def test_a_thing_made_of_a_worked_input_tells_the_planner_nothing_is_there_to_bu
     told = needs("copper_helmet", env.obs, social=env.social)
     assert f"nothing to burn: {' or '.join(FUEL)}" in told, told
     env.a.inventory["coal"] = 1
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert "nothing to burn" not in needs("copper_helmet", env.obs, social=env.social)
 
 

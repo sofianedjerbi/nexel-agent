@@ -9,12 +9,12 @@ on flat open ground near where it stands. None: no step to take now (nowhere fla
 The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
 
-from nexel_worlds.sim.constants import VIEW_R
-from nexel_worlds.sim.observe import ITEMS, WATER, YOU
+from .chars import VIEW_R
+from .chars import ITEMS, WATER, YOU
 from nexel_worlds.sim.storeys import EARTH, STOREY
 from nexel_worlds.tiles import BLOCKS, GROUNDS, TILL_TOOL
 
-from .bed import is_bed, to_bed
+from .bed import BED_CH, to_bed
 from .chest import from_chest, to_chest
 from .mine import out as mine_out
 from .pile import to_pile
@@ -27,18 +27,19 @@ from .siting import choose, left
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
+from . import chars
 
 W, H, DOOR = 3, 3, (1, 3)                                   # the inside; the door in the south wall's middle
 FURNITURE = ((0, 0, "campfire"), (W - 1, 0, "bed"))         # a corner each
 FAR = 240                   # a home further off is given up (fallen, back at spawn); a trip for wood or stone goes 100+
-_SOLID, CH = {b.name: b.solid for b in BLOCKS}, {b.name: b.char for b in BLOCKS}
+_SOLID, CH = {b.name: b.solid for b in BLOCKS}, {b.name: chars.ch(b.name) for b in BLOCKS}
 WALLS, DOORS = tuple(k for k in ENCLOSE if _SOLID[k]), tuple(k for k in ENCLOSE if not _SOLID[k])
 WALL_CH, DOOR_CH = {CH[k] for k in WALLS if k in CH}, {CH[k] for k in DOORS if k in CH}   # (the game's old walls: gone, #457)
 DIRS4 = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 TIER = {"wood_pickaxe": 1, "pickaxe": 2, "iron_pickaxe": 3, "titanium_pickaxe": 4}      # (the best digs fastest)
-TILLED_CH = {g.char for g in GROUNDS if g.name in ("tilled", "wet_tilled")}
+TILLED_CH = {chars.ch(g.name) for g in GROUNDS if g.name in ("tilled", "wet_tilled")}
 SOWN_CH = {CH[k] for k in ("sprout", "crop", "ripe_crop")}
-PATH_CH = next(g.char for g in GROUNDS if g.name == "cobble")                           # (what the path item lays)
+PATH_CH = next(chars.ch(g.name) for g in GROUNDS if g.name == "cobble")                           # (what the path item lays)
 NATURAL = ("tree", "fruit_tree", "bare_fruit_tree", "stump", "bush", "berry_bush", "bare_bush", "thicket", "rock",
            "mushroom", "flower")                     # (what grows or lies on the land: cleared off a site, as a player
 CLEARABLE = frozenset(CH[k] for k in NATURAL if k in CH)    # clears it; never what someone made - a chest, a bed, crops)
@@ -62,7 +63,7 @@ def plan_of(social) -> Plan:
     return getattr(social, "plan", None) or HUT
 
 
-GROUND_OF = {g.name: g.char for g in GROUNDS}
+GROUND_OF = {g.name: chars.ch(g.name) for g in GROUNDS}
 
 
 def _ch(obs, X, Y):
@@ -86,7 +87,7 @@ def laid(obs, X, Y, piece) -> bool:
     if piece in ("till", "seed"):                           # (sown; tilled, or sown already)
         return ch in SOWN_CH or piece == "till" and ch in TILLED_CH
     if piece == "bed":                                      # (whichever way its head points: tiles.BEDS)
-        return is_bed(obs, X - obs["self"]["x"], Y - obs["self"]["y"], ch)
+        return ch in BED_CH
     return ch in WALL_CH if piece == "wall" else ch in DOOR_CH if piece == "door" else ch in TORCH_CH if piece == "torch" else ch == CH.get(piece)
 
 
@@ -140,7 +141,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for dx, dy in sorted(plan.clear, key=near_me):          # (the ground cleared first, the nearest first, as a player clears
         X, Y = hx + dx, hy + dy                                           # it: a tree, a stump, a flower grown since)
         ch, piece = _at(obs, "grid", X, Y), on_land.get((dx, dy))
-        if ch == ITEMS and not is_bed(obs, X - me["x"], Y - me["y"], ch):    # (a pile on it, dropped: taken up)
+        if ch == ITEMS:    # (a pile on it, dropped: taken up)
             return "move_to", {"x": X, "y": Y}
         if ch == YOU and any(i.get("dx") == 0 and i.get("dy") == 0 for i in obs.get("items") or []):
             return "pick_up", {}

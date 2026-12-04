@@ -12,7 +12,7 @@ import time
 
 from websockets.asyncio.client import connect
 
-from nexel_worlds.client import Client
+from nexel_agent.rl.stream import StreamGame as Client     # (a player: its view from what a page is told, #236)
 
 LINES = ["hey, i'm mira", "what are you up to?", "got any wood to spare?", "nice day for it", "want to team up?",
          "seen any wolves round here?", "where do you sleep at night?", "i found some stone up north",

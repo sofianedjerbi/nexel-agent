@@ -2,6 +2,7 @@
 
 from nexel_agent.rl.core import SimEnv
 from rl_kit import idx, neighbour_beside
+from nexel_agent.rl.stream import look
 
 
 def flat_round(env, r=3):
@@ -9,7 +10,7 @@ def flat_round(env, r=3):
     for dx in range(-r, r + 1):
         for dy in range(-r, r + 1):
             sim.set_tile(a.x + dx, a.y + dy, ground="grass", block="none", level=sim.world.level(a.x, a.y))
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
 
 
 def ring_ok(env):
@@ -38,10 +39,10 @@ def test_ring_places_what_it_holds_and_never_beside_someone():
     for f in env.folk:
         f.a.x, f.a.y = env.a.x + 30, env.a.y + 30
     env.a.inventory.update({"stone_wall": 1})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert not ring_ok(env)                  # (one piece: place does that)
     env.a.inventory.update({"stone_wall": 3})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert ring_ok(env)
     neighbour_beside(env)                                          # (someone beside the ring: it would wall them in)
     assert not ring_ok(env)

@@ -10,6 +10,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.dug import design_of
 from nexel_agent.rl.plan import of_structure
 from nexel_agent.rl.project import BUILD, Project, lacking
+from nexel_agent.rl.stream import look
 
 HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable", "eaves": "plank"},
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
@@ -346,7 +347,7 @@ def test_it_trains_on_the_choices_it_plays_with():
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
     env.reset(5)
     env.a.inventory.update({"wood": 9, "fiber": 4, "berries": 3})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     g = Goal("gather", "wood", None, 0, 0)
     g.look = True                                                   # (as the planner sets it: rl/mind.py)
     env.played = 0

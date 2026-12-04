@@ -8,6 +8,7 @@ from nexel_agent.rl.build import HUT, next_step
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.siting import SHOWN, choose, told
 from test_rl_build import flat_round
+from nexel_agent.rl.stream import look
 
 
 def _env():
@@ -15,7 +16,7 @@ def _env():
     env.reset(5)
     flat_round(env, 8)
     env.social.home = None
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     return env
 
 
@@ -93,7 +94,7 @@ def test_the_list_stays_while_the_body_walks_and_the_pick_is_the_place_it_was_sh
     told(env.obs, s)
     for step in range(1, 7):                                         # (it walks east while the planner thinks)
         env.a.x += 1
-        env.obs = env.sim.observe(env.a)
+        env.obs = env.look()
         choose(env.obs, s, GROUND_CH, HUT, frozenset())
         assert s.site_options == first, (step, s.site_options, first)
     s.site = 2

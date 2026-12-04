@@ -12,8 +12,9 @@ What it knows of the cells it dug is the game's answer (social.up_laid "dug", rl
 
 from nexel_worlds.ores import ORE_OF, TOOLS
 from nexel_worlds.tiles import BLOCKS
+from . import chars
 
-SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"}   # (a tree, a rock on the tile's top: the game
+SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}   # (a tree, a rock on the tile's top: the game
 #   stops a body under it too, at any depth - nexel-worlds#450: the tunnel and the way up turn from it)
 
 RUN, DEEPER = 16, 3           # a tunnel this long with none of the ore seen goes this many layers lower

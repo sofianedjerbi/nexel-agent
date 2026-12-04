@@ -5,6 +5,7 @@ from nexel_agent.rl import judge
 from nexel_agent.rl.build import W, H
 from nexel_agent.rl.core import SimEnv
 from rl_kit import idx
+from nexel_agent.rl.stream import look
 
 BUILD = idx("build")
 
@@ -15,13 +16,13 @@ def test_a_hut_from_the_pack_by_building_alone():
     env.folk = []
     env.a.inventory.clear()
     env.a.inventory.update({"stone_wall": 16, "door": 1, "bed": 1, "campfire": 1, "roof": 25})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     for _ in range(400):
         o = env.encoded()
         if not o["mask"][BUILD]:
             break
         env.step(BUILD)
-    if "roofs" not in env.sim.observe(env.a):
+    if "roofs" not in env.look():
         import pytest
         pytest.skip("the game's observation shows no roofs yet (sofianedjerbi/nexel-worlds#45)")
     hx, hy = env.social.home
@@ -43,12 +44,12 @@ def test_a_pit_dug_in_the_spot_makes_it_choose_another():
     env.reset(5)
     env.folk = []
     env.a.inventory.update({"stone_wall": 16})
-    o = env.sim.observe(env.a)
+    o = env.look()
     built(o, env.social)
     hx, hy = first = env.social.home
     w = env.sim.world
-    w.set(hx + 1, hy + 1, level=w.level(hx + 1, hy + 1) - 1)
-    built(env.sim.observe(env.a), env.social)
+    env.sim.set_tile(hx + 1, hy + 1, level=w.level(hx + 1, hy + 1) - 1)     # (as a dig: told, the view asks its land again)
+    built(env.look(), env.social)
     assert env.social.home != first
 
 
@@ -59,10 +60,10 @@ def test_a_home_at_the_edge_of_view_is_kept():
     env.reset(5)
     env.folk = []
     env.a.inventory.update({"stone_wall": 16})
-    built(env.sim.observe(env.a), env.social)
+    built(env.look(), env.social)
     home = env.social.home
     env.a.x, env.a.y = home[0] + 1 - 9, home[1] + 1
-    built(env.sim.observe(env.a), env.social)
+    built(env.look(), env.social)
     assert env.social.home == home
 
 
@@ -74,7 +75,7 @@ def test_no_roof_goes_on_an_open_ring():
     env.folk = []
     env.a.inventory.clear()
     env.a.inventory.update({"stone_wall": 8, "door": 1, "roof": 25})
-    cmd = built(env.sim.observe(env.a), env.social)
+    cmd = built(env.look(), env.social)
     assert cmd[0] == "ring" and not any(it == "roof" for _, _, it in cmd[1]["pieces"])
 
 
@@ -88,7 +89,7 @@ def test_a_home_begun_is_one_build_from_done():
     home = starts.with_a_home_begun(env.sim, env.a, random.Random(1))
     env.social.home = home
     env.social.up_laid |= starts.laid_walls(env.sim, home)       # (its walls, as the env's start keeps them: rl/core.py)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     from nexel_agent.rl.judge3d import GroundView           # (its walls are blocks: read as the walls they stand for)
     w = GroundView(env.sim, env.sim.world.level(home[0] + 1, home[1] + 1))
     v = judge.verdict(w, home[0] + 1, home[1] + 1)

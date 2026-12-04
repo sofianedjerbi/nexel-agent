@@ -5,6 +5,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.goals import Goal
 from rl_kit import idx
 from nexel_agent.rl import folk
+from nexel_agent.rl.stream import look
 
 PURSUE = idx("pursue")
 
@@ -16,7 +17,7 @@ def env_with(goal_kind, item=None, inv=None, person=None):
     env.a.inventory.clear()
     env.a.inventory.update(inv or {})
     env.goals.goal = Goal(goal_kind, item, person, env.sim.tick, env.a.count(item) if item else 0, until=10 ** 12)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     return env
 
 
@@ -40,8 +41,8 @@ def test_gather_walks_to_what_drops_it_and_digs():
     env = env_with("gather", "wood")
     assert not env.encoded()["mask"][PURSUE]              # (nothing in view drops wood: finding a tree is the policy's)
     for dx in (4, 5):
-        env.sim.world.set(env.a.x + dx, env.a.y - 3, block="tree")
-    env.obs = env.sim.observe(env.a)
+        env.sim.set_tile(env.a.x + dx, env.a.y - 3, block="tree")
+    env.obs = env.look()
     assert env.encoded()["mask"][PURSUE]
     run(env, 300, done=lambda e: e.a.count("wood") >= 3)
     assert env.a.count("wood") >= 3
@@ -51,8 +52,8 @@ def test_fibre_from_a_berry_bush_picked_then_dug():
     """No thicket (they grow in swamps): a berry bush picked is a bare bush, dug for fibre (tiles.PICKED)."""
     env = env_with("gather", "fiber")
     assert not env.encoded()["mask"][PURSUE]
-    env.sim.world.set(env.a.x + 3, env.a.y, block="berry_bush")
-    env.obs = env.sim.observe(env.a)
+    env.sim.set_tile(env.a.x + 3, env.a.y, block="berry_bush")
+    env.obs = env.look()
     run(env, 300, done=lambda e: e.a.count("fiber"))
     assert env.a.count("fiber") >= 1
 
@@ -60,11 +61,11 @@ def test_fibre_from_a_berry_bush_picked_then_dug():
 def test_no_dig_that_needs_a_tool_it_lacks():
     """Ore gives stone but needs a pickaxe in hand: without one, pursue leaves it for rock it can break."""
     env = env_with("gather", "stone")
-    env.sim.world.set(env.a.x + 1, env.a.y, block="ore")
-    env.obs = env.sim.observe(env.a)
+    env.sim.set_tile(env.a.x + 1, env.a.y, block="ore")
+    env.obs = env.look()
     assert not env.encoded()["mask"][PURSUE]
     env.a.inventory["pickaxe"] = 1
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert env.encoded()["mask"][PURSUE]
 
 
@@ -90,7 +91,7 @@ def test_ask_walks_up_to_the_person_and_asks(monkeypatch):
     f.rng.random = lambda: 0.0                                     # (she says yes)
     f.a.inventory["wood"] = 2
     env.goals.goal = Goal("ask", "wood", f.a.name, sim.tick, until=10 ** 12)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     for _ in range(80):
         if a.count("wood"):
             break

@@ -16,7 +16,7 @@ import time
 from websockets.asyncio.client import connect
 
 from nexel_agent.rl.facts import Attack, read
-from nexel_worlds.client import Client
+from nexel_agent.rl.stream import StreamGame as Client     # (a player: its view from what a page is told, #236)
 
 ASKS = {2: "wood", 7: "stone", 12: "berries", 17: "dirt", 22: "wood", 27: "stone"}
 TALK = {1: "hey, i'm mira", 4: "want to team up?", 15: "how's it going?"}

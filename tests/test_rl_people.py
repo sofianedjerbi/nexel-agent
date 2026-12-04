@@ -8,6 +8,7 @@ from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
 from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
+from nexel_agent.rl.stream import look
 
 
 def test_a_neighbour_hit_hits_back_and_goes():
@@ -153,7 +154,7 @@ def test_live_like_land_and_fighting_armed():
     env.reset(5)
     f = neighbour_beside(env)
     env.a.inventory["spear"] = 1
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     env.step(idx("attack"))
     env.step(0)
     assert "fought_armed" in env.ledger.done
@@ -186,7 +187,7 @@ def test_the_attack_mask_is_the_servers_reach():
     f = neighbour_beside(env)
     for (dx, dy), can in (((1, 3), True), ((2, 3), False)):      # (3 tiles and the half tile to the far tile's edge)
         f.a.x, f.a.y, f.a.z = env.a.x + dx, env.a.y + dy, env.sim.height(env.a)
-        env.obs = env.sim.observe(env.a)
+        env.obs = env.look()
         assert bool(env.encoded()["mask"][idx("attack")]) is can
         assert env.sim.near(env.a, f.a.x, f.a.y, 3, env.sim.height(f.a)) is can
 
@@ -241,7 +242,7 @@ def test_give_and_attack_are_masked_off_a_neighbour_on_a_ledge_above():
     for up, can in ((0, True), (8, False)):
         env.sim.world.set(x, y, level=env.sim.world.level(env.a.x, env.a.y) + up)
         f.a.z = -99                                                     # (stands on whatever ground is there)
-        env.obs = env.sim.observe(env.a)
+        env.obs = env.look()
         mask = env.encoded()["mask"]
         assert bool(mask[idx("give")]) is can and bool(mask[idx("attack")]) is can, (up, env.sim.height(f.a))
         assert env.sim.near(env.a, x, y, 2, env.sim.height(f.a)) is can           # (the game's own answer)
@@ -263,7 +264,7 @@ def test_beside_a_person_a_level_apart_the_give_goal_walks_to_their_height():
     x, y = env.a.x + 1, env.a.y
     f.a.x, f.a.y, f.a.z = x, y, -99
     env.sim.world.set(x, y, level=env.sim.world.level(env.a.x, env.a.y) + 8)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     seen = next(e for e in env.obs["entities"] if e.get("name") == f.a.name)
     assert seen["dz"] == env.sim.height(f.a) - env.sim.height(env.a), seen     # (the game says it: nexel-worlds#620)
     cmd = to_command(PURSUE, env.obs, env.facing, env.social, g)

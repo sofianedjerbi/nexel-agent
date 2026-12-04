@@ -5,6 +5,7 @@ import pytest
 
 from nexel_agent.rl import architect, judge3d
 from nexel_agent.rl.structure import UPSTAIRS_FURNITURE, Structure, footprint
+from nexel_agent.rl.stream import look
 
 HOME = {"bed": [0, 0], "torch": [1, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}
 DESIGNS = {
@@ -139,7 +140,7 @@ def test_the_mind_says_the_build_in_its_words_and_the_architect_draws_those(tmp_
     env.reset(5)
     d = architect.Drafting(ask, tmp_path / "plan.json", "a quiet builder")
     social = SimpleNamespace(home=None, plan=None)
-    while d.holds(social, True, env.sim.observe(env.a), None, "a round house with a sod roof"):
+    while d.holds(social, True, env.look(), None, "a round house with a sod roof"):
         time.sleep(0.01)
     assert "a round house with a sod roof. It is for: a quiet builder" in seen[0]
     assert social.plan is not None and json.loads((tmp_path / "plan.json").read_text())["spec"]["shape"] == "round"
@@ -227,7 +228,7 @@ def test_no_build_is_sited_where_water_runs():
     env.reset(5)
     a = env.a
     env.sim.world.set(a.x + 3, a.y, ground="water")
-    wet = _near_water(env.sim.observe(a))
+    wet = _near_water(look(env.sim, a))
     assert (a.x + 3 + WET, a.y) in wet and (a.x + 4 + WET, a.y) not in wet
 
 
@@ -255,7 +256,7 @@ def test_the_mind_adds_a_garden_beside_its_home_once_it_stands(tmp_path):
 
     def build(words):
         for _ in range(400):
-            while d.holds(env.social, True, env.sim.observe(env.a), None, words):
+            while d.holds(env.social, True, env.look(), None, words):
                 time.sleep(0.01)
             if not env.encoded()["mask"][b]:
                 return
@@ -294,14 +295,14 @@ def test_the_mind_reads_a_drawn_build_by_what_is_done_and_counts_it_built_when_w
     env.a.inventory.update({"pickaxe": 1})
     b = next(i for i, a in enumerate(ACTIONS) if a[0] == "build")
     env.step(b)
-    r = H.reading(env.sim.observe(env.a), env.social.home, env.social)
+    r = H.reading(env.look(), env.social.home, env.social)
     assert 0 < r["pieces"][0] < r["pieces"][1] and "dig" in r["left"]
-    assert "pieces done; left:" in H.told(env.sim.observe(env.a), r=r)
+    assert "pieces done; left:" in H.told(env.look(), r=r)
     for _ in range(300):
         if not env.encoded()["mask"][b]:
             break
         env.step(b)
-    obs = env.sim.observe(env.a)
+    obs = env.look()
     r = H.reading(obs, env.social.home, env.social)
     assert r["pieces"][0] == r["pieces"][1] and "whole" in H.told(obs, r=r)
     m = Mind("Rook", "", "", None, tmp_path / "memory.json", Now("Rook"))
@@ -321,7 +322,7 @@ def test_with_no_spot_in_view_it_looks_further_and_clears_only_what_grows():
     assert not {CH[k] for k in ("chest", "bed", "crop", "workbench", "stone_wall")} & CLEARABLE
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
-    obs, social = env.sim.observe(env.a), SimpleNamespace(home=None)
+    obs, social = env.look(), SimpleNamespace(home=None)
     assert _look_further(obs, social, HUT) is None
     tool, args = _look_further(obs, social, of_structure(Structure(DESIGNS["house"])))
     assert tool == "move_to" and max(abs(args["x"] - env.a.x), abs(args["y"] - env.a.y)) >= 9
@@ -403,7 +404,7 @@ def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     lv = env.sim.world.level(env.a.x + 1, env.a.y + 1)                          # (a piece of the hut laid: a wall's block,
     env.sim.set_block(env.a.x + 1, env.a.y + 1, lv + 1, "plank")                # as the game said - walls are blocks, #141)
     social.up_laid.add((env.a.x + 1, env.a.y + 1, lv + 1, "block"))
-    obs = env.sim.observe(env.a)
+    obs = env.look()
     d = architect.Drafting(lambda msgs: json.dumps({**DESIGNS["round home"], "roof": {"style": "hip", "eaves": "plank"}}), tmp_path / "plan.json")
     assert not d.holds(social, True, obs)                                            # (no words: the hut goes on)
     assert d.holds(social, True, obs, None, "a round house with a domed roof")

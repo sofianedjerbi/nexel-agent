@@ -6,6 +6,7 @@ import pytest
 from test_rl_project import HOUSE, run
 
 from nexel_agent.rl.bed import slept
+from nexel_agent.rl.stream import look
 
 
 def test_a_home_laid_whole_ends_with_its_bed_where_it_wakes():
@@ -95,11 +96,11 @@ def test_a_bed_set_down_any_way_is_read_laid_and_slept_in(face):
     while act.result is None:
         sim.step()
     assert act.result.get("ok") and sim.world.block(a.x + 2, a.y + 1) == BEDS[face], (act.result, sim.world.block(a.x + 2, a.y + 1))
-    sim.items[(a.x - 1, a.y)] = {"wood": 1}                       # (a pile: "$" on the grid, as bed_w is)
-    env.obs = obs = sim.observe(a)
+    sim.items[(a.x - 1, a.y)] = {"wood": 1}                       # (a pile: "$" on the grid; a bed any way is no "$", #193)
+    env.obs = obs = look(sim, a)
     assert laid(obs, a.x + 2, a.y + 1, "bed") and not laid(obs, a.x - 1, a.y, "bed")
     grid, r = encode(obs)["grid"].reshape(SIDE, SIDE), SIDE // 2
-    assert grid[r + 1, r + 2] == (CHAR_ID["$"] if face == "W" else CHAR_ID["B"]) and grid[r, r - 1] == CHAR_ID["$"]
+    assert grid[r + 1, r + 2] == CHAR_ID["B"] and grid[r, r - 1] == CHAR_ID["$"]
     assert env.encoded()["mask"][idx("sleep")]
     env.step(idx("sleep"))
     assert "sleep_bed" in env.ledger.done and tuple(a.spawn[:2]) == (a.x + 2, a.y + 1), (face, a.spawn, env.ledger.done)

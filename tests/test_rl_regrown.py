@@ -3,6 +3,7 @@ rl_runs/score/20261128-140428: felled clearing the site, it grew back in the 3x3
 the tile beside it, behind it, found no way, 50 minutes). It is dug out from the doorway, as a player does it."""
 
 from test_rl_project import Project, plan_of, laid_by, BUILD, run
+from nexel_agent.rl.stream import look
 
 HUT11 = {"shape": "rect", "width": 3, "depth": 3, "storeys": 1, "door": "east",
          "roof": {"style": "flat", "material": "dirt", "eaves": "dirt", "ridge": "dirt"},
@@ -19,7 +20,7 @@ def test_a_tree_grown_back_inside_by_the_door_is_dug_from_the_doorway():
     x, y = door[0] - 1, door[1]                              # (the tile inside, by the door)
     env.sim.set_tile(x, y, block="tree")
     env.a.x, env.a.y = door[0] + 3, door[1]                  # (outside, come back to it)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     p, seen = Project(), []
     for _ in range(300):
         if env.sim.world.block(x, y) == "none":
@@ -47,7 +48,7 @@ def test_a_door_stood_on_is_read_as_laid_from_what_it_stands_on():
     door = next((hx + dx, hy + dy) for dx, dy, dz, p in plan_of(env.social).cells if p == "door")
     env.social.seen_laid = set()                             # (never seen laid: stood on since it was laid)
     env.a.x, env.a.y = door
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert "door" in env.obs["self"]["standing_on"]
     plan = plan_of(env.social)
     assert not [c for c in plan.cells if not laid_by(env.obs, env.social, plan)(c)]

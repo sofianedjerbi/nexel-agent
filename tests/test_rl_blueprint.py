@@ -6,6 +6,7 @@ import json
 import pytest
 
 from nexel_agent.rl import architect, blueprint, judge
+from nexel_agent.rl.stream import look
 
 GOOD = """
 #####
@@ -92,12 +93,12 @@ def test_a_drawn_home_is_laid_by_building_alone_and_judged_as_drawn(grid):
     env.social.plan = drawn(rows)
     env.a.inventory.clear()
     env.a.inventory.update(Counter("stone_wall" if p == "wall" else p for _, _, p in blueprint.pieces(rows)))
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     for _ in range(400):
         if not env.encoded()["mask"][idx("build")]:
             break
         env.step(idx("build"))
-    if "roofs" not in env.sim.observe(env.a):
+    if "roofs" not in env.look():
         pytest.skip("the game's observation shows no roofs yet (sofianedjerbi/nexel-worlds#45)")
     hx, hy = env.social.home
     px, py = blueprint.inside_point(rows)
@@ -115,7 +116,7 @@ def test_live_a_home_not_begun_waits_for_its_drawing_and_keeps_it(tmp_path):
     from nexel_agent.rl.core import SimEnv
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
-    obs = env.sim.observe(env.a)
+    obs = env.look()
     social, stats = SimpleNamespace(home=None, plan=None), {}
     d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
     assert not d.holds(social, False, obs)                                # (not building: no drawing)
@@ -136,7 +137,7 @@ def test_live_a_drawing_short_of_full_marks_leaves_the_hut(tmp_path):
     env.reset(5)
     social = SimpleNamespace(home=None, plan=None)
     d = architect.Drafting(lambda msgs: "```\n#####\n#...#\n#####\n```", tmp_path / "plan.json", "")
-    while d.holds(social, True, env.sim.observe(env.a)):
+    while d.holds(social, True, env.look()):
         time.sleep(0.01)
     assert social.plan is None and not (tmp_path / "plan.json").exists() and d.last["grade"] < d.last["of"]
 

@@ -14,6 +14,19 @@ from nexel_worlds.server import RULES_TABLE
 pytestmark = pytest.mark.skipif("view" not in RULES_TABLE, reason="the game's agent socket does not stream yet (#624)")
 
 
+AGENT_ONLY = ("view", "lead", "legend", "chars", "height_chars", "ores_seen", "stairs")   # (rules.py FOR_AGENTS)
+
+
+def drawn(grid):
+    """The game's grid as the agent draws the same things (rl/chars.py): each tile by the game's name for it; the rest
+    (itself, a person, a body, items lying there, running water) as the game drew them. (No bed in these scenes: the
+    game's bed_w was '$', the items' char.)"""
+    from nexel_agent.rl import chars
+    name = {c: t["name"] for c, t in RULES_TABLE["tiles"].items()}
+    keep = {chars.YOU, chars.AGENT, chars.ITEMS, chars.WATER, *chars.BODIES.values()}
+    return ["".join(c if c in keep or c not in name else chars.ch(name[c]) for c in row) for row in grid]
+
+
 def stream(gs, a, ops):
     """`ops` on an agent socket of `a` (after its hello), a tick sent after them -> every message it got."""
     got = []
@@ -92,7 +105,8 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     assert all(obs.get(k) for k in ("heights", "roofs", "built", "items", "signs")) and {e["kind"] for e in obs["entities"]} == {"agent", "chicken"}
     assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
     assert "E" in obs["self"]["jump_up"], obs["self"]       # (the step east: a way up the game tells)
-    for k in ("grid", "heights", "roofs", "built", "legend", "items", "ores"):
+    assert mine["grid"] == drawn(obs["grid"]), (mine["grid"], obs["grid"])
+    for k in ("heights", "roofs", "built", "items", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     assert mine["signs"] == obs["signs"], (mine["signs"], obs["signs"])
     assert [s["text"] for s in obs["signs"]] == ["well east", "keep out"], obs["signs"]
@@ -104,11 +118,15 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     e1, e2 = encode(mine), encode(obs)
     assert e1.keys() == e2.keys() and all(np.array_equal(e1[k], e2[k]) for k in e1), [k for k in e1 if not np.array_equal(e1[k], e2[k])]
     assert np.array_equal(legal(mine), legal(obs))
+    bare = View({k: x for k, x in hello["rules"].items() if k not in AGENT_ONLY})     # (the game's agent-only rules gone,
+    bare.set_region(v.region)                                                    #  nexel-worlds #643: the same view)
+    bare.tick = v.tick
+    assert bare.view(a.id, {k: x for k, x in obs["self"].items() if k not in ("step_up", "jump_up", "sheltered")}, obs["events"]) == mine
     gs.sim.close()
 
 
 def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
-    """--view stream (rl/live.py): StreamGame over a real server's socket, its observe() the stream's view, equal to
+    """The live body's view (rl/live.py): StreamGame over a real server's socket, its observe() the stream's view, equal to
     the game's own observe of the same body, the encode and the mask with it."""
     import socket
 
@@ -151,7 +169,7 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
             assert game.regions == 2 and built[0]["built"] == built[1]["built"], (game.regions, built[0].get("built"))
             await game.request("dev_teleport", x=a.x + 200, y=a.y + 200, z=0)   # (a respawn far off: the watch moves)
             moved = await game.observe(), gs.sim.observe(a, consume_events=False)
-            assert game.fallbacks == 0
+            assert game.late == 0
             return first, built, moved
         finally:
             await game.__aexit__(None, None, None)
@@ -162,7 +180,8 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
 def same(mine, obs):
     from nexel_agent.rl.actions import legal
     from nexel_agent.rl.encode import encode
-    for k in ("grid", "heights", "roofs", "built", "legend", "entities", "items", "signs", "ores"):
+    assert mine["grid"] == drawn(obs["grid"]), (mine["grid"], obs["grid"])
+    for k in ("heights", "roofs", "built", "entities", "items", "signs", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "sheltered", "hp", "inventory"):
         assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
@@ -172,3 +191,32 @@ def same(mine, obs):
     e1, e2 = encode(mine), encode(obs)
     bad = {k: np.flatnonzero(np.asarray(e1[k] != e2[k]).ravel()).tolist()[:10] for k in e1 if not np.array_equal(e1[k], e2[k])}
     assert not bad and np.array_equal(legal(mine), legal(obs)), (bad, mine["tick"], obs["tick"], mine["time"], obs["time"])
+
+
+def test_the_training_env_sees_what_the_game_would_show_it(tmp_path):
+    """SimEnv's view (rl/stream.py SimSight: a page's region and tick made in-process) is the game's own, field for field,
+    through random play: digging, placing, walking off its region. (A built cell dug away that the game's floors keep,
+    nexel-worlds #647, is told by the region and not by observe: such steps are left out.)"""
+    from nexel_worlds.gen import LOW
+
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.encode import encode, legal
+    same_steps = 0
+    for seed in (1, 2):
+        env = SimEnv()
+        env.reset(seed)
+        rng = np.random.default_rng(seed)
+        for step in range(80):
+            env.step(int(rng.choice(np.flatnonzero(env.encoded()["mask"]))))
+            s, a = env.sim, env.a
+            if any(not (s.world.col(x, y) >> (z - LOW) & 1) for x, y, z, *_ in s.floors.within(a.x - 26, a.y - 26, 53, 53)):
+                continue
+            mine, obs = env.look(), s.observe(a, consume_events=False)
+            assert mine["grid"] == drawn(obs["grid"]), (seed, step, mine["grid"], obs["grid"])
+            for k in ("heights", "roofs", "built", "entities", "items", "signs", "ores"):
+                assert mine.get(k) == obs.get(k), (seed, step, k, mine.get(k), obs.get(k))
+            e1, e2 = encode(mine), encode(obs)
+            assert all(np.array_equal(e1[k], e2[k]) for k in e1), (seed, step, [k for k in e1 if not np.array_equal(e1[k], e2[k])])
+            assert np.array_equal(legal(mine), legal(obs)), (seed, step)
+            same_steps += 1
+    assert same_steps >= 120, same_steps

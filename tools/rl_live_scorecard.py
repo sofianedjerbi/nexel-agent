@@ -56,7 +56,6 @@ def main():
     ap.add_argument("--policy", default="", help="another body's weights (default: the shipped models/rook.npz)")
     ap.add_argument("--model-url", default=None, help="the words and the planner (default: the player's own); \"\" for none")
     ap.add_argument("--no-visitors", action="store_true")
-    ap.add_argument("--view", default="observe", choices=("observe", "stream"), help="the player's view (rl/stream.py, #211)")
     a = ap.parse_args()
     if a.port == 7777:
         sys.exit("never on :7777: that is the live world (#16)")
@@ -78,7 +77,6 @@ def main():
                "--minutes", str(a.minutes), "--log", str(logs / "rl.jsonl"), "--memory", str(logs / "memory.json"),
                "--brain", str(a.port + 1)]          # (brain.jsonl beside rl.jsonl: the replay for tools/brain/index.html)
         cmd += ["--policy", a.policy] if a.policy else []
-        cmd += ["--view", a.view]
         if a.persona:                                       # (a roster name, or the words themselves)
             roster = {p["name"]: p["persona"] for p in json.loads((ROOT / "src" / "nexel_agent" / "personas.json").read_text())}
             cmd += ["--persona", roster.get(a.persona, a.persona)]
