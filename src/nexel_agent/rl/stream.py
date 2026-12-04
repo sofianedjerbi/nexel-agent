@@ -209,7 +209,8 @@ class StreamGame:
         from nexel_worlds.client import Client
         self.client, self.view, self.tick, self.watching = Client(url), None, None, None
         self.fallbacks = 0                               # (observes answered by the game's own view: no tick in time)
-        self.held, self.stale, self.regions = None, True, 0   # (the region kept; a land change told since; regions asked)
+        self.held, self.stale, self.regions, self.observes = None, True, 0, 0   # (the region kept; a land change told
+        #                                                                          since; regions asked; observes made)
         self.fresh = asyncio.Event()
         self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
 
@@ -250,6 +251,7 @@ class StreamGame:
         return r
 
     async def observe(self) -> dict:
+        self.observes += 1
         obs = await self.client.observe()
         me = obs["self"]
         r = self.view.r

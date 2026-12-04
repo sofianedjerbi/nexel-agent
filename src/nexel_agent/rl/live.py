@@ -292,6 +292,9 @@ class LiveBody:
         if self.mind:
             s["mind"] = dict(self.mind.stats, goal=[self.mind.goal.kind, self.mind.goal.item, self.mind.goal.person],
                              allies=sorted(n for n, r in self.mind.relations.items() if r.get("ally")), aims=self.mind.aims)
+        if hasattr(getattr(self, "game", None), "fallbacks"):    # (--view stream: how its view was made, #211)
+            g = self.game
+            s["view"] = {"observes": g.observes, "regions": g.regions, "fallbacks": g.fallbacks}
         s["fail_pct"] = round(100 * s["fails"] / max(1, s["acts"]), 1)
         s["idle_pct"] = round(100 * s["idle"] / max(1, s["decisions"]), 1)
         return {"t": time.time(), **s, "reactions": self.reactions, "fails_by": self.fails_by,
