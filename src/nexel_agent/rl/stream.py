@@ -13,6 +13,8 @@ when the agent moves or the land changes (a dig, a placing, water running), and 
 import asyncio
 import json
 
+from nexel_worlds.sim.hearing import LAND
+
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 
 try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
@@ -200,11 +202,14 @@ class StreamGame:
     hello's rules, a region round it and the newest tick of a watch on it. Everything else is the client's."""
 
     TICK_S = 2.0                                    # (the longest it waits for a tick after a watch: ticks come at 5 Hz or more)
+    SLACK = 8                                       # (a region is asked this much wider than need(), and kept while it covers
+    #                                                  need() and no change of the land in it was told: one region a walk of 8)
 
     def __init__(self, url: str):
         from nexel_worlds.client import Client
         self.client, self.view, self.tick, self.watching = Client(url), None, None, None
         self.fallbacks = 0                               # (observes answered by the game's own view: no tick in time)
+        self.held, self.stale, self.regions = None, True, 0   # (the region kept; a land change told since; regions asked)
         self.fresh = asyncio.Event()
         self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
 
@@ -227,6 +232,9 @@ class StreamGame:
                     self.tick = msg
                     self.fresh.set()
                     continue
+                if msg.get("type") == "resync" or (msg.get("type") == "event" and (msg.get("ev") or {}).get("type") in LAND):
+                    self.stale = True                    # (the land changed round it, or the game says its picture may be
+                    continue                             #  behind: the next observe asks its region again)
                 fut = c.pending.pop(msg.get("id"), None)
                 if fut and not fut.done():
                     fut.set_result(msg)
@@ -264,7 +272,14 @@ class StreamGame:
         if at is None:                                   # (not in its own watch's tick: the same)
             self.fallbacks += 1
             return obs
-        self.view.set_region(await self.client.request("region", **self.view.need(at["x"], at["y"])))
+        need = self.view.need(at["x"], at["y"])
+        h = self.held
+        if self.stale or h is None or not (h["x"] <= need["x"] and h["y"] <= need["y"] and need["x"] + need["w"] <= h["x"] + h["w"]
+                                            and need["y"] + need["h"] <= h["y"] + h["h"]):
+            k = self.SLACK
+            self.held, self.stale = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False
+            self.view.set_region(await self.client.request("region", **self.held))   # (a change told while it comes: asked again)
+            self.regions += 1
         self.view.tick = t
         own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
         return self.view.view(me["id"], own, obs["events"])

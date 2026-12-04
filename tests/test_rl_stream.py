@@ -139,10 +139,20 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
             await game.hello("Ash", "tok")
             a = next(x for x in gs.sim.agents.values() if x.name == "Ash")
             first = await game.observe(), gs.sim.observe(a, consume_events=False)
+            await game.observe()
+            assert game.regions == 1                     # (nothing changed, it has not moved: the region kept)
+            lv = gs.sim.height(a)
+            for h in (1, 2):
+                gs.sim.set_block(a.x + 1, a.y, lv + h, "plank")   # (the land changes beside it: told as events)
+            tick = gs.sim.tick
+            while gs.sim.tick <= tick + 1:               # (the change's events sent: a tick after it, by the world's ticks)
+                await asyncio.sleep(0)
+            built = await game.observe(), gs.sim.observe(a, consume_events=False)
+            assert game.regions == 2 and built[0]["built"] == built[1]["built"], (game.regions, built[0].get("built"))
             await game.request("dev_teleport", x=a.x + 200, y=a.y + 200, z=0)   # (a respawn far off: the watch moves)
             moved = await game.observe(), gs.sim.observe(a, consume_events=False)
             assert game.fallbacks == 0
-            return first, moved
+            return first, built, moved
         finally:
             await game.__aexit__(None, None, None)
     for mine, obs in asyncio.run(go()):
