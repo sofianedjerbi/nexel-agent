@@ -31,3 +31,13 @@ def test_a_tile_with_nothing_solid_on_it_is_kept():
     c = Fake({(5, 5): "grass+flower"})
     asyncio.run(V.put(c, {"tree": True, "flower": False}, 5, 5))
     assert c.at == (5, 5)
+
+
+def test_its_own_asks_are_read_from_its_memory_not_guessed_from_its_words(tmp_path):
+    """#209: the visitor counted 'rock gives stone' as an ask and missed the fiber asks; its memory keeps them."""
+    import json
+
+    import rl_live_scorecard as S
+    (tmp_path / "memory.json").write_text(json.dumps({"people": {"Mira": {"record": {
+        "you asked them for fiber": 51, "asked you for wood": 2, "you asked them for stone": 1}}}}))
+    assert S.own_asks(tmp_path) == 52 and S.own_asks(tmp_path / "none") == 0
