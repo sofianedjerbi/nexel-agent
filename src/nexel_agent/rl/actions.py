@@ -8,12 +8,14 @@ names what the goal needs - the "how" of one action. Only numpy (it runs in the 
 import numpy as np
 
 from nexel_worlds.sim.bodies import in_reach, reach_of
-from nexel_worlds.sim.constants import FOOD_MAX, VIEW_R
+from nexel_worlds.sim.constants import FOOD_MAX
+from .chars import VIEW_R
 from nexel_worlds.sim.entities import CREATURES
-from nexel_worlds.sim.observe import HIGH, ITEMS, LOW, WATER, YOU, height_char
+from .chars import HIGH, ITEMS, LOW, WATER, YOU, height_char
 from . import bed, ring, vocab, works
 from .facts import short
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
+from . import chars
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
 
 DIRS = ("N", "E", "S", "W")
@@ -23,9 +25,9 @@ CRAFT = tuple(RECIPES)
 EAT = tuple(FOOD)
 FARM = ("chicken", "cow", "chick", "calf")
 WEAR_ORDER = tuple(sorted(WEAR, key=lambda w: (-ARMOR.get(w, 0), w)))
-GROUND_CH = {g.char for g in GROUNDS} | {WATER, ITEMS, YOU}       # (a tile with nothing standing on it)
-SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"} - {ITEMS}    # ("$": bed_w, or items on bare ground)
-BLOCK_NAME = {b.char: b.name for b in BLOCKS}
+GROUND_CH = {chars.ch(g.name) for g in GROUNDS} | {WATER, ITEMS, YOU}       # (a tile with nothing standing on it)
+SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}
+BLOCK_NAME = {chars.ch(b.name): b.name for b in BLOCKS}
 
 
 def _actions():
@@ -229,8 +231,8 @@ def within(obs, e, kind, *how) -> bool:
     return in_reach(e["dx"], e["dy"], dz_of(obs, e), reach_of(kind, *how))
 
 
-_TOOL_OF = {b.char: b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
-_NEEDS = {b.char: b.needs_tool for b in BLOCKS if b.needs_tool}
+_TOOL_OF = {chars.ch(b.name): b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
+_NEEDS = {chars.ch(b.name): b.needs_tool for b in BLOCKS if b.needs_tool}
 
 
 def tool_for(obs, d=None) -> str | None:

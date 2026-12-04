@@ -10,8 +10,10 @@ import random
 from pathlib import Path
 
 from nexel_worlds.sim import Simulation
-from nexel_worlds.sim.constants import DAY_TICKS, FOOD_MAX, VIEW_R
+from nexel_worlds.sim.constants import DAY_TICKS, FOOD_MAX
+from .chars import VIEW_R
 from . import facts, judge, starts
+from .stream import SimSight
 from .achieve import HOSTILE, Ledger
 from nexel_worlds.tiles import DIRS
 from .actions import RING_I
@@ -65,6 +67,7 @@ class SimEnv:
         world = self.live_seed if self.live_seed >= 0 and rng.random() * 100 < self.live_pct else seed
         self.sim = Simulation(Path(":memory:"), seed=world)
         self.a = self.sim.login("Learner", "rl-token")
+        self.sight = SimSight(self.sim, self.a)         # (what it sees: what a page of its would be told, rl/stream.py)
         self.a.hunger, self.a.sat = rng.randint(FOOD_START, FOOD_MAX), 0.0     # (rarely full, as a player found mid-game)
         if self.roam:
             starts.somewhere(self.sim, self.a, rng)
@@ -102,8 +105,12 @@ class SimEnv:
         self.marks = Milestones(self.sim, self.a)
         self.just_hit = False
         self.reactions = {}
-        self.obs = self.sim.observe(self.a)
+        self.obs = self.look()
         return self.encoded()
+
+    def look(self) -> dict:
+        """Its view now, made by it from what a player's page is told (rl/stream.py): the game draws none (#236)."""
+        return self.sight.observe()
 
     def encoded(self):
         goal = self.goals.goal if self.goals else None
@@ -168,7 +175,7 @@ class SimEnv:
                 break                                   # someone came into view
         r, made = 0.0, {}
         self.last_ok = 0.0
-        self.obs = sim.observe(a)
+        self.obs = self.look()
         self.social.see(self.obs)
         made.update(self.social.got_now)                 # (given: not collected)
         for k, n in self.taken.items():                  # (taken from a fallen person's pack: not collected either)

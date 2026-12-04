@@ -1,28 +1,35 @@
-"""The agent's view made from the world's stream (#211, nexel-worlds #624), as a screen's player makes theirs: the rules
-in the hello, the land in a `region`, the bodies and the items in the ticks of a `watch`. What it builds is observe()'s
-dict, field for field, so encode() and legal() read it unchanged; observe() is the reference it is tested against
-(tests/test_rl_stream.py). What only the game knows of the body itself (its health, its pack, what it can do now) stays
-observe()'s `self`. step_up, jump_up and sheltered are the server's own code over the regions sent (stream_land.py,
-nexel-worlds #635), where the game has it; observe()'s on an older one.
+"""The agent's view, made by the agent from what a player's page is told (#211, #236; nexel-worlds #624, #643): the
+rules in the hello, the land in a `region`, the bodies and the items in the ticks of a `watch`, its own body from the
+game's answer about it. The game draws nothing for it: how each thing is drawn is the agent's own (rl/chars.py), the
+same 21 x 21 grid and fields the policy learned (rl/encode.py), so a body trained before reads it unchanged.
 
-The game's own values (the view's reach, the chars, the heights' chars, the lowest height, the stairs' kind, each
-structure's footprint) are read from the hello's rules, not the game's code; a column is decoded as the region sends it
-(cells.col_runs). The view is a snapshot of the last region and tick: whoever drives it asks a region again (need())
-when the agent moves or the land changes (a dig, a placing, water running), and watches the same rectangle."""
+The live body makes it from the stream (StreamGame); the training env from the same facts made in-process by the
+game's own code for a page (SimSight: views.py region, entities_in, items_in, signs_near). step_up, jump_up and
+sheltered are the server's own code over the regions sent (stream_land.py, nexel-worlds #635), where the game has it.
+
+What the agent reads of the game: the tiles' names, which are ground, and each structure's footprint (rules
+`tiles`), the lowest height (`low`). A column is decoded as the region sends it (cells.col_runs). The view is a
+snapshot of the last region and tick: a region is kept while it covers what the view needs and no change of the land
+in it was told (ask()), and the watch is the view's own square."""
 
 import asyncio
 import json
+import time
 
 from nexel_worlds.sim.hearing import LAND
 
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
+
+from . import chars
 
 try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
     from nexel_worlds.stream_land import ROUND, StreamLand
 except ImportError:                             # (an older game: observe's own, below)
     ROUND, StreamLand = 0, None
 
-AGENT = "P"                                     # (another player's char, until the rules name it: the legend's)
+PARTS = ("part", "flat_part")
+ROWS, BY_TILE, LISTED = ("rows", "ground", "stones", "levels"), ("cols", "mats", "ores", "stood"), ("floors", "water")   # (a
+#  region's land, by how it is sent: views.py region)                   # (a structure's tiles but its anchor: drawn as the structure)
 
 
 class View:
@@ -30,17 +37,80 @@ class View:
     last tick). view(self_obs) -> observe()'s dict."""
 
     def __init__(self, rules: dict):
-        self.rules, self.r = rules, rules["view"]
-        ch = rules["chars"]
-        self.you, self.items_ch, self.water_ch, self.bodies = ch["you"], ch["items"], ch["water"], ch["bodies"]
+        self.rules, self.r = rules, chars.VIEW_R
         self.names = {c: t.get("name") for c, t in rules["tiles"].items()}
         self.ground = {c for c, t in rules["tiles"].items() if t.get("ground")}
         self.region, self.tick = None, None
-        self.land = StreamLand() if StreamLand else None
-        self.low, self.stairs = rules["low"], rules["stairs"]
-        self.hlow, self.hhigh = rules["height_chars"]["low"], rules["height_chars"]["high"]
-        self.agent = ch.get("agent", AGENT)
+        self.land = None
+        self.low = rules["low"]
         self.foot = {t["name"]: tuple(t["foot"]) for t in rules["tiles"].values() if t.get("foot")}
+        self.held, self.stale, self.dirty = None, True, set()   # (the region held; it must be asked whole again; the
+        #                                                            tiles of it the land changed on since)
+
+    SLACK = 8                                           # (a region is asked this much wider than need(): one region a walk of 8)
+
+    def ask(self, x, y) -> tuple[dict, bool] | None:
+        """What to ask the game for, the agent at (x, y): (rect, True) a whole region (the one held does not cover its
+        view, or the game said its picture may be behind); (rect, False) the tiles of it the land changed on, to
+        patch() in, as a page keeps its land true; None: the one held is true."""
+        need = self.need(x, y)
+        if not self.stale and self.covers(x, y):
+            if not self.dirty:
+                return None
+            xs, ys = [c[0] for c in self.dirty], [c[1] for c in self.dirty]
+            self.dirty = set()
+            return {"x": min(xs), "y": min(ys), "w": max(xs) - min(xs) + 1, "h": max(ys) - min(ys) + 1}, False
+        k = self.SLACK
+        self.held, self.stale, self.dirty = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False, set()
+        return self.held, True
+
+    def covers(self, x, y) -> bool:
+        """Does the region held cover what the view needs, the agent at (x, y)?"""
+        need, h = self.need(x, y), self.held
+        return h is not None and h["x"] <= need["x"] and h["y"] <= need["y"] \
+            and need["x"] + need["w"] <= h["x"] + h["w"] and need["y"] + need["h"] <= h["y"] + h["h"]
+
+    def told(self, ev: dict):
+        """An event: a change of the land in the region held marks its tiles, and those beside them (an ore shows
+        where a side of it is open), to be asked again (ask())."""
+        h = self.held
+        if ev.get("type") not in LAND or h is None:
+            return
+        cells = (ev.get("cells") or ()) if ev["type"] == "water" else [(ev.get("x"), ev.get("y"))]
+        for c in cells:
+            if c[0] is None:
+                continue
+            for x in (c[0] - 1, c[0], c[0] + 1):
+                for y in (c[1] - 1, c[1], c[1] + 1):
+                    if h["x"] <= x < h["x"] + h["w"] and h["y"] <= y < h["y"] + h["h"]:
+                        self.dirty.add((x, y))
+
+    def patch(self, sub: dict):
+        """A region of some of the held one's tiles (ask()), put in place of what it said of them."""
+        g, w = self.region, self.region["w"]
+        ox, oy, sw = sub["x"] - g["x"], sub["y"] - g["y"], sub["w"]
+        at = lambda k: (oy + int(k) // sw) * w + ox + int(k) % sw        # noqa: E731  (its tile's index in the held one)
+        inside = {(oy + j) * w + ox + i for j in range(sub["h"]) for i in range(sw)}
+        for f in ROWS:                                   # (a char per tile, a string per row)
+            for j, part in enumerate(sub[f]):
+                row = g[f][oy + j]
+                g[f][oy + j] = row[:ox] + part + row[ox + sw:]
+        for f in BY_TILE:                                # ({tile's index: what is so of it})
+            g[f] = {**{k: v for k, v in (g.get(f) or {}).items() if int(k) not in inside},
+                    **{str(at(k)): v for k, v in (sub.get(f) or {}).items()}}
+        for f in LISTED:                                 # ([tile's index, ...])
+            g[f] = [e for e in g.get(f) or [] if e[0] not in inside] + [[at(e[0]), *e[1:]] for e in sub.get(f) or []]
+        self.set_region(g)
+
+    def watch(self, x, y) -> dict:
+        """The rectangle it watches, the agent at (x, y): the region held less ROUND round it (the game tells an agent's
+        socket the land's changes as far as ROUND round what it watches, server.py: so every change in the region held
+        is told), or, before a region covers it, its view and SLACK round it (the region it is about to ask, less ROUND)."""
+        h = self.held
+        if h is not None and self.covers(x, y):
+            return {"x": h["x"] + ROUND, "y": h["y"] + ROUND, "w": h["w"] - 2 * ROUND, "h": h["h"] - 2 * ROUND}
+        r = self.r + self.SLACK
+        return {"x": x - r, "y": y - r, "w": 2 * r + 1, "h": 2 * r + 1}
 
     def need(self, x, y) -> dict:
         """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
@@ -49,10 +119,6 @@ class View:
         pad = ROUND                                      # (a shelter is searched this far round: stream_land.py)
         r, west, south = self.r, max(pw, pad), max(ph, pad)
         return {"x": x - r - west, "y": y - r - pad, "w": 2 * r + 1 + west + pad, "h": 2 * r + 1 + pad + south}
-
-    def height_char(self, lv: int) -> str:
-        """The heights' char (observe.py height_char, with the rules' ends)."""
-        return str(lv) if 0 <= lv <= 9 else chr(55 + min(lv, self.hhigh)) if lv > 9 else chr(96 - max(lv, self.hlow))
 
     def structure_at(self, x, y):
         """The anchor of the structure a part tile belongs to (tiles.structure_at, with the rules' footprints)."""
@@ -71,12 +137,15 @@ class View:
             raise KeyError(f"({x}, {y}) is outside the region")
         return j * g["w"] + i, i, j
 
-    def char(self, x, y) -> str:
+    def name(self, x, y) -> str:
+        """What the region says stands on the tile, or its ground: the game's name for it."""
         k, i, j = self._i(x, y)
-        return self.region["rows"][j][i]
+        c = self.region["rows"][j][i]
+        return self.names.get(c, c)
 
     def block(self, x, y) -> str:
-        c = self.char(x, y)
+        k, i, j = self._i(x, y)
+        c = self.region["rows"][j][i]
         return "none" if c in self.ground else self.names.get(c, c)
 
     def land_col(self, x, y) -> int:
@@ -100,7 +169,7 @@ class View:
         if not inside and max(lv, col_top(self.land_col(x, y))) != lv:
             return None
         z = lv
-        while (cell := col.get(z)) is not None and cell[0] != self.stairs:
+        while (cell := col.get(z)) is not None and cell[0] != chars.STAIRS:
             z -= 1
         return z + 1 if z < lv else None
 
@@ -111,8 +180,9 @@ class View:
         for k, z, kind, thing in g.get("floors") or []:
             self.floors.setdefault(k, {})[z] = (kind, thing)
         self.water = {k for k, *_ in g.get("water") or []}
-        if self.land is not None:
-            self.land.add(g)
+        if StreamLand is not None:                      # (a copy of this region alone: it covers all the view asks of it, and
+            self.land = StreamLand()                    #  StreamLand.add keeps an older region's built cells a newer one has
+            self.land.add(g)                            #  not, nexel-worlds #648)
 
     def climbs(self, x, y, z) -> dict:
         """step_up, jump_up and sheltered from the land sent (the server's code: stream_land.py), or none (observe's stand)."""
@@ -133,9 +203,9 @@ class View:
         beasts = [e for e in t["entities"] if e.get("kind") != "agent" and near(e)]
         at = {}
         for e in people:
-            at[(e["x"], e["y"])] = self.agent
+            at[(e["x"], e["y"])] = chars.AGENT
         for e in beasts:
-            at.setdefault((e["x"], e["y"]), self.bodies.get(e["kind"], "?"))
+            at.setdefault((e["x"], e["y"]), chars.BODIES.get(e["kind"], chars.UNKNOWN))
         ents = [{"id": e["id"], "kind": "agent", "name": e.get("name"), "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz,
                  "hp": e.get("hp"), "holding": e.get("weapon") or "nothing", "doing": e.get("doing") or "idle"} for e in people]
         ents += [{"id": e["id"], "kind": e["kind"], "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz, "hp": e.get("hp"),
@@ -148,39 +218,39 @@ class View:
             row = []
             for x in xs:
                 if (x, y) == (mx, my):
-                    c = self.you
+                    c = chars.YOU
                 elif (x, y) in at:
                     c = at[(x, y)]
                 else:
-                    c = self.char(x, y)
-                    if c in "Zz":                           # (the rest of a structure shows as the structure)
+                    n = self.name(x, y)
+                    if n in PARTS:                          # (the rest of a structure shows as the structure)
                         hit = self.structure_at(x, y)
-                        c = self.char(*hit[:2]) if hit else c
+                        n = self.name(*hit[:2]) if hit else n
+                    c = chars.ch(n)
                     if self.block(x, y) == "none" and (x, y) in piles:
-                        c = self.items_ch
+                        c = chars.ITEMS
                     elif self.block(x, y) == "none" and self._i(x, y)[0] in self.water:
-                        c = self.water_ch
+                        c = chars.WATER
                 used.add(c)
                 row.append(c)
             grid.append("".join(row))
         inside = bool(self.land_col(mx, my) >> (mz - self.low + 1))
-        heights = ["".join(self.height_char(col_floor(self.col(x, y)) if inside else max(col_floor(self.col(x, y)), col_top(self.land_col(x, y))))
+        heights = ["".join(chars.height_char(col_floor(self.col(x, y)) if inside else max(col_floor(self.col(x, y)), col_top(self.land_col(x, y))))
                            for x in xs) for y in ys]
         roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
-        built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else self.height_char(lo) for x in xs) for y in ys]
+        built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else chars.height_char(lo) for x in xs) for y in ys]
         items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
                        key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         signs = [{"dx": x - mx, "dy": y - my, "kind": self.block(x, y), "text": text}     # (in the watch's ticks, its own
                  for x, y, text in t.get("signs") or [] if abs(x - mx) <= R and abs(y - my) <= R]   #  view only: #633)
         signs.sort(key=lambda e: (abs(e["dx"]) + abs(e["dy"]), e["dy"], e["dx"]))   # (observe's order before its cap, #624)
-        o = self.rules["ores_seen"]
+        o = chars.ORES_SEEN
         ores = []
         for k, zs in (self.region.get("ores") or {}).items():
             x, y = self.region["x"] + int(k) % self.region["w"], self.region["y"] + int(k) // self.region["w"]
             if abs(x - mx) <= o["r"] and abs(y - my) <= o["r"]:
                 ores += [{"dx": x - mx, "dy": y - my, "z": int(z), "ore": ore} for z, ore in zs.items() if mz - o["below"] <= int(z) <= mz + o["above"]]
         ores.sort(key=lambda e: (abs(e["dx"]) + abs(e["dy"]) + abs(e["z"] - mz)))
-        legend = self.rules["legend"]
         return {
             "tick": t["tick"], "time": t["time"],
             "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside, **self.climbs(mx, my, mz),
@@ -189,7 +259,7 @@ class View:
             **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
             **({"roofs": roofs} if any(set(r) - {"0"} for r in roofs) else {}),
             **({"built": built} if any(set(b) - {"-"} for b in built) else {}),
-            "legend": {c: legend[c] for c in sorted(used) if c in legend},
+            "legend": {c: chars.LEGEND[c] for c in sorted(used) if c in chars.LEGEND},
             "entities": ents[:20], "items": items[:15], "signs": signs[:10],
             **({"ores": ores[:10]} if ores else {}),
             "events": list(events),
@@ -197,20 +267,20 @@ class View:
 
 
 class StreamGame:
-    """The game's client (nexel_worlds.client.Client), whose observe() is the view made from the stream (--view stream,
-    #211): its own body's fields from the game's observe (#624: what only the game knows of it), the rest from the
-    hello's rules, a region round it and the newest tick of a watch on it. Everything else is the client's."""
+    """The game's client (nexel_worlds.client.Client) whose observe() is the agent's own view (View), made from what a
+    page is told: the hello's rules, a region round it and the newest tick of a watch on it, its own body from the
+    game's `me` (observe()'s `self` on a game that has no `me` yet, nexel-worlds #643: its grid is never read).
+    Everything else is the client's."""
 
     TICK_S = 2.0                                    # (the longest it waits for a tick after a watch: ticks come at 5 Hz or more)
-    SLACK = 8                                       # (a region is asked this much wider than need(), and kept while it covers
-    #                                                  need() and no change of the land in it was told: one region a walk of 8)
+    STALL_S = 60.0                                  # (the longest it waits for one at all, the watch asked again each TICK_S:
+    #                                                  a save, a flood the socket's queue dropped ticks of, then the game is gone)
 
     def __init__(self, url: str):
         from nexel_worlds.client import Client
         self.client, self.view, self.tick, self.watching = Client(url), None, None, None
-        self.fallbacks = 0                               # (observes answered by the game's own view: no tick in time)
-        self.held, self.stale, self.regions, self.observes = None, True, 0, 0   # (the region kept; a land change told
-        #                                                                          since; regions asked; observes made)
+        self.late = 0                                    # (views that waited past TICK_S for a tick: the watch asked again)
+        self.regions, self.observes, self.has_me = 0, 0, True
         self.fresh = asyncio.Event()
         self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
 
@@ -233,9 +303,12 @@ class StreamGame:
                     self.tick = msg
                     self.fresh.set()
                     continue
-                if msg.get("type") == "resync" or (msg.get("type") == "event" and (msg.get("ev") or {}).get("type") in LAND):
-                    self.stale = True                    # (the land changed round it, or the game says its picture may be
-                    continue                             #  behind: the next observe asks its region again)
+                if msg.get("type") == "resync":           # (the game says its picture may be behind: the next view
+                    self.view.stale = True                #  asks its region again, whole)
+                    continue
+                if msg.get("type") == "event":
+                    self.view.told(msg.get("ev") or {})   # (the land changed round it)
+                    continue
                 fut = c.pending.pop(msg.get("id"), None)
                 if fut and not fut.done():
                     fut.set_result(msg)
@@ -250,38 +323,88 @@ class StreamGame:
         self.view = View(r["rules"])
         return r
 
+    async def me(self) -> tuple[dict, int, list]:
+        """Its own body as the game tells its player (`me`): (self, the tick it is of, the events it heard since)."""
+        if self.has_me:
+            r = await self.client.request("me")
+            if r.get("ok"):
+                me = r["me"]
+                return me["self"], me["tick"], me.get("events") or []
+            if r.get("error") != "unknown_op":
+                raise ConnectionError(f"me: {r.get('error')} {r.get('detail') or ''}")
+            self.has_me = False                          # (a game before nexel-worlds #643: observe's self)
+        obs = await self.client.observe()
+        return obs["self"], obs["tick"], obs["events"]
+
     async def observe(self) -> dict:
         self.observes += 1
-        obs = await self.client.observe()
-        me = obs["self"]
-        r = self.view.r
-        rect = {"x": me["x"] - r, "y": me["y"] - r, "w": 2 * r + 1, "h": 2 * r + 1}   # (its view only: a watch is a screen
-        if self.watching != rect:                        #  the game spawns out of sight of)
-            await self.client.request("watch", **rect)
-            self.watching, self.tick = rect, None         # (a tick before the watch's answer is of the old rectangle)
+        me, tick, events = await self.me()
+        t0, at, again = time.monotonic(), None, False
+        while at is None:
+            rect = self.view.watch(me["x"], me["y"])
+            if self.watching != rect or again:            # (a new square, or no tick came: the watch asked again)
+                await self.client.request("watch", **rect)
+                self.watching, self.tick = rect, None     # (a tick before the watch's answer is of the old rectangle)
 
-        async def newer():                               # (a tick as new as its own fields, of this rectangle)
-            while self.tick is None or self.tick["tick"] < obs["tick"]:
-                self.fresh.clear()
-                await self.fresh.wait()
-        try:
-            await asyncio.wait_for(newer(), self.TICK_S)
-        except TimeoutError:                             # (no tick in time: the game's own view, counted)
-            self.fallbacks += 1
-            return obs
-        t = self.tick
-        at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
-        if at is None:                                   # (not in its own watch's tick: the same)
-            self.fallbacks += 1
-            return obs
-        need = self.view.need(at["x"], at["y"])
-        h = self.held
-        if self.stale or h is None or not (h["x"] <= need["x"] and h["y"] <= need["y"] and need["x"] + need["w"] <= h["x"] + h["w"]
-                                            and need["y"] + need["h"] <= h["y"] + h["h"]):
-            k = self.SLACK
-            self.held, self.stale = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False
-            self.view.set_region(await self.client.request("region", **self.held))   # (a change told while it comes: asked again)
+            async def newer(tick=tick):                  # (a tick as new as its body's, of this rectangle)
+                while self.tick is None or self.tick["tick"] < tick:
+                    self.fresh.clear()
+                    await self.fresh.wait()
+            try:
+                await asyncio.wait_for(newer(), self.TICK_S)
+            except TimeoutError:
+                self.late += 1
+                again = True
+            else:
+                t, again = self.tick, False
+                at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
+                if at is None:                            # (it moved out of the square since: where it is now)
+                    me, tick, more = await self.me()
+                    events += more
+            if at is None and time.monotonic() - t0 > self.STALL_S:
+                raise ConnectionError(f"no tick of its own watch for {self.STALL_S:g} s: the game's stream stopped")
+        if (ask := self.view.ask(at["x"], at["y"])) is not None:
+            got = await self.client.request("region", **ask[0])    # (a change told while it comes: asked again)
+            self.view.set_region(got) if ask[1] else self.view.patch(got)
             self.regions += 1
-        self.view.tick = t
+        self.view.tick = t                               # (the tick it was found in: a newer one may not have it in view)
         own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
-        return self.view.view(me["id"], own, obs["events"])
+        return self.view.view(me["id"], own, events)
+
+
+class SimSight:
+    """The same view in-process, for the training env: the facts a page of the agent's would be told, made by the
+    game's own code for a page (views.py) over the sim, the region kept as StreamGame keeps it. Its body: observe()'s
+    `self` until the game has `me` in-process (nexel-worlds #643)."""
+
+    def __init__(self, sim, a, listen=True):
+        from nexel_worlds.server import RULES_TABLE
+        from nexel_worlds.views import Views
+        self.sim, self.a, self.view = sim, a, View(RULES_TABLE)
+        self.page = Views()
+        self.page.sim, self.page.players = sim, {self: a.id}
+        self.regions = 0
+        if listen:                                      # (a single look need not hear the land change)
+            sim.listeners.append(self.view.told)
+        else:
+            self.view.SLACK = 0
+
+    def observe(self) -> dict:
+        sim, a, page = self.sim, self.a, self.page
+        obs = sim.me(a) if hasattr(sim, "me") else sim.observe(a)    # (its body: the game's `me`, nexel-worlds #643)
+        me = obs["self"]
+        if (ask := self.view.ask(a.x, a.y)) is not None:
+            got = page.region(**ask[0])
+            self.view.set_region(got) if ask[1] else self.view.patch(got)
+            self.regions += 1
+        w = self.view.watch(a.x, a.y)
+        rect = (w["x"], w["y"], w["w"], w["h"])
+        self.view.tick = {"tick": sim.tick, "time": sim.clock(), "entities": page.entities_in(*rect),
+                          "items": page.items_in(*rect), "signs": page.signs_near(self)}
+        own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
+        return self.view.view(a.id, own, obs["events"])
+
+
+def look(sim, a) -> dict:
+    """One look of `a` at the sim, as SimSight makes it (a test, a scene: no region kept)."""
+    return SimSight(sim, a, listen=False).observe()

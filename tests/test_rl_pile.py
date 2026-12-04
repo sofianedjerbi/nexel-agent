@@ -4,6 +4,7 @@ showcase: killed by a mossback, Rook never went back for its pack). Not unasked,
 
 from nexel_agent.rl.actions import ACTIONS
 from nexel_agent.rl.core import SimEnv
+from nexel_agent.rl.stream import look
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
 
@@ -15,12 +16,12 @@ def test_killed_it_goes_back_where_it_fell_and_takes_its_things_up():
     a = env.a
     a.inventory.clear()
     a.inventory.update({"stone_block": 40, "wood": 12, "axe": 1})
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     env.social.see(env.obs)
     fell = (a.x, a.y)
     env.sim.kill_agent(a, "bitten", None)
     a.x, a.y = fell[0] + 9, fell[1] + 4                  # (woken a walk away: as at a bed, or the world's spawn)
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     env.social.see(env.obs)
     assert env.social.pile == fell and not a.inventory.get("stone_block")
     assert env.social.pile_items == {"stone_block": 40, "wood": 12, "axe": 1}

@@ -8,9 +8,9 @@ import time
 from collections import Counter, deque
 from itertools import groupby
 
-from nexel_worlds.sim.observe import ITEMS
+from .chars import ITEMS
 
-from .bed import is_bed, thing
+from .bed import thing
 from .facts import (HOSTILE, PILE_KINDS, Attack, Craft, Drop, Give, Say, Took, compass, counted, dist, events, ground,
                     handed, most, named, pack, people, plain, told)
 
@@ -35,8 +35,7 @@ def places(obs: dict, signs: dict) -> str:
         out.append(f"your spawn point {compass(sp[0] - x, sp[1] - y)}")
     legend = obs.get("legend") or {}
     grid = obs.get("grid") or []
-    seen = {thing(legend.get(ch, "")) for j, row in enumerate(grid) for i, ch in enumerate(row)       # ("$": bed_w, or
-            if ch != ITEMS or is_bed(obs, i - len(grid) // 2, j - len(grid) // 2, ch)}               # items lying there)
+    seen = {thing(legend.get(ch, "")) for row in grid for ch in row if ch != ITEMS}      # (items lying there: no thing in sight)
     sights = [s.replace("_", " ") for s in SIGHTS if s in seen]
     sights += dict.fromkeys(o["ore"].replace("_", " ") for o in obs.get("ores") or [])    # (the ore in the rock that shows, nearest first: observe's ores)
     if sights:

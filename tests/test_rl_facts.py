@@ -5,6 +5,7 @@ import math
 from nexel_agent.rl import facts as F
 from nexel_agent.rl.social import SocialMemory
 from nexel_agent.rl.voice import Now
+from nexel_agent.rl.stream import look
 
 
 def test_one_record_per_event_type():
@@ -66,7 +67,7 @@ def test_a_pile_on_the_ground_is_seen_by_the_body_and_the_words():
     sim, a = env.sim, env.a
     x, y = next((a.x + dx, a.y + dy) for dx in range(2, 8) for dy in range(-3, 4) if sim.world.block(a.x + dx, a.y + dy) == "none")
     sim.add_items(x, y, {"meat": 2})
-    obs = sim.observe(a)
+    obs = look(sim, a)
     assert F.ground(obs) == [(x - a.x, y - a.y, {"meat": 2})]
     assert (encode(obs)["grid"] == CHAR_ID["$"]).sum() == 1              # (the body sees a pile, not what it is)
     now = Now(a.name)

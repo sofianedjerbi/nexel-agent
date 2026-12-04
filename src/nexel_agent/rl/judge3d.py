@@ -235,7 +235,7 @@ def built(spec, seed=5, picks=800) -> dict:
     env.social.plan = of_structure(s)
     env.a.inventory.clear()
     env.a.inventory.update(kit)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     b = next(i for i, a in enumerate(ACTIONS) if a[0] == "build")
     n = 0
     for n in range(picks):

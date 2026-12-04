@@ -18,13 +18,14 @@ stay). Only numpy-free Python: it runs in the game's Python."""
 import math
 
 from nexel_worlds.sim.bodies import in_reach, reach_of
-from nexel_worlds.sim.constants import VIEW_R
-from nexel_worlds.sim.observe import WATER
+from .chars import VIEW_R
+from .chars import WATER
 from nexel_worlds.ores import ORE_OF, TIERS
 from nexel_worlds.tiles import BLOCKS, PICKED
 
 from . import works
 from .works import MAKES, WORKED
+from . import chars
 
 ASK_R = 4                 # an ask is said this near the person (as a player walks up to someone to ask)
 DEPTH = 4                 # a recipe chain this deep at most (pickaxe: workbench: wood)
@@ -32,9 +33,9 @@ DROPS = {}                # item: the chars of the blocks that drop it, or that 
 _BY_NAME = {b.name: b for b in BLOCKS}        # bush picked is a bare bush, dug for fibre: the most fibre away from swamps)
 for _b in BLOCKS:
     for _it in {**_b.drops, **(_BY_NAME[PICKED[_b.name][0]].drops if _b.name in PICKED else {})}:
-        DROPS.setdefault(_it, set()).add(_b.char)
-STATION_CH = {b.name: b.char for b in BLOCKS}
-NEEDS = {b.char: b.needs_tool for b in BLOCKS if b.needs_tool}     # (ore: no stone from it by hand)
+        DROPS.setdefault(_it, set()).add(chars.ch(_b.name))
+STATION_CH = {b.name: chars.ch(b.name) for b in BLOCKS}
+NEEDS = {chars.ch(b.name): b.needs_tool for b in BLOCKS if b.needs_tool}     # (ore: no stone from it by hand)
 
 
 LOOK = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))

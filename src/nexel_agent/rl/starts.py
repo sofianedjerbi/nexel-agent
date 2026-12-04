@@ -55,7 +55,9 @@ def with_a_home_begun(sim, a, rng):
     from .actions import GROUND_CH
     from .build import PLAN, site
     from .walls import HIGH
-    home = site(sim.observe(a), GROUND_CH - {"~", "$"})
+    from .chars import ITEMS, WATER
+    from .stream import SimSight
+    home = site(SimSight(sim, a, listen=False).observe(), GROUND_CH - {WATER, ITEMS})
     if home is None:
         return None
     hx, hy = home

@@ -7,7 +7,7 @@ completion (restarted with --serve when it does not). After each: a trial whose 
     python tools/trial_queue.py 0e3763a 6f841fc 6f841fc --out ../nexel-website/research/data/live.json \\
         --serve "$HOME/minish-rl/.venv/bin/python -m mlx_lm.server --model mlx-community/Qwen3-4B-Instruct-2507-4bit --port 8080"
 
-A version is a commit, or label=commit; label=commit:--view=stream passes extra scorecard arguments. One line of JSON a
+A version is a commit, or label=commit; label=commit:--minutes=10 passes extra scorecard arguments. One line of JSON a
 trial goes to --log (default rl_runs/trials.jsonl)."""
 
 import argparse
@@ -25,7 +25,7 @@ WORKTREES = Path.home() / "nexel" / "worktrees"
 
 
 def spec(s: str) -> dict:
-    """'0e3763a', 'fixed=0e3763a' or 'stream=0e3763a:--view=stream' -> {label, commit, extra}."""
+    """'0e3763a', 'fixed=0e3763a' or 'long=0e3763a:--minutes=60' -> {label, commit, extra}."""
     head, _, extra = s.partition(":")
     label, _, commit = head.partition("=")
     return {"label": label if commit else head, "commit": commit or head,

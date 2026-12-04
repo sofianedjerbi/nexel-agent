@@ -52,7 +52,7 @@ def check_bill(seeds=(7, 9, 21)):
             env = env_for(seed)
             env.social.plan = of_structure(design_of(spec))
             env.a.inventory.update(need)
-            env.obs = env.sim.observe(env.a)
+            env.obs = env.look()
             for _ in range(4000):
                 if not env.encoded()["mask"][BUILD]:
                     break

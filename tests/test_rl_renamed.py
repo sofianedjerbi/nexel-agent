@@ -7,6 +7,7 @@ from nexel_worlds.tiles import RECIPES
 
 from nexel_agent.rl import actions, encode, vocab
 from nexel_agent.rl.works import MAKES
+from nexel_agent.rl.stream import look
 
 
 def test_a_learned_craft_of_a_renamed_thing_crafts_it_under_its_new_name():
@@ -22,7 +23,7 @@ def test_a_learned_craft_of_a_renamed_thing_crafts_it_under_its_new_name():
         if new in RECIPES:
             continue
         env.a.inventory.update({k: 99 for k in MAKES[new].inputs})       # (a work now, no recipe - smelted, #178: the
-        assert not actions.legal(env.sim.observe(env.a))[i], (old, new)  # learned row is masked, never sent to be refused)
+        assert not actions.legal(env.look())[i], (old, new)  # learned row is masked, never sent to be refused)
 
 
 def test_a_slot_reads_the_renamed_thing_and_a_goal_names_it_as_the_game_does():
@@ -30,7 +31,7 @@ def test_a_slot_reads_the_renamed_thing_and_a_goal_names_it_as_the_game_does():
     env = SimEnv(roam=0, rivals=0)
     env.reset(9)
     env.a.inventory["iron_sword"] = 1
-    v = encode.encode(env.sim.observe(env.a))["vec"]
+    v = encode.encode(env.look())["vec"]
     assert v[encode.BODY + vocab.ITEMS.index("sword")] > 0
     assert encode.ITEM_ID["iron_ore"] == encode.ITEM_ID["ore"] and encode.ITEM_ID["iron_sword"] == encode.ITEM_ID["sword"]
     assert vocab.now("craft_ingot") == "craft_iron_ingot" and vocab.now("stone_block") == "stone_block"

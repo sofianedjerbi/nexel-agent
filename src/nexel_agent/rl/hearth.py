@@ -5,8 +5,9 @@ each on the wall beside its tile, the game's place with the side of that wall, o
 there. A home with no roof (a base, a yard) keeps its campfire in it."""
 
 from nexel_worlds.tiles import BLOCKS, TORCHES
+from . import chars
 
-TORCH_CH = {b.char for b in BLOCKS if b.name in TORCHES.values()}     # (on the floor, or on a wall of each side)
+TORCH_CH = {chars.ch(b.name) for b in BLOCKS if b.name in TORCHES.values()}     # (on the floor, or on a wall of each side)
 SIDES = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 
 

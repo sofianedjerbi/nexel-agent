@@ -2,8 +2,8 @@
 if it carries one), one place after another, as the game's own place does it. As many as it holds, at least `least`;
 the policy chooses when. Not while anyone else is on or beside those tiles (it would wall them in)."""
 
-from nexel_worlds.sim.constants import VIEW_R
-from nexel_worlds.sim.observe import WATER
+from .chars import VIEW_R
+from .chars import WATER
 from nexel_worlds.tiles import BLOCKS
 
 from .judge import ENCLOSE

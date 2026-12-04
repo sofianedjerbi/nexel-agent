@@ -3,15 +3,16 @@ water (it runs onto flat land: nexel_worlds/flow.py); kept flat, a pit dug in it
 
 import math
 
-from nexel_worlds.sim.constants import VIEW_R
+from .chars import VIEW_R
 from nexel_worlds.sim.storeys import STOREY
-from nexel_worlds.sim.observe import WATER, YOU
+from .chars import WATER, YOU
 from nexel_worlds.tiles import GROUNDS
 from nexel_worlds.tiles import REACH as TILE_REACH
+from . import chars
 
 REACH = TILE_REACH["use"]          # (a piece is laid from where it stands: the hut's corners are this far from its middle)
 WET = 8                     # tiles from water a build is not sited
-LIQUID_CH = {g.char for g in GROUNDS if g.liquid}                                       # (no home on water, nor its path)
+LIQUID_CH = {chars.ch(g.name) for g in GROUNDS if g.liquid}                                       # (no home on water, nor its path)
 
 
 def _at(obs, key, X, Y):

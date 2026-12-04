@@ -3,22 +3,16 @@ build verb's last step walks to the bed and lies in it (the game's sleep sets wh
 the game says it wakes there. (The showcase: Rook built a house with a bed and never lay in it; killed by a mossback,
 it woke at the world's spawn, far from home, its pack lost.)"""
 
-from nexel_worlds.sim.observe import ITEMS
 from nexel_worlds.tiles import BED_BLOCKS, BEDS, BLOCKS
+from . import chars
 
-BED_CH = frozenset(b.char for b in BLOCKS if b.name in BED_BLOCKS)     # (a bed stands one of four ways, a block each:
+BED_CH = frozenset(chars.ch(b.name) for b in BLOCKS if b.name in BED_BLOCKS)     # (a bed stands one of four ways, a block each:
 BED = BEDS["N"]                                                        # tiles.BEDS; "bed" is also the item laid)
 
 
 def thing(block):
     """The block as the thing it is: a bed whichever way its head points, else the block itself."""
     return BED if block in BED_BLOCKS else block
-
-
-def is_bed(obs, dx, dy, ch) -> bool:
-    """Does the grid's `ch`, dx, dy from it, show a bed? ("$" is both bed_w's char and the grid's items lying on bare
-    ground: a bed where no pile is listed there.)"""
-    return ch in BED_CH and not (ch == ITEMS and any((p["dx"], p["dy"]) == (dx, dy) for p in obs.get("items") or ()))
 
 
 def slept(obs, X: int, Y: int) -> bool:
@@ -49,6 +43,6 @@ def in_reach(obs, r) -> dict | None:
     """Where the nearest bed within r of it is, as the game's x, y (its sleep takes a bed in reach that way, height
     counted; sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
     me, vr = obs["self"], len(obs["grid"]) // 2
-    at = [(abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if is_bed(obs, dx, dy, obs["grid"][vr + dy][vr + dx])]
+    at = [(abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if obs["grid"][vr + dy][vr + dx] in BED_CH]
     return {"x": me["x"] + min(at)[1], "y": me["y"] + min(at)[2]} if at else None
 

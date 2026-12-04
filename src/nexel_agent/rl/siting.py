@@ -41,7 +41,7 @@ def choose(obs, social, ground_ch, plan, clearable):
 
 def seen(obs, plan, x, y) -> bool:
     """Is all of the place's footprint where site() judges places: one ring inside the view's edge (rl/site.py)?"""
-    from nexel_worlds.sim.constants import VIEW_R
+    from .chars import VIEW_R
     me = obs["self"]
     return all(abs(x + dx - me["x"]) < VIEW_R - 1 and abs(y + dy - me["y"]) < VIEW_R - 1 for dx, dy in plan.clear)
 

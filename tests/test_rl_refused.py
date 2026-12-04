@@ -6,6 +6,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.social import REFUSED, SocialMemory, building_again, refused
 from nexel_worlds.sim.constants import VIEW_R
 from rl_kit import idx
+from nexel_agent.rl.stream import look
 
 NO = {"ok": False, "error": "bad_target"}
 
@@ -67,13 +68,13 @@ def test_the_build_skips_a_refused_cell_never_reads_it_laid_and_tells_the_planne
     a, s = env.a, env.social
     a.inventory.update({"plank": 80, "door": 1, "bed": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
     s.home = (a.x + 2, a.y + 2)
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     land = home_level(env.obs, s, HUT)
     walls = [c for c in HUT.cells if c[3] == "wall"]
     c = walls[0]
     key = (s.home[0] + c[0], s.home[1] + c[1], land + c[2])
     env.sim.set_tile(key[0], key[1], block="ladder")               # (a real thing in the way: the game refuses there)
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     placed = []
     orig = env.submit
     env.submit = lambda cmd, tool, args, **k: (placed.append(args) if tool == "place" else None) or orig(cmd, tool, args, **k)

@@ -1,6 +1,7 @@
 """The home's land level (rl/build.py home_level, rl/site.py _land) on a stone-roofed plan (#213)."""
 
 from nexel_agent.rl.core import SimEnv
+from nexel_agent.rl.stream import look
 
 SPEC = {"shape": "rect", "width": 3, "depth": 3, "storeys": 1, "door": "south",
         "roof": {"style": "flat", "material": "stone_block", "eaves": "dirt", "ridge": "stone_block"}, "floor": "plank",
@@ -23,7 +24,7 @@ def _site(land, beyond):
             sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=land if (dx, dy) in foot else beyond)
     a.z = land
     env.social.home, env.social.plan = (hx, hy), plan
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     return env, plan
 
 
@@ -39,7 +40,7 @@ def test_a_sloped_site_is_not_flat_for_a_stone_roofed_plan():
     env, plan = _site(6, 6)
     hx, hy = env.social.home
     env.sim.set_tile(hx + 1, hy + 1, ground="grass", block="none", level=7)   # (a bump inside its walls)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert not flat(env.obs, hx, hy, plan)
 
 
@@ -57,7 +58,7 @@ def test_its_stone_roof_laid_is_not_read_as_its_land():
             if p == "stone_block":
                 sim.placed.put(hx + dx, hy + dy, 6 + dz, p)
                 sim.set_cell(hx + dx, hy + dy, 6 + dz, True, by=a, cause="place")
-        env.obs = sim.observe(a)
+        env.obs = look(sim, a)
         assert home_level(env.obs, env.social, plan) == 6, beyond
         assert flat(env.obs, hx, hy, plan, 6) == (beyond == 6), beyond  # (a path up a slope: not flat, roof or none)
 
@@ -72,7 +73,7 @@ def test_a_hollow_under_its_footprint_is_not_its_roof():
     for x, y in plan.ground[:4]:                        # (its stands inside: land 0, then air, then land up to 2)
         sim.world.set(hx + x, hy + y, level=-2)
         sim.world.set_cell(hx + x, hy + y, 2, True)
-    env.obs = sim.observe(env.a)
+    env.obs = look(sim, env.a)
     assert home_level(env.obs, env.social, plan) == 2
 
 
@@ -103,7 +104,7 @@ def test_a_home_saved_with_no_level_and_its_roof_laid_reads_its_land_not_its_roo
             sim.placed.put(hx + dx, hy + dy, 2 + dz, p)
             sim.set_cell(hx + dx, hy + dy, 2 + dz, True, by=a, cause="place")
     a.x, a.y = hx + plan.ground[-1][0], hy + plan.ground[-1][1]          # (on its path, outside)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert home_level(env.obs, env.social, plan) == 2
     assert env.social.home_at is None                                    # (read off its path: not kept)
 
@@ -122,6 +123,6 @@ def test_a_finished_dirt_roofed_home_seen_from_under_its_roof_is_flat():
     hx, hy = env.social.home
     plan = plan_of(env.social)
     env.a.x, env.a.y = hx - 1, hy - 1                                    # (under its eave)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     assert env.obs["self"].get("in_cave"), env.obs["self"]
     assert flat(env.obs, hx, hy, plan, kept_level(env.social, plan))

@@ -9,6 +9,7 @@ from nexel_agent.rl.actions import ACTIONS, pursued
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.goals import Goal
 from nexel_agent.rl.mine import pick_for
+from nexel_agent.rl.stream import look
 
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 
@@ -21,7 +22,7 @@ def _mine(seed, n, pack):
     a = env.a
     a.inventory.clear()
     a.inventory.update(pack)
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     for i in range(n):
         g = Goal("gather", "coal", None, env.obs.get("tick", 0), a.inventory.get("coal", 0))
         g.look = True
@@ -72,7 +73,7 @@ def test_the_planners_gather_mines_where_it_stands_the_builds_by_its_home():
     env.reset(5)
     env.a.inventory.clear()
     env.a.inventory["pickaxe"] = 1
-    obs = env.sim.observe(env.a)
+    obs = env.look()
     s, x0, y0 = env.social, env.a.x, env.a.y
     s.home = (x0 + 60, y0)                                          # (home 60 tiles east)
     pr = Project()
@@ -122,7 +123,7 @@ def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
     env.reset(5)
     env.a.inventory.clear()
     env.a.inventory.update({"pickaxe": 1, "workbench": 1, "wood": 5, "fiber": 5})   # (the torch lacks its coal only)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     s, x0 = env.social, env.a.x
     s.home = (x0 + 60, env.a.y)                                      # (home 60 tiles east)
     walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
