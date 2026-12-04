@@ -142,6 +142,7 @@ class LiveBody:
         r = await self.game.act("say", text=line)
         self.social.my_last = self.tick
         self.stats["chat"] += 1
+        self.stats["said"] += 1                          # (said: every line it sent, the voice's and the policy's say; #209)
         return r
 
     def heard(self, who, kind, item):

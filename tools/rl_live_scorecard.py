@@ -105,15 +105,26 @@ def main():
                            "--logs", str(logs), "--humans", str(src / "events.jsonl")], capture_output=True, text=True)
     sys.path.insert(0, str(ROOT / "tools"))
     import judge_builds                                     # (every closed room of the copy: its own, the real players')
-    text = card.stdout + card.stderr + visited(out / "visitor.json") + judge_builds.table(judge_builds.builds(out, a.name), a.name) + \
+    text = card.stdout + card.stderr + visited(out / "visitor.json", logs) + judge_builds.table(judge_builds.builds(out, a.name), a.name) + \
         judge_builds.home_table(judge_builds.its_home(out, a.name), a.name)      # (its own home, beside every closed room)
     (out / "scorecard.md").write_text(text)
     subprocess.run([py, str(ROOT / "tools" / "kpis.py"), "live", str(out)], capture_output=True)    # (its row in docs/kpis.md)
     print(text + f"\n(all of it in {out}; its KPIs: docs/kpis.md)")
 
 
-def visited(path: Path) -> str:
-    """What the visitors saw it do (tools/rl_social_soak.py): asks of Mira's it met, its own asks, Brute's fights."""
+def own_asks(logs: Path, whom: str = "Mira") -> int:
+    """Its own asks of `whom`, as its memory keeps them (rl/now.py: 'you asked them for X', a count each), not guessed
+    from the visitor's reading of its words (#209: 'rock gives stone' read as an ask, its fiber asks missed)."""
+    try:
+        rec = json.loads((logs / "memory.json").read_text()).get("people", {}).get(whom, {}).get("record", {})
+    except (OSError, ValueError):
+        return 0
+    return sum(n for w, n in rec.items() if w.startswith("you asked them for "))
+
+
+def visited(path: Path, logs: Path | None = None) -> str:
+    """What the visitors saw it do (tools/rl_social_soak.py): asks of Mira's it met, its own asks (its memory's), Brute's
+    fights."""
     try:
         v = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -122,7 +133,7 @@ def visited(path: Path) -> str:
     met = [x for x in asks if x.get("got") is not None]
     could = [x for x in asks if x.get("it_had")]
     rows = [("Mira's asks it met", f"{len(met)} of {len(asks)} ({len(could)} it could)"),
-            ("its own asks of Mira", len(v.get("its_asks", []))),
+            ("its own asks of Mira", own_asks(logs) if logs else len(v.get("its_asks", []))),
             ("first strikes on Mira", len(v.get("first_strikes", []))),
             ("Brute fights it joined", f"{sum(b.get('brute_hp', [0, 0])[0] != b.get('brute_hp', [0, 0])[1] for b in v.get('brute', []))} "
                                        f"of {len(v.get('brute', []))}")]
