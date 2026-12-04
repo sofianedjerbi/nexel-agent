@@ -10,6 +10,11 @@ structure's footprint) are read from the hello's rules, not the game's code; a c
 (cells.col_runs). The view is a snapshot of the last region and tick: whoever drives it asks a region again (need())
 when the agent moves or the land changes (a dig, a placing, water running), and watches the same rectangle."""
 
+import asyncio
+import json
+
+from nexel_worlds.sim.hearing import LAND
+
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 
 try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
@@ -189,3 +194,94 @@ class View:
             **({"ores": ores[:10]} if ores else {}),
             "events": list(events),
         }
+
+
+class StreamGame:
+    """The game's client (nexel_worlds.client.Client), whose observe() is the view made from the stream (--view stream,
+    #211): its own body's fields from the game's observe (#624: what only the game knows of it), the rest from the
+    hello's rules, a region round it and the newest tick of a watch on it. Everything else is the client's."""
+
+    TICK_S = 2.0                                    # (the longest it waits for a tick after a watch: ticks come at 5 Hz or more)
+    SLACK = 8                                       # (a region is asked this much wider than need(), and kept while it covers
+    #                                                  need() and no change of the land in it was told: one region a walk of 8)
+
+    def __init__(self, url: str):
+        from nexel_worlds.client import Client
+        self.client, self.view, self.tick, self.watching = Client(url), None, None, None
+        self.fallbacks = 0                               # (observes answered by the game's own view: no tick in time)
+        self.held, self.stale, self.regions, self.observes = None, True, 0, 0   # (the region kept; a land change told
+        #                                                                          since; regions asked; observes made)
+        self.fresh = asyncio.Event()
+        self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
+
+    def __getattr__(self, name):
+        return getattr(self.client, name)
+
+    async def __aenter__(self):
+        await self.client.connect()
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.client.close()
+
+    async def _read(self):
+        c = self.client
+        try:
+            async for raw in c.ws:
+                msg = json.loads(raw)
+                if msg.get("type") == "tick":
+                    self.tick = msg
+                    self.fresh.set()
+                    continue
+                if msg.get("type") == "resync" or (msg.get("type") == "event" and (msg.get("ev") or {}).get("type") in LAND):
+                    self.stale = True                    # (the land changed round it, or the game says its picture may be
+                    continue                             #  behind: the next observe asks its region again)
+                fut = c.pending.pop(msg.get("id"), None)
+                if fut and not fut.done():
+                    fut.set_result(msg)
+        finally:
+            for fut in c.pending.values():
+                if not fut.done():
+                    fut.set_exception(ConnectionError("connection closed"))
+            c.pending.clear()
+
+    async def hello(self, name: str, token: str, persona: str = "") -> dict:
+        r = await self.client.hello(name, token, persona)
+        self.view = View(r["rules"])
+        return r
+
+    async def observe(self) -> dict:
+        self.observes += 1
+        obs = await self.client.observe()
+        me = obs["self"]
+        r = self.view.r
+        rect = {"x": me["x"] - r, "y": me["y"] - r, "w": 2 * r + 1, "h": 2 * r + 1}   # (its view only: a watch is a screen
+        if self.watching != rect:                        #  the game spawns out of sight of)
+            await self.client.request("watch", **rect)
+            self.watching, self.tick = rect, None         # (a tick before the watch's answer is of the old rectangle)
+
+        async def newer():                               # (a tick as new as its own fields, of this rectangle)
+            while self.tick is None or self.tick["tick"] < obs["tick"]:
+                self.fresh.clear()
+                await self.fresh.wait()
+        try:
+            await asyncio.wait_for(newer(), self.TICK_S)
+        except TimeoutError:                             # (no tick in time: the game's own view, counted)
+            self.fallbacks += 1
+            return obs
+        t = self.tick
+        at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
+        if at is None:                                   # (not in its own watch's tick: the same)
+            self.fallbacks += 1
+            return obs
+        need = self.view.need(at["x"], at["y"])
+        h = self.held
+        if self.stale or h is None or not (h["x"] <= need["x"] and h["y"] <= need["y"] and need["x"] + need["w"] <= h["x"] + h["w"]
+                                            and need["y"] + need["h"] <= h["y"] + h["h"]):
+            k = self.SLACK
+            self.held, self.stale = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False
+            self.view.set_region(await self.client.request("region", **self.held))   # (a change told while it comes: asked again)
+            self.regions += 1
+        self.view.tick = t
+        own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
+        return self.view.view(me["id"], own, obs["events"])

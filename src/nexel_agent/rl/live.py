@@ -183,7 +183,8 @@ class LiveBody:
             self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
             self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
         t_end = time.monotonic() + self.a.minutes * 60 if self.a.minutes else math.inf
-        async with Client(self.a.game) as game:
+        from .stream import StreamGame
+        async with (StreamGame if getattr(self.a, "view", "observe") == "stream" else Client)(self.a.game) as game:
             self.game = game
             await game.hello(self.a.name, f"rl-{self.a.name}", self.a.persona)
             if self.a.teleport:                       # (a --dev server: put it somewhere first, for a demo or a test)
@@ -291,6 +292,9 @@ class LiveBody:
         if self.mind:
             s["mind"] = dict(self.mind.stats, goal=[self.mind.goal.kind, self.mind.goal.item, self.mind.goal.person],
                              allies=sorted(n for n, r in self.mind.relations.items() if r.get("ally")), aims=self.mind.aims)
+        if hasattr(getattr(self, "game", None), "fallbacks"):    # (--view stream: how its view was made, #211)
+            g = self.game
+            s["view"] = {"observes": g.observes, "regions": g.regions, "fallbacks": g.fallbacks}
         s["fail_pct"] = round(100 * s["fails"] / max(1, s["acts"]), 1)
         s["idle_pct"] = round(100 * s["idle"] / max(1, s["decisions"]), 1)
         return {"t": time.time(), **s, "reactions": self.reactions, "fails_by": self.fails_by,
