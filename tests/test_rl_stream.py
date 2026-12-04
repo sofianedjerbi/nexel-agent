@@ -27,6 +27,37 @@ def drawn(grid):
     return ["".join(c if c in keep or c not in name else chars.ch(name[c]) for c in row) for row in grid]
 
 
+def tiles_told(obs):
+    """The legend's tiles, by the agent's char: what each char in view shows, as the game names it. ("$": the items lying
+    there; the game's legend called it bed_w, its other use. No bed in these scenes.)"""
+    from nexel_agent.rl import chars
+    return {chars.ch(n): n for c, n in obs["legend"].items() if n in chars.TILES and c != chars.ITEMS}
+
+
+def test_its_body_is_read_from_the_game_s_me():
+    """`me` (nexel-worlds #646): {"me": {"tick", "time", "self", "events"}}; a game without it says unknown_op, and its
+    observe's self is read instead (its grid never)."""
+    from nexel_agent.rl.stream import StreamGame
+
+    class Fake:
+        def __init__(self, me):
+            self.me, self.asked = me, []
+
+        async def request(self, op, **kw):
+            self.asked.append(op)
+            return {"ok": True, "me": {"tick": 7, "time": "day 1", "self": {"id": 3}, "events": [{"type": "say"}]}} if self.me \
+                else {"ok": False, "error": "unknown_op"}
+
+        async def observe(self):
+            return {"tick": 8, "self": {"id": 3}, "events": [], "grid": ["never read"]}
+    g = StreamGame.__new__(StreamGame)
+    g.client, g.has_me = Fake(True), True
+    assert asyncio.run(g.me()) == ({"id": 3}, 7, [{"type": "say"}])
+    g.client, g.has_me = Fake(False), True
+    assert asyncio.run(g.me()) == ({"id": 3}, 8, []) and not g.has_me
+    assert asyncio.run(g.me()) == ({"id": 3}, 8, []) and g.client.asked == ["me"]     # (not asked again)
+
+
 def stream(gs, a, ops):
     """`ops` on an agent socket of `a` (after its hello), a tick sent after them -> every message it got."""
     got = []
@@ -106,6 +137,7 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
     assert "E" in obs["self"]["jump_up"], obs["self"]       # (the step east: a way up the game tells)
     assert mine["grid"] == drawn(obs["grid"]), (mine["grid"], obs["grid"])
+    assert tiles_told(mine) == tiles_told(obs), (mine["legend"], obs["legend"])
     for k in ("heights", "roofs", "built", "items", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     assert mine["signs"] == obs["signs"], (mine["signs"], obs["signs"])
@@ -181,6 +213,7 @@ def same(mine, obs):
     from nexel_agent.rl.actions import legal
     from nexel_agent.rl.encode import encode
     assert mine["grid"] == drawn(obs["grid"]), (mine["grid"], obs["grid"])
+    assert tiles_told(mine) == tiles_told(obs), (mine["legend"], obs["legend"])
     for k in ("heights", "roofs", "built", "entities", "items", "signs", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
     for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "sheltered", "hp", "inventory"):

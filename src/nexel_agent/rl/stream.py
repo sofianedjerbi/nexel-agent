@@ -14,6 +14,7 @@ in it was told (ask()), and the watch is the view's own square."""
 
 import asyncio
 import json
+import time
 
 from nexel_worlds.sim.hearing import LAND
 
@@ -52,9 +53,8 @@ class View:
         """What to ask the game for, the agent at (x, y): (rect, True) a whole region (the one held does not cover its
         view, or the game said its picture may be behind); (rect, False) the tiles of it the land changed on, to
         patch() in, as a page keeps its land true; None: the one held is true."""
-        need, h = self.need(x, y), self.held
-        if not self.stale and h is not None and h["x"] <= need["x"] and h["y"] <= need["y"] \
-                and need["x"] + need["w"] <= h["x"] + h["w"] and need["y"] + need["h"] <= h["y"] + h["h"]:
+        need = self.need(x, y)
+        if not self.stale and self.covers(x, y):
             if not self.dirty:
                 return None
             xs, ys = [c[0] for c in self.dirty], [c[1] for c in self.dirty]
@@ -63,6 +63,12 @@ class View:
         k = self.SLACK
         self.held, self.stale, self.dirty = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False, set()
         return self.held, True
+
+    def covers(self, x, y) -> bool:
+        """Does the region held cover what the view needs, the agent at (x, y)?"""
+        need, h = self.need(x, y), self.held
+        return h is not None and h["x"] <= need["x"] and h["y"] <= need["y"] \
+            and need["x"] + need["w"] <= h["x"] + h["w"] and need["y"] + need["h"] <= h["y"] + h["h"]
 
     def told(self, ev: dict):
         """An event: a change of the land in the region held marks its tiles, and those beside them (an ore shows
@@ -97,8 +103,13 @@ class View:
         self.set_region(g)
 
     def watch(self, x, y) -> dict:
-        """The rectangle it watches, the agent at (x, y): its view."""
-        r = self.r
+        """The rectangle it watches, the agent at (x, y): the region held less ROUND round it (the game tells an agent's
+        socket the land's changes as far as ROUND round what it watches, server.py: so every change in the region held
+        is told), or, before a region covers it, its view and SLACK round it (the region it is about to ask, less ROUND)."""
+        h = self.held
+        if h is not None and self.covers(x, y):
+            return {"x": h["x"] + ROUND, "y": h["y"] + ROUND, "w": h["w"] - 2 * ROUND, "h": h["h"] - 2 * ROUND}
+        r = self.r + self.SLACK
         return {"x": x - r, "y": y - r, "w": 2 * r + 1, "h": 2 * r + 1}
 
     def need(self, x, y) -> dict:
@@ -262,6 +273,8 @@ class StreamGame:
     Everything else is the client's."""
 
     TICK_S = 2.0                                    # (the longest it waits for a tick after a watch: ticks come at 5 Hz or more)
+    STALL_S = 60.0                                  # (the longest it waits for one at all, the watch asked again each TICK_S:
+    #                                                  a save, a flood the socket's queue dropped ticks of, then the game is gone)
 
     def __init__(self, url: str):
         from nexel_worlds.client import Client
@@ -315,7 +328,8 @@ class StreamGame:
         if self.has_me:
             r = await self.client.request("me")
             if r.get("ok"):
-                return r["self"], r["tick"], r.get("events") or []
+                me = r["me"]
+                return me["self"], me["tick"], me.get("events") or []
             if r.get("error") != "unknown_op":
                 raise ConnectionError(f"me: {r.get('error')} {r.get('detail') or ''}")
             self.has_me = False                          # (a game before nexel-worlds #643: observe's self)
@@ -325,9 +339,10 @@ class StreamGame:
     async def observe(self) -> dict:
         self.observes += 1
         me, tick, events = await self.me()
-        for attempt in (0, 1):
+        t0, at, again = time.monotonic(), None, False
+        while at is None:
             rect = self.view.watch(me["x"], me["y"])
-            if self.watching != rect or attempt:          # (a new square, or no tick came: the watch asked again)
+            if self.watching != rect or again:            # (a new square, or no tick came: the watch asked again)
                 await self.client.request("watch", **rect)
                 self.watching, self.tick = rect, None     # (a tick before the watch's answer is of the old rectangle)
 
@@ -339,19 +354,20 @@ class StreamGame:
                 await asyncio.wait_for(newer(), self.TICK_S)
             except TimeoutError:
                 self.late += 1
-                continue
-            at = next((e for e in self.tick["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
-            if at is not None:
-                break
-            me, tick, more = await self.me()              # (it moved out of the square since: where it is now)
-            events += more
-        else:
-            raise ConnectionError("no tick of its own watch came: the game's stream is down")
+                again = True
+            else:
+                t, again = self.tick, False
+                at = next((e for e in t["entities"] if e.get("kind") == "agent" and e["id"] == me["id"]), None)
+                if at is None:                            # (it moved out of the square since: where it is now)
+                    me, tick, more = await self.me()
+                    events += more
+            if at is None and time.monotonic() - t0 > self.STALL_S:
+                raise ConnectionError(f"no tick of its own watch for {self.STALL_S:g} s: the game's stream stopped")
         if (ask := self.view.ask(at["x"], at["y"])) is not None:
             got = await self.client.request("region", **ask[0])    # (a change told while it comes: asked again)
             self.view.set_region(got) if ask[1] else self.view.patch(got)
             self.regions += 1
-        self.view.tick = self.tick
+        self.view.tick = t                               # (the tick it was found in: a newer one may not have it in view)
         own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
         return self.view.view(me["id"], own, events)
 
@@ -375,7 +391,7 @@ class SimSight:
 
     def observe(self) -> dict:
         sim, a, page = self.sim, self.a, self.page
-        obs = sim.observe(a)
+        obs = sim.me(a) if hasattr(sim, "me") else sim.observe(a)    # (its body: the game's `me`, nexel-worlds #643)
         me = obs["self"]
         if (ask := self.view.ask(a.x, a.y)) is not None:
             got = page.region(**ask[0])

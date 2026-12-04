@@ -34,7 +34,8 @@ BODIES = {
     "wyrm": "E", "mossback": "G", "nyxwing": "A", "sporeling": "s",
 }
 NAME = {c: n for n, c in TILES.items()}             # a tile's char -> its name (each tile char is one tile's)
-LEGEND = {YOU: "you", AGENT: "person", **{c: k for k, c in BODIES.items()}, ITEMS: "items", **NAME}   # what a char shows
+LEGEND = {YOU: "you", AGENT: "person", **{c: k for k, c in reversed(BODIES.items())}, ITEMS: "items", **NAME}   # what a char
+#  shows (a char two bodies share: the first, the grown one: "c" a chicken, "k" a cow)
 
 
 def ch(name: str) -> str:
