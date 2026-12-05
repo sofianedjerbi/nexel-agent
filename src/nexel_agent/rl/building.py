@@ -78,6 +78,8 @@ class Building:
         elif fetch:                                          # (its call to try again: the ways found shut are tried anew)
             from .site import no_way
             no_way(self.social).clear()
+            from .social import dig_again
+            dig_again(self.social)
         if self.social is not None:
             self.social.rest, self.social.store, self.social.put, self.social.fetch = kind == "home", store, 0, fetch
             self.social.site = site if kind in ("build", "home") else getattr(self.social, "site", "nearest")   # (its number)

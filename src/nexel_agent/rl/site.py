@@ -217,6 +217,14 @@ def tried(social, X, Y, here, count=True, at=None) -> bool:
     return False
 
 
+def let_go(social, me: dict) -> set:
+    """Tiles a dig from where it stands was refused TRIES times as out of reach (a tree 'behind the land', from a cave
+    under it: social.refused's dig entries): the gather looks past them from here, and from another stand asks again."""
+    here = (me["x"], me["y"])
+    return {(X, Y) for (X, Y, z), e in (getattr(social, "refused", None) or {}).items()
+            if z == "dig" and e["stand"] == here and e["tries"] >= TRIES}
+
+
 def no_way(social) -> set:
     """Tiles a walk of the builder's found no way to (a workbench walled in): crafting looks past them."""
     return social.__dict__.setdefault("no_way", set()) if social is not None else set()
