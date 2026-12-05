@@ -69,6 +69,7 @@ class SocialMemory:
                     self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
                     self.built.discard((x, y, ev.get("z")))
             self.seen_at = (me["x"], me["y"])
+            self.seen_z = me.get("z")                # (the height it stood at: a step shut here is not shut at another)
             grid, rf = obs.get("grid") or [], self.__dict__.get("refused") or {}
             for k, e in rf.items():               # (refused "occupied": held while its tile shows someone on it, as
                 i, j = k[0] - me["x"] + VIEW_R, k[1] - me["y"] + VIEW_R           # last seen out of view; a thing in the
@@ -200,8 +201,19 @@ class SocialMemory:
             old = rf.get(k, {})                                                                           # water's bottom, seed 2003:
             rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,   # 3390 digs)
                      "why": str(why)[:80], "at": tick}                                                    # mine.py goes on to another
-        if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
-            k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
+        at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
+            if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
+        if tool in ("step", "jump") and stand and args.get("dir") in STEP and code == "blocked":   # (a step or jump the game says a
+            k, rf = (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], "blocked"), self.__dict__.setdefault("refused", {})
+            rf[k] = {"item": tool, "n": rf.get(k, {}).get("n", 0) + 1, "tries": rf.get(k, {}).get("tries", 0) + 1,   # tree or rock
+                     "why": str(why)[:80], "at": tick, "code": code, "z": self.__dict__.get("seen_z")}   # is in the way: 3159 jumps at one tree, seed 2008; a way
+            #   shut at one height is not at another (a bench on the land, a tunnel nine layers down)
+        elif tool in ("step", "jump") and ok and stand and args.get("dir") in STEP:     # (it went: the way is open)
+            self.__dict__.setdefault("refused", {}).pop((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], "blocked"), None)
+        elif tool == "dig" and ok and cell:                                             # (a cell dug: the way through it is open)
+            self.__dict__.setdefault("refused", {}).pop((cell[0], cell[1], "blocked"), None)
+        if tool == "place" and at:                          # (what the game refused where, and why, in its words: the
+            k, rf = (*at, args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
                 rf.pop(k, None)
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
@@ -233,15 +245,24 @@ class SocialMemory:
         return bool(self.got_now) and bool(self.got_from & self.gave_to)
 
 
-def refused(social, X, Y, z, dz, stand=None) -> bool:
+def refused(social, X, Y, z, dz, stand=None, item=None) -> bool:
     """Has the game refused a piece in this cell REFUSED times (a height-less one: the floor's)? The build verb lays
     the others; what to do about it is the planner's, told by home.refusals. A refusal for being out of range is of the
     stand it was laid from, not of the cell (#218): from another stand (x, y) it is tried again, and with no stand
-    given (its stand not yet chosen) it does not count."""
+    given (its stand not yet chosen) it does not count. With an item, only a refusal of that item counts (a bench the
+    game will not put on water: a block it may)."""
     rf = getattr(social, "refused", {})                 # (someone standing there: held till its tile shows them gone,
     #                                                     see() - sent again and again while they stood, live 12-05, #197)
     return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("held")) and ("stand" not in e or e["stand"] == stand)
+               and (item is None or e.get("item") == item)
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
+
+
+def shut(social, X, Y, z=None) -> bool:
+    """Has the game said REFUSED times that a step or jump onto this tile is blocked (a tree on it), at this height?
+    Cleared once it went there, or dug it."""
+    e = getattr(social, "refused", {}).get((X, Y, "blocked"), {})
+    return e.get("tries", 0) >= REFUSED and (z is None or e.get("z") in (None, z))
 
 
 def reach_again(social):
@@ -257,7 +278,7 @@ def try_again(social, near=None):
     again knowing what was refused; with `near` (cells just laid), only those under or beside one of them."""
     reach_again(social)
     for k, v in getattr(social, "refused", {}).items():
-        if k[2] != "reach" and (near is None or _beside(k, near)):
+        if not isinstance(k[2], str) and (near is None or _beside(k, near)):     # (a reach or a blocked step is no build refusal)
             v["tries"] = 0
 
 

@@ -280,6 +280,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     weapon = max((w for w in WEAPONS if inv.get(w)), key=lambda w: WEAPONS[w], default=None)
     hs = obs.get("heights")
     from .build import own
+    from .social import refused
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))
     for i, (kind, d, arg) in enumerate(ACTIONS):
         if kind in ("dig", "dig_at", "dig_down") and mine:     # (an unconditional guard on its own laid home, sim and live:
@@ -329,6 +330,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = False                      # player closed a 1-tile box, the cheap room r64 kept building instead)
         elif kind == "place":
             m[i] = bool(inv.get(arg)) and not frim and (fch in GROUND_CH or BLOCK_NAME.get(fch) == "flower")
+            if m[i] and social is not None and at[0] is not None:        # (not where the game refused this very thing, REFUSED
+                m[i] = not refused(social, at[0] + STEP[facing][0], at[1] + STEP[facing][1], None, 0, item=arg)   # times: a
+                #   bench on water, 284 times - seed 2004)
             if arg in ("stairs", "ladder"):
                 m[i] = bool(inv.get(arg)) and frel >= 2
         elif kind == "eat":
