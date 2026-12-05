@@ -21,6 +21,7 @@ from .achieve import Ledger, from_wire
 from .args import parser
 from .brain import Brain
 from .core import split
+from .verbs import cell_of, on_refused, sent
 from .stream import RegionRefused
 from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
 from .facts import HOSTILE, Join, Say, dist, events
@@ -92,18 +93,23 @@ class LiveBody:
 
     async def call(self, game, cmd):
         """One action as in the env (core.split): a tool call, or a climb's digs then jump."""
-        r, sent = None, self.tick                     # (the deciding look's tick: a late refusal is traced to it)
+        r, tick = None, self.tick                     # (the deciding look's tick: a late refusal is traced to it)
         self.fighting = cmd[0] == "attack"
+        refused = set()                                # (pieces of this pick the game refused: what rests on them waits)
         for step in split(cmd):
+            if on_refused(step, refused):
+                continue
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
                 r = await (self.voice.speak(step[1]["text"], self.ask_to()) if self.voice else self.say(step[1]["text"]))
                 if r is None:
                     continue                           # (it chose to say nothing, or the speaker held it back)
-                self.done("say", step[1], r, sent)
+                self.done("say", step[1], r, tick)
                 continue
-            r = await game.act(step[0], **{k: v for k, v in step[1].items() if k != "_stand"})    # (_stand: ours alone)
-            self.done(step[0], step[1], r, sent)
+            r = await game.act(step[0], **sent(step[1]))       # (_stand, _on: ours alone)
+            self.done(step[0], step[1], r, tick)
+            if step[0] == "place" and not r.get("ok"):
+                refused.add(cell_of(step))
         self.fighting = False
         return r
 

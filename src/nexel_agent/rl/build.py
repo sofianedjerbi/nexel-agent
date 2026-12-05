@@ -322,6 +322,10 @@ def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda 
         if item is None or left.get(item, 0) < getattr(plan, "flights", {}).get((dx, dy), 0):   # (a flight: a step each)
             continue
         left[item] -= 1
+        on = [] if plan.held(cell, is_laid) else [       # (held only by pieces of this pick: named, so a piece whose
+            (hx + c[0], hy + c[1], land + c[2] if c[2] > 0 else None)   # support the game refused is not sent - #197)
+            for c in going if not plan.held(cell, lambda d, c=c: now(d) and d != c)]
         going.add(cell)
-        out.append(placed(plan, cell, X, Y, item, land))   # (a torch hung on the wall beside it: rl/hearth.py)
+        p = placed(plan, cell, X, Y, item, land)          # (a torch hung on the wall beside it: rl/hearth.py)
+        out.append((*p[:3], p[3] if len(p) > 3 else None, {**(p[4] if len(p) > 4 else {}), "_on": on}) if on else p)
     return out
