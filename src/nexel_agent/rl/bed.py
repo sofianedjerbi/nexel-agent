@@ -4,12 +4,30 @@ the game says it wakes there. (The showcase: Rook built a house with a bed and n
 it woke at the world's spawn, far from home, its pack lost.)"""
 
 from nexel_worlds.sim.bodies import reach_of
-from nexel_worlds.sim.constants import LAYER
+from nexel_worlds.sim.constants import DAY_TICKS, LAYER
 from nexel_worlds.tiles import BED_BLOCKS, BEDS, BLOCKS
 from . import chars
 
 BED_CH = frozenset(chars.ch(b.name) for b in BLOCKS if b.name in BED_BLOCKS)     # (a bed stands one of four ways, a block each:
 BED = BEDS["N"]                                                        # tiles.BEDS; "bed" is also the item laid)
+
+
+NIGHT = .75                    # night: the day's last quarter (the game's is_night, sim/core.py: glooms patrol)
+
+
+def night(obs) -> bool:
+    """Is it night, as the game says it (its tick's "night": sim/core.py is_night), else as it counts it from the tick
+    (the sim's obs: the same game, its DAY_TICKS)."""
+    if obs.get("night") is not None:
+        return bool(obs["night"])
+    return (obs.get("tick", 0) % DAY_TICKS) / DAY_TICKS >= NIGHT
+
+
+def does(obs, at) -> bool:
+    """Does a sleep in the bed `at` do anything (sim/sleeping.py): at night it lies down; by day the game only sets
+    where it wakes ("why": "day"), which a bed it wakes at already does not change. (Live 12-05: by day, waking at that
+    bed, the body slept 1297 of 1506 decisions and the home stood unbuilt: #260.)"""
+    return at is not None and (night(obs) or not slept(obs, at["x"], at["y"]))
 
 
 def thing(block):
