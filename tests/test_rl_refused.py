@@ -236,3 +236,29 @@ def test_a_dig_the_game_says_is_out_of_reach_is_let_go_from_that_stand_and_told(
     assert (6, 13) not in let_go(s2, me)
     fresh(s, {(1, 1, 0)})
     assert (6, 13) not in let_go(s, me)
+
+
+def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand():
+    """#210 (seeds 2005, 2013, 2014): a furnace beside it, 'behind the land' from its stand: its take or store was asked
+    3800 times. Refused TRIES times from a stand it is let go from there, and the smelt walks to another stand."""
+    from nexel_agent.rl import works
+    from nexel_agent.rl.actions import pursued
+    from nexel_agent.rl.goals import Goal
+    from nexel_agent.rl.site import TRIES, let_go
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {"copper_ore": 1, "coal": 3, "wood": 2}
+    row = obs["grid"][VIEW_R - 1]                                                    # (a furnace one tile north)
+    obs["grid"][VIEW_R - 1] = row[:VIEW_R] + next(iter(works.WORKER_CH["furnace"])) + row[VIEW_R + 1:]
+    goal = Goal("craft", "copper_ingot")
+    at = (me["x"], me["y"] - 1)
+    s = env.social
+    s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, 0, 99, why="behind the land", code="out_of_range", stand=(me["x"], me["y"]))
+    assert pursued(obs, goal, s)[0] in ("take", "store")
+    for i in range(1, TRIES):
+        s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99, why="behind the land", code="out_of_range", stand=(me["x"], me["y"]))
+    assert at in let_go(s, me)
+    step = pursued(obs, goal, s)
+    assert step is None or step[0] not in ("take", "store")

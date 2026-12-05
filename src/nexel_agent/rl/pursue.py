@@ -147,6 +147,12 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     inv = obs["self"].get("inventory", {})
     worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
     at = works.near(obs, r.station) if worked else None
+    from .site import let_go
+    if at is not None and social is not None and at in let_go(social, obs["self"]):    # (the game said it is out of reach from here
+        me = obs["self"]                                                               # - a furnace behind the land: from another stand)
+        off = min(((dx, dy) for dx, dy in _cells(obs, ground_ch - {WATER}, blocked) if (dx, dy) != (0, 0)),
+                  key=lambda c: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1]), default=None)
+        return _walk(obs, *off, ground_ch) if off else None
     state = works.held(social, at)
     lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     from .mine import out

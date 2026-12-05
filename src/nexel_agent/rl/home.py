@@ -156,7 +156,7 @@ def refusals(obs, social, home=None) -> list:
     words, the latest first: the planner's to weigh (choose to build again, draw it otherwise, build elsewhere)."""
     from .build import home_level, laid_by
     rf, me = getattr(social, "refused", {}), obs["self"]
-    digs = [f"dig {e['dir']}: \"{e['why']}\" ({'once' if e['n'] == 1 else str(e['n']) + ' times'})"
+    digs = [f"{e['what']}: \"{e['why']}\" ({'once' if e['n'] == 1 else str(e['n']) + ' times'})"
             for k, e in sorted(rf.items(), key=lambda ke: -ke[1].get("at", 0)) if k[2] == "dig"][:2]   # (a dig out of reach)
     if not rf or home is None or getattr(social, "home", None) is None:
         return digs

@@ -178,15 +178,15 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
                 if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
                     self.built.add((args["x"], args["y"], args["z"]))
-        if tool == "dig" and not ok and code == "out_of_range" and args.get("dir") in STEP and "x" not in args and stand:
-            X, Y = stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]   # (a plain dig the game says is out of
-            k, rf = (X, Y, "dig"), self.__dict__.setdefault("refused", {})        # reach - a tree 'behind the land', seen from a
-            old = rf.get(k, {})
-            same = old.get("stand") == tuple(stand)
-            rf[k] = {"item": "dig", "dir": args["dir"], "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
+        reach = ((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) if tool == "dig" and args.get("dir") in STEP and "x" not in args and stand
+                 else (args["x"], args["y"]) if tool in ("take", "store") and "x" in args else None)
+        if reach and not ok and code == "out_of_range" and stand:   # (a dig, a take or a store the game says is out of reach - a tree
+            k, rf = (*reach, "dig"), self.__dict__.setdefault("refused", {})   # or a furnace 'behind the land', seen from a cave
+            old = rf.get(k, {})                                                # or a ledge: counted from this stand, as a place is
+            same = old.get("stand") == tuple(stand)                            # (site.let_go reads it: TRIES), and told - seed 2000
+            rf[k] = {"item": tool, "what": f"{tool} {args['dir']}" if "dir" in args else f"{tool} at ({reach[0]},{reach[1]})",   # asked
+                     "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,      # a dig 3400 times, seed 2005 a take)
                      "why": str(why)[:80], "at": tick, "stand": tuple(stand)}
-            #   cave under it: counted from this stand (site.let_go reads it: TRIES), told as a refused place is - seed 2000
-            #   asked it 3400 times)
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
