@@ -203,17 +203,23 @@ LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height cha
 
 
 def dz_of(obs, e) -> int:
-    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else the heights' char at its tile
-    less my own height. That reading is blind across a cave roof (a cave shows its floor) and on a storey: only what
-    the game says is right there."""
+    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else where its tile's block stands
+    (the view's `stands`: world.stands over the land sent, where it differs from the heights: a block left up over a
+    tunnel, #250); else the heights' char at its tile less my own height."""
     if e.get("dz") is not None:
         return e["dz"]
-    hs = obs.get("heights")
+    hs = obs.get("stands") or obs.get("heights")
     dx, dy = round(e["dx"]), round(e["dy"])
     if not hs or abs(dx) > VIEW_R or abs(dy) > VIEW_R:
         return 0
     me = obs.get("self", {}).get("z")
     return LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], 0) - (LEVEL.get(hs[VIEW_R][VIEW_R], 0) if me is None else me)
+
+
+def reached(obs, e, kind, *how) -> bool:
+    """The block on `e`'s tile reached as the game reaches it (bodies.target): within my `kind` reach with the height,
+    and not behind the land from here (the view's `behind`: bodies.land_between, #250)."""
+    return within(obs, e, kind, *how) and [round(e["dx"]), round(e["dy"])] not in obs.get("behind", ())
 
 
 def to_person(obs, p) -> dict:

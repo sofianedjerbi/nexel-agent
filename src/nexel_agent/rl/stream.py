@@ -19,6 +19,7 @@ import time
 from nexel_worlds.sim.hearing import LAND
 
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
+from nexel_worlds.sim.bodies import reach_of
 
 from . import chars
 
@@ -195,6 +196,19 @@ class View:
         me = StreamLand.body(x, y, z)
         return {"step_up": self.land.ways_up(me, False), "jump_up": self.land.ways_up(me, True), "sheltered": self.land.sheltered(x, y)}
 
+    def reached(self, x, y, z, xs, ys) -> tuple[list | None, list]:
+        """Where each tile's block stands (world.stands: up where it stood over a tunnel dug under it, else the tile's
+        lowest ground) and the tiles in use reach whose block is behind the land from (x, y, z) (bodies.land_between):
+        the server's code over the land sent (stream_land.py), the two things the game asks of a reach (bodies.target,
+        #250). (None, []) on a game without it."""
+        if self.land is None:
+            return None, []
+        w, me, n = self.land.world, StreamLand.body(x, y, z), int(reach_of("use") + .5)
+        stands = ["".join(chars.height_char(w.stands(i, j)) for i in xs) for j in ys]
+        behind = [[i - x, j - y] for j in range(y - n, y + n + 1) for i in range(x - n, x + n + 1)
+                  if self.block(i, j) != "none" and self.land.land_between(me, i, j, w.stands(i, j))]
+        return stands, behind
+
     # ------------------------------------------------------------ the view
     def view(self, me_id, self_obs: dict, events=()) -> dict:
         t, R = self.tick, self.r
@@ -244,6 +258,7 @@ class View:
                            for x in xs) for y in ys]
         roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
         built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else chars.height_char(lo) for x in xs) for y in ys]
+        stands, behind = self.reached(mx, my, mz, xs, ys)
         items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
                        key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         signs = [{"dx": x - mx, "dy": y - my, "kind": self.block(x, y), "text": text}     # (in the watch's ticks, its own
@@ -264,6 +279,8 @@ class View:
             **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
             **({"roofs": roofs} if any(set(r) - {"0"} for r in roofs) else {}),
             **({"built": built} if any(set(b) - {"-"} for b in built) else {}),
+            **({"stands": stands} if stands and stands != heights else {}),     # (read where they differ: dz_of)
+            **({"behind": behind} if behind else {}),
             "legend": {c: chars.LEGEND[c] for c in sorted(used) if c in chars.LEGEND},
             "entities": ents[:20], "items": items[:15], "signs": signs[:10],
             **({"ores": ores[:10]} if ores else {}),
