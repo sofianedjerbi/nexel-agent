@@ -21,6 +21,7 @@ from .achieve import Ledger, from_wire
 from .args import parser
 from .brain import Brain
 from .core import split
+from .stream import RegionRefused
 from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
 from .facts import HOSTILE, Join, Say, dist, events
 from .social import SocialMemory
@@ -106,6 +107,17 @@ class LiveBody:
         self.fighting = False
         return r
 
+    async def observed(self, game, tries=3):
+        """game.observe(), asked again when the game refused a region read (the view asks it whole next time); the run
+        ends only when the game keeps refusing (#238)."""
+        for left in range(tries, 0, -1):
+            try:
+                return await game.observe()
+            except RegionRefused:
+                if left == 1:
+                    raise
+                await asyncio.sleep(POLL_S)
+
     async def wait(self, game, task, me, t0):
         """As in the env (rl/core.py): till the action ends (0.2 s at the soonest; idle, 0.5 s), or at once when hurt
         or someone comes into view, or 5 s at the latest. The events seen meanwhile are all kept. (Decision timing only:
@@ -114,7 +126,7 @@ class LiveBody:
         events = []
         await asyncio.sleep(MIN_S)
         while True:
-            obs = await game.observe()
+            obs = await self.observed(game)
             events += obs.get("events", [])
             self.listen(game, obs)
             s, dt = obs["self"], time.monotonic() - t0
@@ -190,7 +202,7 @@ class LiveBody:
             if self.a.teleport:                       # (a --dev server: put it somewhere first, for a demo or a test)
                 x, y, z = (int(v) for v in self.a.teleport.split(","))
                 await game.request("dev_teleport", x=x, y=y, z=z)
-            obs = await game.observe()
+            obs = await self.observed(game)
             self.obs_entities = obs.get("entities", [])
             self.listen(game, obs)                    # (later ones: each poll of wait)
             hp, deaths, task, running, t_report = obs["self"]["hp"], obs["self"]["deaths"], None, None, time.monotonic()
