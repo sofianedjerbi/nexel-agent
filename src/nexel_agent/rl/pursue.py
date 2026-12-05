@@ -221,8 +221,8 @@ def next_step(obs, goal, social, *, person, wanted, handed, tool_for, ground_ch,
     if goal is None or goal.kind == "free":
         return None
     from .build import own
-    from .site import no_way
-    blocked = set(goal.blocked) | no_way(social)
+    from .site import let_go, no_way
+    blocked = set(goal.blocked) | no_way(social) | let_go(social, obs["self"])
     if goal.kind == "gather" and goal.item:
         return gather(obs, goal.item, ground_ch, tool_for, dirs, blocked, own(social), getattr(goal, "look", False), social, getattr(goal, "by_home", False))
     if goal.kind == "craft" and goal.item:

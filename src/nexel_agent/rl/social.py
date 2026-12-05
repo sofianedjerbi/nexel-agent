@@ -6,6 +6,7 @@ from it here."""
 from nexel_worlds.landblocks import LAND_BLOCKS
 from nexel_worlds.sim.constants import SAY_R, sec
 from . import pile, works
+from .actions import STEP
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
 
 CELL_ITEMS = ("plank", "roof", "stone_block", "dirt", "wall")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
@@ -18,7 +19,6 @@ def laid_as(item) -> str:
 
 ADDRESSED_S = sec(6)          # "answered someone": said something this soon after being spoken to
 TALK_GAP = sec(30)            # a chat cooldown, the same for every speaker: a line once spoken to, or 30 s after the last
-DIG_SIDES = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 REFUSED = 3                   # a cell refused this often since the build last grew or the planner last chose it:
 #                               the build verb lays the others (a loop bound: what to do about it is the planner's)
 HIT_S = sec(15)               # "hit me lately", "I hit them lately"
@@ -178,13 +178,15 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
                 if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
                     self.built.add((args["x"], args["y"], args["z"]))
-        if tool == "dig" and not ok and code == "out_of_range" and args.get("dir") in DIG_SIDES and "x" not in args and stand:
-            dx, dy = DIG_SIDES[args["dir"]]      # (a plain dig the game says is out of reach - a tree 'behind the land', seen from
-            X, Y = stand[0] + dx, stand[1] + dy  # a cave under it: the cell is let go once refused REFUSED times from here, as
-            n = self.__dict__.setdefault("dig_out", {})   # a place is; seed 2000 asked it 3400 times)
-            n[(X, Y, tuple(stand))] = n.get((X, Y, tuple(stand)), 0) + 1
-            if n[(X, Y, tuple(stand))] >= REFUSED:
-                self.__dict__.setdefault("no_way", set()).add((X, Y))
+        if tool == "dig" and not ok and code == "out_of_range" and args.get("dir") in STEP and "x" not in args and stand:
+            X, Y = stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]   # (a plain dig the game says is out of
+            k, rf = (X, Y, "dig"), self.__dict__.setdefault("refused", {})        # reach - a tree 'behind the land', seen from a
+            old = rf.get(k, {})
+            same = old.get("stand") == tuple(stand)
+            rf[k] = {"item": "dig", "dir": args["dir"], "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
+                     "why": str(why)[:80], "at": tick, "stand": tuple(stand)}
+            #   cave under it: counted from this stand (site.let_go reads it: TRIES), told as a refused place is - seed 2000
+            #   asked it 3400 times)
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
@@ -228,11 +230,19 @@ def refused(social, X, Y, z, dz, stand=None) -> bool:
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 
+def dig_again(social):
+    """Digs refused as out of reach are asked again (what was told stays): wherever the ways found shut are tried anew."""
+    for k, v in getattr(social, "refused", {}).items():
+        if k[2] == "dig":
+            v["tries"] = 0
+
+
 def try_again(social, near=None):
     """Refused cells are tried again (the count told the planner stays): all of them when the planner chose to build
     again knowing what was refused; with `near` (cells just laid), only those under or beside one of them."""
+    dig_again(social)
     for k, v in getattr(social, "refused", {}).items():
-        if near is None or _beside(k, near):
+        if k[2] != "dig" and (near is None or _beside(k, near)):
             v["tries"] = 0
 
 

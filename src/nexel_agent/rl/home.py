@@ -156,15 +156,17 @@ def refusals(obs, social, home=None) -> list:
     words, the latest first: the planner's to weigh (choose to build again, draw it otherwise, build elsewhere)."""
     from .build import home_level, laid_by
     rf, me = getattr(social, "refused", {}), obs["self"]
+    digs = [f"dig {e['dir']}: \"{e['why']}\" ({'once' if e['n'] == 1 else str(e['n']) + ' times'})"
+            for k, e in sorted(rf.items(), key=lambda ke: -ke[1].get("at", 0)) if k[2] == "dig"][:2]   # (a dig out of reach)
     if not rf or home is None or getattr(social, "home", None) is None:
-        return []
+        return digs
     plan, (hx, hy) = plan_of(social), social.home       # (the build's own home: laid_by and home_level read it)
     is_laid, land = laid_by(obs, social, plan), home_level(obs, social, plan)
     open_ = {k for c in plan.cells if not is_laid(c)
              for k in ((hx + c[0], hy + c[1], land + c[2]), *[(hx + c[0], hy + c[1], None)] * (c[2] <= 0))}
     keys = sorted((k for k in rf if k in open_), key=lambda k: -rf[k].get("at", 0))[:4]
     return [f"{rf[k]['item']} {compass(k[0] - me['x'], k[1] - me['y'])}" + (f", {k[2] - me.get('z', 0):+d} up" if k[2] is not None else "")
-            + f": \"{rf[k]['why']}\" ({'once' if rf[k]['n'] == 1 else str(rf[k]['n']) + ' times'})" for k in keys]
+            + f": \"{rf[k]['why']}\" ({'once' if rf[k]['n'] == 1 else str(rf[k]['n']) + ' times'})" for k in keys] + digs
 
 
 def told(obs: dict, home=None, r: dict | None = None) -> str:
