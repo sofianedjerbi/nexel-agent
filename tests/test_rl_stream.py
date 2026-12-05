@@ -253,3 +253,56 @@ def test_the_training_env_sees_what_the_game_would_show_it(tmp_path):
             assert np.array_equal(legal(mine), legal(obs)), (seed, step)
             same_steps += 1
     assert same_steps >= 120, same_steps
+
+
+def test_a_refused_region_is_asked_again_whole_and_a_silent_watch_is_asked_again_then_given_up(monkeypatch):
+    """The game's `region` may answer ok:false: the view says so (ConnectionError) and the next view asks its region whole,
+    it never crashes in set_region. A watch with no tick is asked again each TICK_S, and the game is given up on after
+    STALL_S (#238)."""
+    from nexel_agent.rl.stream import StreamGame, View
+
+    class Fake:
+        def __init__(self, region):
+            self.asked, self.region = [], region
+
+        async def request(self, op, **kw):
+            self.asked.append(op)
+            return self.region if op == "region" else {"ok": True}
+
+    me = {"id": 3, "x": 5, "y": 5}
+    g = StreamGame.__new__(StreamGame)
+    rect = {"x": 0, "y": 0, "w": 9, "h": 9}
+    g.client, g.view, g.tick, g.watching, g.late, g.regions, g.observes, g.has_me = Fake({"ok": False, "error": "busy"}), None, None, rect, 0, 0, 0, True
+    g.fresh = asyncio.Event()
+    g.view = type("V", (), {"stale": False, "tick": None, "watch": lambda s, x, y: {"x": 0, "y": 0, "w": 9, "h": 9},
+                            "ask": lambda s, x, y: ({"x": 0, "y": 0, "w": 9, "h": 9}, True)})()
+
+    async def me_():
+        return me, 1, []
+    g.me = me_
+    g.tick = {"tick": 1, "entities": [{"kind": "agent", **me}]}
+    g.TICK_S = 0.01
+    with pytest.raises(ConnectionError, match="busy"):
+        asyncio.run(g.observe())
+    assert g.view.stale is True and "region" in g.client.asked
+
+    g2 = StreamGame.__new__(StreamGame)
+    g2.client, g2.tick, g2.watching, g2.late, g2.observes, g2.has_me = Fake({}), None, None, 0, 0, True
+    g2.fresh = asyncio.Event()
+    g2.view = type("V", (), {"watch": lambda s, x, y: {"x": 0, "y": 0, "w": 9, "h": 9}})()
+    g2.me = me_
+    g2.TICK_S, g2.STALL_S = 0.01, 0.1
+    with pytest.raises(ConnectionError, match="stream stopped"):
+        asyncio.run(g2.observe())
+    assert g2.late >= 2 and g2.client.asked.count("watch") == g2.late     # (asked again each time none came)
+
+
+def test_the_chars_the_policy_reads_are_pinned():
+    """rl/chars.py is frozen (the policy learned it): a change to its tiles, bodies or specials is deliberate, so it
+    changes this hash with it, and the reason goes in the commit (#238)."""
+    import hashlib
+
+    from nexel_agent.rl import chars
+    snap = json.dumps([sorted(chars.TILES.items()), sorted(chars.BODIES.items()), chars.YOU, chars.ITEMS, chars.WATER, chars.AGENT])
+    assert hashlib.sha256(snap.encode()).hexdigest()[:16] == "6c16f11489807826"
+    assert len(chars.NAME) == len(chars.TILES)          # (a char is one tile's)

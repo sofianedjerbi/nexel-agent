@@ -365,6 +365,9 @@ class StreamGame:
                 raise ConnectionError(f"no tick of its own watch for {self.STALL_S:g} s: the game's stream stopped")
         if (ask := self.view.ask(at["x"], at["y"])) is not None:
             got = await self.client.request("region", **ask[0])    # (a change told while it comes: asked again)
+            if not got.get("ok", True):                   # (the game refused: the next view asks its region again, whole)
+                self.view.stale = True
+                raise ConnectionError(f"region: {got.get('error')} {got.get('detail') or ''}")
             self.view.set_region(got) if ask[1] else self.view.patch(got)
             self.regions += 1
         self.view.tick = t                               # (the tick it was found in: a newer one may not have it in view)
