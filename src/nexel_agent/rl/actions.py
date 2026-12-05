@@ -136,7 +136,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
     if kind == "sleep":                                     # (the bed in reach the mask saw, by where it is: rl/bed.py)
-        return "sleep", bed.in_reach(obs, reach_of("use")) or {"dir": facing}
+        return "sleep", bed.in_reach(obs) or {"dir": facing}
     if kind in ("feed", "milk"):
         near = _near(obs, FARM if kind == "feed" else ("cow",))
         food = next((f for f in FEED if inv.get(f)), None)
@@ -336,7 +336,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":
-            m[i] = bed.in_reach(obs, reach_of("use")) is not None
+            m[i] = bed.in_reach(obs) is not None
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":

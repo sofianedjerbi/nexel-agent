@@ -310,11 +310,12 @@ def _beds_on_heights(beds):
     return env, sim, a
 
 
-@pytest.mark.parametrize("dx,dy", [(1, 0), (2, 2)])
+@pytest.mark.parametrize("dx,dy", [(1, 0), (2, 2), (3, 1)])
 @pytest.mark.parametrize("up", [-7, -5, -3, 0, 3, 4, 5, 6, 7])
 def test_a_bed_is_offered_only_when_the_game_takes_it_at_its_height(dx, dy, up):
     """#244: the mask offered a bed by its place on the map alone, so one 2.5+ tiles above or below (beside: from 7
-    layers; at the corner (2, 2): from 5) was offered, then refused "out of reach". The mask is the game's verdict."""
+    layers; at the corner (2, 2): from 5) was offered, then refused "out of reach"; and (3, 1), in the game's reach with
+    its lead, was never offered. The mask is the game's verdict."""
     from nexel_agent.rl.encode import to_command
     env, sim, a = _beds_on_heights([(dx, dy, up)])
     x, y = a.x + dx, a.y + dy
