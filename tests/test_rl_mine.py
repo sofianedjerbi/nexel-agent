@@ -358,3 +358,46 @@ def test_the_tunnel_turns_to_a_way_ahead_before_the_tile_it_came_from():
     s, stand, _ = _blocked(env)
     s.came_from = (me["x"], me["y"] + SIDES["S"][1])
     assert _clear(obs, me, SIDES, "N", s) != "S"
+
+
+def test_a_step_that_went_clears_the_tile_it_went_onto_not_the_one_ahead():
+    """#266 re-review: the sim's result comes after the move, so a step's stand was the tile it arrived on and the tile
+    ahead was cleared (the bench's, in its tunnel): the blocked loop came back. Live reads the stand before the move."""
+    from nexel_agent.rl.actions import ACTIONS, STEP
+    from nexel_agent.rl.social import REFUSED, shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    went = False
+    for d in STEP:
+        x, y = env.a.x, env.a.y
+        one, two = (x + STEP[d][0], y + STEP[d][1]), (x + 2 * STEP[d][0], y + 2 * STEP[d][1])
+        env.social.seen_z = env.a.z
+        for t in range(REFUSED):
+            env.social.achieved("step", {"dir": d}, False, t, 0.0, code="blocked", why="blocked", stand=one)
+        env.step(next(i for i, a in enumerate(ACTIONS) if a[0] == "step" and a[1] == d))
+        if (env.a.x, env.a.y) == one:
+            went = True
+            assert shut(env.social, *two), (d, one, two)
+            break
+        env.social.refused.clear()
+    assert went
+
+
+def test_a_bench_the_game_refused_in_front_is_masked_not_a_block():
+    """#266: the place mask drops a station the game refused on the tile in front (a bench over the abyss, 2247 times),
+    not another piece it may put there."""
+    from nexel_agent.rl.actions import ACTIONS, STEP, legal
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {**me.get("inventory", {}), "workbench": 1, "dirt": 1}
+    row = {a[2]: i for i, a in enumerate(ACTIONS) if a[0] == "place" and a[2] in ("workbench", "dirt")}
+    facing = next((d for d in STEP if legal(obs, d, env.social)[row["workbench"]]), None)
+    assert facing, "a free tile in front"
+    stand = (me["x"], me["y"])
+    for t in range(REFUSED):
+        env.social.achieved("place", {"dir": facing, "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
+    m = legal(obs, facing, env.social)
+    assert not m[row["workbench"]] and m[row["dirt"]]
