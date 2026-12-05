@@ -206,7 +206,8 @@ class SimEnv:
                 L.counts["said"] = L.counts.get("said", 0) + 1
             r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
-                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works")):
+                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works"),
+                                          res.get("error"), p[2].get("_stand") or (a.x, a.y)):
                 r += self.ach * L.unlock(k)
             if p[1] == "craft" and res.get("ok"):
                 for k, n in (res.get("made") or {}).items():  # noqa: B007
@@ -260,7 +261,7 @@ class SimEnv:
         target = self.sim.creatures.get(args.get("target")) if tool == "attack" else None      # (a creature: its kind, for defeat_*)
         d = DIRS.get(str(args.get("dir", "")).upper())
         at = None if tool != "place" else (args["x"], args["y"]) if "x" in args else (self.a.x + d[0], self.a.y + d[1]) if d else None
-        act = self.sim.submit(self.a, tool, args)
+        act = self.sim.submit(self.a, tool, {k: v for k, v in args.items() if k != "_stand"})
         if tool == "place":                                 # (where its own piece went: the fill steps count only those)
             args = {**args, "_at": at}
         self.running = (cmd, act)

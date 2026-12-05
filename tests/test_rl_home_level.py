@@ -126,3 +126,20 @@ def test_a_finished_dirt_roofed_home_seen_from_under_its_roof_is_flat():
     env.obs = env.look()
     assert env.obs["self"].get("in_cave"), env.obs["self"]
     assert flat(env.obs, hx, hy, plan, kept_level(env.social, plan))
+
+
+def test_a_pit_dug_on_its_first_stand_after_the_site_was_read_is_not_the_home_s_level():
+    """#215: the level was read off the first inside tile again at every step, and kept again: a pit dug there became the
+    home's level (and the real floor a bump to dig down). It is the level the site was flat at when it was first read,
+    and stays so."""
+    from nexel_agent.rl.build import home_level
+    from nexel_agent.rl.site import inside_walls
+    env, plan = _site(2, 2)
+    sim, hx, hy = env.sim, *env.social.home
+    env.social.home_at = None
+    assert home_level(env.obs, env.social, plan) == 2                 # (the site, read as it was chosen: kept)
+    x, y = inside_walls(plan)[0]
+    sim.world.set(hx + x, hy + y, level=-1)                           # (a pit on the first inside tile)
+    env.obs = look(sim, env.a)
+    assert home_level(env.obs, env.social, plan) == 2
+    assert env.social.home_at == ((hx + plan.ground[0][0], hy + plan.ground[0][1]), 2)

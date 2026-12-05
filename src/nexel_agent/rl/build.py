@@ -187,7 +187,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social))
         if stand is None:
             continue
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c: refused(social, hx + c[0], hy + c[1], land + c[2], c[2]))
+        at = (hx + stand[0], hy + stand[1])
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at))
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one
@@ -224,14 +225,16 @@ def home_level(obs, social, plan) -> int:
     tiles, inside = footprint_first(plan), inside_walls(plan)
     from .site import _built_over
     over = _built_over(plan)
-    covered = (lambda p: False) if base is not None else \
-        (lambda p: p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1")    # (no level kept: its own roof may be
+    if base is not None:
+        return base                  # (kept: the level the site was flat at, read once as it was chosen; a pit dug on the
+        #                              first stand since is not the home's land, #215)
+
+    def covered(p):                                                                   # (no level kept: its own roof may be
+        return p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1"
     lv = next((h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
     if lv is not None:                                                             # laid - a memory from before #213)
         social.home_at = ((X, Y), lv)
         return lv
-    if base is not None:
-        return base
     return next((h for p in sorted(tiles, key=covered) if (h := _land(obs, hx, hy, plan, *p, base)) is not None), 0)
     #   (not kept: what is uncovered first, its path; its own roof's top last)
 

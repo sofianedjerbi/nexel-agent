@@ -163,7 +163,7 @@ class SocialMemory:
         return max(inv, key=inv.get) if inv else None
 
     def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None,
-                 why: str | None = None, held=None) -> list:
+                 why: str | None = None, held=None, code: str | None = None, stand=None) -> list:
         works.told(self, args, held)               # (a furnace's or a campfire's state, as a store or a take answered)
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
@@ -183,8 +183,9 @@ class SocialMemory:
                 rf.pop(k, None)
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
                 old = rf.get(k, {})
-                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,
-                         "why": str(why)[:80], "at": tick}
+                same = code != "out_of_range" or old.get("stand") == stand      # (out of range is of the stand: counted from it)
+                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
+                         "why": str(why)[:80], "at": tick, **({"stand": stand} if code == "out_of_range" else {})}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:
@@ -209,11 +210,14 @@ class SocialMemory:
         return bool(self.got_now) and bool(self.got_from & self.gave_to)
 
 
-def refused(social, X, Y, z, dz) -> bool:
+def refused(social, X, Y, z, dz, stand=None) -> bool:
     """Has the game refused a piece in this cell REFUSED times (a height-less one: the floor's)? The build verb lays
-    the others; what to do about it is the planner's, told by home.refusals."""
+    the others; what to do about it is the planner's, told by home.refusals. A refusal for being out of range is of the
+    stand it was laid from, not of the cell (#218): from another stand (x, y) it is tried again, and with no stand
+    given (its stand not yet chosen) it does not count."""
     rf = getattr(social, "refused", {})
-    return any(rf.get(k, {}).get("tries", 0) >= REFUSED for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
+    return any((e := rf.get(k, {})).get("tries", 0) >= REFUSED and ("stand" not in e or e["stand"] == stand)
+               for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 
 def try_again(social, near=None):
