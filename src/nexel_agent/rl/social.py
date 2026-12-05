@@ -181,12 +181,11 @@ class SocialMemory:
         reach = ((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) if tool == "dig" and args.get("dir") in STEP and "x" not in args and stand
                  else (args["x"], args["y"]) if tool in ("take", "store") and "x" in args else None)
         if reach and not ok and code == "out_of_range" and stand:   # (a dig, a take or a store the game says is out of reach - a tree
-            k, rf = (*reach, "dig"), self.__dict__.setdefault("refused", {})   # or a furnace 'behind the land', seen from a cave
-            old = rf.get(k, {})                                                # or a ledge: counted from this stand, as a place is
-            same = old.get("stand") == tuple(stand)                            # (site.let_go reads it: TRIES), and told - seed 2000
-            rf[k] = {"item": tool, "what": f"{tool} {args['dir']}" if "dir" in args else f"{tool} at ({reach[0]},{reach[1]})",   # asked
-                     "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,      # a dig 3400 times, seed 2005 a take)
-                     "why": str(why)[:80], "at": tick, "stand": tuple(stand)}
+            k, rf = (*reach, "reach"), self.__dict__.setdefault("refused", {})   # or a furnace 'behind the land', seen from a cave
+            old = rf.get(k, {})                                                  # or a ledge: counted per stand, as a place is, for
+            stands = {**old.get("stands", {}), tuple(stand): old.get("stands", {}).get(tuple(stand), 0) + 1}   # site.let_go (TRIES)
+            rf[k] = {"item": tool, "n": old.get("n", 0) + 1, "why": str(why)[:80], "at": tick, "stands": stands}   # and told by
+            #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
@@ -230,19 +229,20 @@ def refused(social, X, Y, z, dz, stand=None) -> bool:
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 
-def dig_again(social):
-    """Digs refused as out of reach are asked again (what was told stays): wherever the ways found shut are tried anew."""
+def reach_again(social):
+    """What the game refused as out of reach (a dig, a take, a store) is asked again from every stand (what was told stays):
+    wherever the ways found shut are tried anew."""
     for k, v in getattr(social, "refused", {}).items():
-        if k[2] == "dig":
-            v["tries"] = 0
+        if k[2] == "reach":
+            v["stands"] = {}
 
 
 def try_again(social, near=None):
     """Refused cells are tried again (the count told the planner stays): all of them when the planner chose to build
     again knowing what was refused; with `near` (cells just laid), only those under or beside one of them."""
-    dig_again(social)
+    reach_again(social)
     for k, v in getattr(social, "refused", {}).items():
-        if k[2] != "dig" and (near is None or _beside(k, near)):
+        if k[2] != "reach" and (near is None or _beside(k, near)):
             v["tries"] = 0
 
 

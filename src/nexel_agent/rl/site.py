@@ -217,12 +217,34 @@ def tried(social, X, Y, here, count=True, at=None) -> bool:
     return False
 
 
+def _reach(social):
+    """What the game refused as out of reach (social.refused's "reach" entries): {(x, y): entry}."""
+    return {k[:2]: e for k, e in (getattr(social, "refused", None) or {}).items() if k[2] == "reach"}
+
+
 def let_go(social, me: dict) -> set:
-    """Tiles a dig from where it stands was refused TRIES times as out of reach (a tree 'behind the land', from a cave
-    under it: social.refused's dig entries): the gather looks past them from here, and from another stand asks again."""
+    """Tiles a dig, a take or a store from where it stands was refused TRIES times as out of reach (a tree or a furnace
+    'behind the land', from a cave under it): looked past from here, and from another stand asked again."""
     here = (me["x"], me["y"])
-    return {(X, Y) for (X, Y, z), e in (getattr(social, "refused", None) or {}).items()
-            if z == "dig" and e["stand"] == here and e["tries"] >= TRIES}
+    return {at for at, e in _reach(social).items() if e["stands"].get(here, 0) >= TRIES}
+
+
+def refused_stands(social, at) -> set:
+    """The stands (x, y) the target `at` was refused TRIES times from: none is walked to for it again."""
+    return {st for st, n in (_reach(social).get(at) or {"stands": {}})["stands"].items() if n >= TRIES}
+
+
+def reach_told(obs, social) -> str | None:
+    """What the game refused as out of reach from its stands, for the planner, latest first: the body asks again from
+    another stand, and gives it up once every stand it can reach was refused."""
+    from .facts import compass
+    me = obs["self"]
+    es = sorted(((at, e) for at, e in _reach(social).items() if any(n >= TRIES for n in e["stands"].values())), key=lambda ae: -ae[1]["at"])[:3]
+    if not es:
+        return None
+    return "The game refused these as out of reach: " + "; ".join(
+        f"{e['item']} {compass(at[0] - me['x'], at[1] - me['y'])}: \"{e['why']}\" ({e['n']} times, from {len(refused_stands(social, at))} stands)"
+        for at, e in es) + "; your body tries another stand, and gives up once none is left."
 
 
 def no_way(social) -> set:

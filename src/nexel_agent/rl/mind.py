@@ -23,7 +23,7 @@ from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
 from .works import FUEL, MAKES
-from . import home, mine, pile, siting, social as memory
+from . import home, mine, pile, site, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -174,7 +174,7 @@ class Mind(Building):
             lines.append(f"Your last goal: {self.ended}.")
         lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
         lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
-        lines += [x for x in (siting.told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; the mine)
+        lines += [x for x in (siting.told(obs, self.social), site.reach_told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; the mine)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")

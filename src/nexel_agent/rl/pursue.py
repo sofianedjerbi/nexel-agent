@@ -140,6 +140,14 @@ def _piles(obs):
     return [(p["dx"], p["dy"], dict(p["items"])) for p in obs.get("items") or [] if p.get("items")]
 
 
+def _step_off(obs, ground_ch, blocked, skip, key=None):
+    """A cell of the view (dx, dy) to walk to, not the one it stands on and none `skip` says no to (given its map x, y):
+    the nearest by `key`, else the first."""
+    me = obs["self"]
+    cells = [(dx, dy) for dx, dy in _cells(obs, ground_ch - {WATER}, blocked) if (dx, dy) != (0, 0) and not skip(me["x"] + dx, me["y"] + dy)]
+    return min(cells, key=key, default=None) if key else next(iter(cells), None)
+
+
 def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False, social=None, by_home=False):
     r = MAKES.get(item)
     if r is None or depth > DEPTH:
@@ -147,11 +155,11 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     inv = obs["self"].get("inventory", {})
     worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
     at = works.near(obs, r.station) if worked else None
-    from .site import let_go
+    from .site import let_go, refused_stands
     if at is not None and social is not None and at in let_go(social, obs["self"]):    # (the game said it is out of reach from here
-        me = obs["self"]                                                               # - a furnace behind the land: from another stand)
-        off = min(((dx, dy) for dx, dy in _cells(obs, ground_ch - {WATER}, blocked) if (dx, dy) != (0, 0)),
-                  key=lambda c: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1]), default=None)
+        me, shut = obs["self"], refused_stands(social, at)                             # - a furnace behind the land: from another
+        off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in shut,          # stand, never one it refused TRIES times;
+                        key=lambda c: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1]))   # none left: out of reach, told
         return _walk(obs, *off, ground_ch) if off else None
     state = works.held(social, at)
     lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
@@ -187,8 +195,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                           and level(*dirs[k])), None) if len(free) > 1 else None       # scenario craft axe; never on its
                 if d is None and (keep or free):     # last way out - house, seed 107: put down, dug back up, 611 times)
                     #                                  (every tile round it the home's or a slope: a step off the
-                    off = next(((dx, dy) for dx, dy in _cells(obs, ground_ch - {WATER}, blocked)          # site first -
-                                if (dx, dy) != (0, 0) and (me["x"] + dx, me["y"] + dy) not in keep), None)  # the round
+                    off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in keep)    # site first - the round
                     if off:                                                                 # home, 80 walls left)
                         return _walk(obs, *off, ground_ch)
                     from .build import CLEARABLE                                            # (shut in, every way

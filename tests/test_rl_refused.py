@@ -222,14 +222,15 @@ def test_a_dig_the_game_says_is_out_of_reach_is_let_go_from_that_stand_and_told(
     Counted as a clear is (site.TRIES) from its stand: the gather looks past that cell from there only, the planner is
     told, and the build growing resets it."""
     from nexel_agent.rl.home import refusals
-    from nexel_agent.rl.site import TRIES, fresh, let_go
+    from nexel_agent.rl.site import TRIES, fresh, let_go, reach_told
     s = SocialMemory("Rook", ("plank",))
     me = {"x": 7, "y": 13}
     for i in range(TRIES):
         assert (6, 13) not in let_go(s, me)
         s.achieved("dig", {"dir": "W"}, False, i, 99, why="behind the land", code="out_of_range", stand=(7, 13))
     assert (6, 13) in let_go(s, me) and (6, 13) not in let_go(s, {"x": 8, "y": 13})
-    assert refusals({"self": me}, s) == [f'dig W: "behind the land" ({TRIES} times)']
+    told = reach_told({"self": me}, s)       # (home-independent, relative to where it stands, not a map x, y)
+    assert "dig" in told and "behind the land" in told and f"{TRIES} times" in told and "(6," not in told and "another stand" in told
     s2 = SocialMemory("Rook", ("plank",))
     for i in range(TRIES * 2):
         s2.achieved("dig", {"dir": "W"}, False, i, 99, why="x", code="need_tool", stand=(7, 13))
@@ -244,7 +245,7 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
     from nexel_agent.rl import works
     from nexel_agent.rl.actions import pursued
     from nexel_agent.rl.goals import Goal
-    from nexel_agent.rl.site import TRIES, let_go
+    from nexel_agent.rl.site import TRIES, let_go, reach_told, refused_stands
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     obs = env.look()
@@ -261,4 +262,19 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
         s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99, why="behind the land", code="out_of_range", stand=(me["x"], me["y"]))
     assert at in let_go(s, me)
     step = pursued(obs, goal, s)
-    assert step is None or step[0] not in ("take", "store")
+    assert step[0] == "move_to", step                      # (away from its stand, to be asked of from another)
+    assert "take" in reach_told(obs, s) and "another stand" in reach_told(obs, s)
+    a = (me["x"], me["y"])
+    b = (step[1]["x"], step[1]["y"])
+    assert b != a and b != at, step
+    for i in range(TRIES):                                 # (refused from the second stand too)
+        s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, 9 + i, 99, why="behind the land", code="out_of_range", stand=b)
+    assert refused_stands(s, at) == {a, b}
+    at_b = {**obs, "self": {**me, "x": b[0], "y": b[1]}}
+    at_b["grid"] = obs["grid"]
+    step2 = pursued(at_b, goal, s)                         # (never back to a stand refused: no ping-pong A, B, A)
+    c = (step2[1]["x"], step2[1]["y"]) if step2 and step2[0] == "move_to" else None
+    assert c not in {a, b}, (step, step2)
+    from nexel_agent.rl.social import reach_again
+    reach_again(s)                                         # (the next try starts anew)
+    assert not let_go(s, me) and not refused_stands(s, at)
