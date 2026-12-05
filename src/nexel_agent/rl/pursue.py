@@ -34,6 +34,7 @@ _BY_NAME = {b.name: b for b in BLOCKS}        # bush picked is a bare bush, dug 
 for _b in BLOCKS:
     for _it in {**_b.drops, **(_BY_NAME[PICKED[_b.name][0]].drops if _b.name in PICKED else {})}:
         DROPS.setdefault(_it, set()).add(chars.ch(_b.name))
+SOURCE_CH = frozenset().union(*DROPS.values())     # (every char that gives something: what saw() keeps)
 STATION_CH = {b.name: chars.ch(b.name) for b in BLOCKS}
 NEEDS = {chars.ch(b.name): b.needs_tool for b in BLOCKS if b.needs_tool}     # (ore: no stone from it by hand)
 
@@ -45,6 +46,22 @@ LOOK_R = 200                      # (a search from a home stays this near it: rl
 
 NEAR_HOME = 12                # a mine for its build is begun this near its home (the build's ore carried back; the
 #                               planner's own gather mines where it stands - where to dig is its call, #150)
+
+def saw(social, obs):
+    """Where it saw what gives something (a tree, a rock, a bush: DROPS), each tile in view as it shows now, gone
+    when seen gone: a player remembers the bushes by its home. (#121, seed 703: fiber sought from 45 tiles north of
+    its home, where the stone was, walked 200 tiles out; berry bushes stood 4 tiles from its home all along.)"""
+    grid, me = obs.get("grid"), obs.get("self") or {}
+    if not grid or "x" not in me:
+        return
+    known = social.__dict__.setdefault("sources", {})
+    for y, row in enumerate(grid):
+        for x, ch in enumerate(row):
+            if ch in SOURCE_CH:
+                known[(me["x"] + x - VIEW_R, me["y"] + y - VIEW_R)] = ch
+            elif ch not in chars.DRAWN_OVER:     # (someone on it: the tile unseen, kept as it was)
+                known.pop((me["x"] + x - VIEW_R, me["y"] + y - VIEW_R), None)
+
 
 def _rim(hs, dx, dy) -> bool:
     """Is the tile (dx, dy) from the centre on a hill's rim - a lower tile beside it, diagonals too? The game keeps
@@ -119,13 +136,24 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None
+        ax, ay = (sum(x for x, _ in keep) / len(keep), sum(y for _, y in keep) / len(keep)) if keep else (None, None)
+        seen = [(math.hypot(X - me["x"], Y - me["y"]), X, Y) for (X, Y), c in (getattr(social, "sources", None) or {}).items()
+                if c in DROPS[item] and (c not in NEEDS or inv.get(NEEDS[c])) and (X, Y) not in {*blocked, *keep}
+                and (ax is None or math.hypot(X - ax, Y - ay) <= LOOK_R)]      # (a home's search stays by it: LOOK_R)
+        for d, X, Y in sorted(seen):     # (one it saw out of view: back to the nearest, as it remembers it - saw())
+            go = toward(obs, X - me["x"], Y - me["y"], ground_ch, blocked)
+            if go is not None and math.hypot(X - go[1]["x"], Y - go[1]["y"]) < d:
+                return go
+            social.sources.pop((X, Y), None)     # (no way nearer from here - a lake or a cliff between: forgotten, left
+            #                                      for the search, learned again when seen; kept, the search walked off
+            #                                      and the next look walked back to the shore, for ever)
         k = (obs.get("tick", 0) // LOOK_TICKS) % len(LOOK)          # (the way of the time, else the next not shut)
         go = next((st for w in LOOK[k:] + LOOK[:k] if (st := _walk(obs, w[0] * (VIEW_R - 1), w[1] * (VIEW_R - 1)))[1]
                    not in ({"x": x, "y": y} for x, y in {*blocked, (me["x"], me["y"])})), None)
         dx = go and go[1]["x"]
         if keep:                         # (a home: no further than LOOK_R from it - seed 102: 230 tiles off for stone,
-            ax, ay = sum(x for x, _ in keep) / len(keep), sum(y for _, y in keep) / len(keep)    # the home given up;
-            far = math.hypot(ax - me["x"], ay - me["y"])                 # every way shut, back toward it - the house
+            far = math.hypot(ax - me["x"], ay - me["y"])                 # the home given up; every way shut, back
+            #                                                              toward it - the house
             if far > LOOK_R or (dx is None and far > VIEW_R):           # on seed 209: 165 tiles off, all shut)
                 return toward(obs, ax - me["x"], ay - me["y"], ground_ch, blocked)
         return go or (None if keep else _walk(obs, LOOK[k][0] * (VIEW_R - 1), LOOK[k][1] * (VIEW_R - 1)))   # (no home: on)

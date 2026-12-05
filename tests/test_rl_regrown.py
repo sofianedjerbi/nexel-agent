@@ -53,3 +53,22 @@ def test_a_door_stood_on_is_read_as_laid_from_what_it_stands_on():
     plan = plan_of(env.social)
     assert not [c for c in plan.cells if not laid_by(env.obs, env.social, plan)(c)]
     assert next_step(env.obs, env.social, ground_ch=GROUND_CH - {WATER, ITEMS}, tool_for=tool_for, dirs=STEP) is None
+
+
+def test_a_floor_a_creature_stands_on_is_read_as_laid_as_last_seen():
+    """#254: the round home on seed 21, its last floor laid; a chicken stood on it, the grid showed "c" there, the floor
+    was read as not laid and the build verb, with nothing to lay, ended the home a cell short. A tile drawn as who
+    stands on it is read as it was last seen."""
+    from nexel_worlds.sim.entities import CREATURES, Creature
+    env, left, n = run(HUT11, 9, 3000, PACK)
+    assert not left, (n, left[:4])
+    hx, hy = env.social.home
+    plan = plan_of(env.social)
+    ground = [c for c in plan.cells if c[2] <= 0 and c[3] in ("floor", "path")]
+    assert ground, plan.cells
+    sim = env.sim
+    for i, (dx, dy, _, _) in enumerate(ground):
+        sim.creatures[10 ** 6 + i] = Creature(10 ** 6 + i, "chicken", hx + dx, hy + dy, CREATURES["chicken"]["hp"])
+    env.obs = env.look()
+    unlaid = [c for c in plan.cells if not laid_by(env.obs, env.social, plan)(c)]
+    assert not unlaid, f"read unlaid under a chicken: {unlaid[:4]}"
