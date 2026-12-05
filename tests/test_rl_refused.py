@@ -174,3 +174,44 @@ def test_a_build_with_only_refused_pieces_left_ends_and_wakes_the_planner(tmp_pa
     mask = legal(env.obs, "S")
     assert not mask[idx("build")]
     assert m.steer(3, mask, 0.0) == 3 and not m.building and m.salient
+
+
+def test_a_refusal_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_short(monkeypatch):
+    """#218 (review): the build looks a refusal up under the stand it plans to lay from; both the sim and the live body
+    now record it under that stand (carried in the place's args), not where the body stood after a walk that fell short."""
+    from nexel_agent.rl import core
+    from nexel_agent.rl.verbs import split
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, sim = env.a, env.sim
+    a.inventory["plank"] = 9
+    stand = {"x": a.x + 6, "y": a.y}
+    sim.set_tile(stand["x"], stand["y"], level=a.z + 8)                           # (a cliff: the walk stops short)
+    cmd = ("ring", {"go": stand, "pieces": [(a.x + 9, a.y, "plank", a.z + 1)]})
+    assert [s[1].get("_stand") for s in split(cmd) if s[0] == "place"] == [(stand["x"], stand["y"])]
+    told = []
+    real = env.social.achieved
+    env.social.achieved = lambda *args, **kw: (told.append(args), real(*args, **kw))[1]
+    monkeypatch.setattr(core, "to_command", lambda *args, **kw: cmd)
+    env.obs = look(sim, a)
+    for _ in range(3):
+        env.step(0)
+    places = [t for t in told if t[0] == "place" and not t[2]]
+    assert places and all(t[-1] == (stand["x"], stand["y"]) for t in places), told
+
+
+def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
+    """The same in rl/live.py: a place refused after a walk that fell short is kept by the stand planned, not by
+    self.me (where the body stood before the walk)."""
+    from nexel_agent.rl.achieve import Ledger
+    from nexel_agent.rl.live import LiveBody
+    b = LiveBody.__new__(LiveBody)
+    b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
+    b.fails_by, b.refused, b.last_ok, b.log, b.fighting = {}, [], 0.0, None, False
+    b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    args = {"x": 23, "y": -4, "item": "plank", "z": 1, "_stand": (20, -4)}
+    for _ in range(REFUSED):
+        b.done("place", args, {"ok": False, "error": "out_of_range", "detail": "(23,-4) is out of reach"})
+    assert refused(b.social, 23, -4, 1, 1, (20, -4)) and not refused(b.social, 23, -4, 1, 1, (1, 1))

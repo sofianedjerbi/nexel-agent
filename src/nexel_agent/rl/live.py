@@ -86,7 +86,7 @@ class LiveBody:
         near = min((dist(b) for b in self.obs_entities if b.get("kind") == "agent"), default=99)
         self.social_done |= set(self.social.achieved(tool, args, bool(r.get("ok")), self.tick, near,
                                                      (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error"), (r.get("result") or {}).get("works"),
-                                                     r.get("error"), (self.me.get("x"), self.me.get("y"))))
+                                                     r.get("error"), args.get("_stand") or (self.me.get("x"), self.me.get("y"))))
         self.last_ok = 1.0 if r.get("ok") else -1.0
 
     async def call(self, game, cmd):
@@ -101,7 +101,7 @@ class LiveBody:
                     continue                           # (it chose to say nothing, or the speaker held it back)
                 self.done("say", step[1], r, sent)
                 continue
-            r = await game.act(step[0], **step[1])
+            r = await game.act(step[0], **{k: v for k, v in step[1].items() if k != "_stand"})    # (_stand: ours alone)
             self.done(step[0], step[1], r, sent)
         self.fighting = False
         return r
