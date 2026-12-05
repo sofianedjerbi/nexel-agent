@@ -28,12 +28,12 @@ NIGHT, SOON_S = .75, 300     # night: the day's last quarter (the game's is_nigh
 PIECE_ITEM = {"wall": "plank", "door": "door", "roof": "roof"}     # (a wall: its blocks, planks - rl/walls.py)     # (the blueprint's pieces as items; furniture is its own)
 
 
-def mine_walls(obs, social):
-    """(the blocks it laid, its home's floor): its own walls of blocks, as it knows them (the view shows a tile's top)."""
+def home_floor(obs, social):
+    """The home's floor level, or None with no home."""
     if social is None or not getattr(social, "home", None):
-        return set(), None
+        return None
     from .build import home_level
-    return getattr(social, "up_laid", set()), home_level(obs, social, plan_of(social))
+    return home_level(obs, social, plan_of(social))
 
 
 class Seen:
@@ -41,11 +41,11 @@ class Seen:
 
     def __init__(self, obs: dict, social=None):
         me, legend = obs["self"], obs.get("legend") or {}
-        self.up, self.floor = mine_walls(obs, social)
+        self.floor = home_floor(obs, social)
         self.x0, self.y0 = me["x"] - VIEW_R, me["y"] - VIEW_R
         self.names = [[legend.get(ch, "") if ch != ITEMS else "" for ch in row]       # (items lying there: no block)
                       for row in obs.get("grid") or []]
-        self.heights, self.roofs = obs.get("heights"), obs.get("roofs")
+        self.heights, self.roofs, self.built = obs.get("heights"), obs.get("roofs"), obs.get("built")
 
     def _at(self, rows, x, y):
         i, j = x - self.x0, y - self.y0
@@ -53,9 +53,20 @@ class Seen:
 
     def block(self, x, y):
         n = self._at(self.names, x, y)
-        if n not in _BLOCK and self.floor is not None and all((x, y, self.floor + h, "block") in self.up for h in HIGH):
-            return WALL_OF["plank"]                     # (a wall of its own, its blocks laid: under a roof, none is seen)
+        if n not in _BLOCK and self.walled(x, y):
+            return WALL_OF["plank"]                     # (built blocks as high as a wall: under a roof, none is seen)
         return n if n in _BLOCK else "none"
+
+    def walled(self, x, y) -> bool:
+        """Is the tile a wall of built blocks, as the game tells it (observe's built and heights layers): its built
+        cells go down to the wall's first layer over the floor, and its top reaches the wall's last. Never from what
+        the body remembers laying: a wall broken since, or one it did not lay, reads as it stands (#220)."""
+        if self.floor is None:
+            return False
+        low, top = self._at(self.built, x, y), self._at(self.heights, x, y)
+        if low in (None, "-") or top is None:
+            return False
+        return LEVEL.get(low, 99) <= self.floor + min(HIGH) and LEVEL.get(top, -99) >= self.floor + max(HIGH)
 
     def ground(self, x, y):
         n = self._at(self.names, x, y)
