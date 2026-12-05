@@ -222,3 +222,39 @@ def test_a_dig_up_the_game_refuses_under_a_block_over_its_head_is_let_go_told_an
     assert out(obs, s) is None
     me["inventory"]["iron_pickaxe"] = 1                        # (a better pick: asked again)
     assert out(obs, s)[1].get("dir") == "up"
+
+
+def test_an_ore_the_game_refuses_to_dig_is_passed_over_for_the_next_one():
+    """#210 (seed 2003): an ore the view showed under the water's bottom was asked 3390 times, each refused cannot_dig
+    ('the water is as deep as it goes here'). A dig the game refuses is kept as refused (social.refused); the ore
+    beside it is dug instead."""
+    from nexel_agent.rl.mine import mine
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    z = me.get("z", 0)
+    me.setdefault("inventory", {})["pickaxe"] = 1
+    obs["ores"] = [{"dx": 0, "dy": 1, "z": z, "ore": "copper_ore"}, {"dx": 1, "dy": 0, "z": z, "ore": "copper_ore"}]
+    dirs = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
+    tool, args = mine(obs, "copper_ore", s, dirs)
+    assert (tool, args["dir"]) == ("dig", "S"), (tool, args)
+    for t in range(REFUSED):
+        assert mine(obs, "copper_ore", s, dirs)[1]["dir"] == "S"
+        s.achieved("dig", args, False, t, 99, why="deepest", code="cannot_dig")
+    tool, args = mine(obs, "copper_ore", s, dirs)
+    assert (tool, args["dir"]) == ("dig", "E"), (tool, args)
+
+
+def test_swimming_it_is_out_of_its_mine():
+    """#210 (seed 2003): up out of its mine into a lake, the way up (a jump at the water) was asked 2500 times. Swimming,
+    it is not down a mine: it is let go."""
+    from nexel_agent.rl.mine import out
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    s.mine_from, s.mine_top = (me["x"] + 25, me["y"]), me.get("z", 0) + 1
+    me["in_cave"], me["swimming"] = False, True
+    assert out(obs, s) is None and s.__dict__.get("mine_from") is None
