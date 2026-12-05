@@ -470,3 +470,21 @@ def test_a_jump_that_hopped_reaches_the_social_memory_as_a_hop_from_the_sim():
             assert (x + STEP[d][0], y + STEP[d][1], "hop") in env.social.refused
             return
     raise AssertionError("no jump hopped on level ground")
+
+
+def test_in_a_cave_with_every_way_a_hop_the_way_up_is_a_step_not_a_jump_again():
+    """Review of #272: every way a hop, underground, out() fell back to a jump on the level, a loop; it steps."""
+    from nexel_agent.rl.mine import SIDES, out
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    me["in_cave"], me["swimming"], me["over_head"] = True, False, False
+    s.mine_from, s.mine_top = (me["x"] + 100, me["y"]), me.get("z", 0) + 1
+    stand = (me["x"], me["y"])
+    for _ in range(REFUSED):
+        for d in SIDES:
+            s.achieved("jump", {"dir": d}, True, 1, 0.0, code="hopped", stand=stand)
+    r = out(obs, s)
+    assert r is not None and r[0] != "jump", r

@@ -164,7 +164,7 @@ def out(obs, social, dirs=None):
         d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])  # under
                   if _clear(obs, me, dirs, w, social) == w and rise(w)), d)       # the trees over it, 27 down - copper)
     d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])    # (not a way a jump only
-              if not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), d)           # hopped on: no step there, 2019)
+              if _clear(obs, me, dirs, w, social) == w and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), d)           # hopped on: no step there, 2019)
     st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
@@ -175,7 +175,7 @@ def out(obs, social, dirs=None):
         return None if (me["x"], me["y"]) in let_go(social, me) else ("dig", {"dir": "up", **w})   # times from here: none, no jump
     if not _open(obs, social, X, Y, h + 2, tick):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
-    return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
+    return ("step" if _known_open(obs, social, X, Y, h + 1) or hopped(social, X, Y, h) else "jump"), {"dir": d}   # (a step only where it is
     #   known open: the tries are a dig's, and none is dug there - seed 306 stepped into the stone 300 times)
 
 
