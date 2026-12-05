@@ -200,7 +200,7 @@ class SocialMemory:
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         if tool == "dig" and not ok and why and code == "cannot_dig" and {"x", "y", "z"} <= args.keys():   # (a cell the game will not
             k, rf = (args["x"], args["y"], args["z"]), self.__dict__.setdefault("refused", {})            # dig - an ore under the
-            old = rf.get(k, {})                                                                           # water's bottom, seed 2003:
+            old = rf.get(k, {}) if rf.get(k, {}).get("item") == "dig" else {}                              # water's bottom, seed 2003:
             rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,   # 3390 digs)
                      "why": str(why)[:80], "at": tick}                                                    # mine.py goes on to another
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
@@ -219,7 +219,7 @@ class SocialMemory:
             if ok:                                          # laid since: no longer refused
                 rf.pop(k, None)
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
-                old = rf.get(k, {})
+                old = rf.get(k, {}) if rf.get(k, {}).get("item") == args.get("item") else {}   # (another item's: counted anew, #268)
                 same = code != "out_of_range" or old.get("stand") == stand      # (out of range is of the stand: counted from it)
                 rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
                          "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}), **({"stand": stand} if code == "out_of_range" else {})}
@@ -247,16 +247,17 @@ class SocialMemory:
         return bool(self.got_now) and bool(self.got_from & self.gave_to)
 
 
-def refused(social, X, Y, z, dz, stand=None, item=None) -> bool:
+def refused(social, X, Y, z, dz, stand=None, items=None) -> bool:
     """Has the game refused a piece in this cell REFUSED times (a height-less one: the floor's)? The build verb lays
     the others; what to do about it is the planner's, told by home.refusals. A refusal for being out of range is of the
     stand it was laid from, not of the cell (#218): from another stand (x, y) it is tried again, and with no stand
-    given (its stand not yet chosen) it does not count. With an item, only a refusal of that item counts (a bench the
-    game will not put on water: a block it may)."""
+    given (its stand not yet chosen) it does not count. With items, only a refusal of one of them counts (a bench the
+    game will not put on water: a block it may; a bench put by a direction, kept as the floor's, is no refusal of the
+    home's floor there, #268)."""
     rf = getattr(social, "refused", {})                 # (someone standing there: held till its tile shows them gone,
     #                                                     see() - sent again and again while they stood, live 12-05, #197)
     return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("held")) and ("stand" not in e or e["stand"] == stand)
-               and (item is None or e.get("item") == item)
+               and (items is None or e.get("item") in items)
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 

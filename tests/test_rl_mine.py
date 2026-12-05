@@ -306,11 +306,11 @@ def test_a_bench_the_game_refuses_to_put_by_a_direction_is_kept_by_its_tile():
     s, me = env.social, env.look()["self"]
     stand = (me["x"], me["y"])
     X, Y = stand[0] + STEP["N"][0], stand[1] + STEP["N"][1]
-    assert not refused(s, X, Y, None, 0, item="workbench")
+    assert not refused(s, X, Y, None, 0, items=("workbench",))
     for t in range(REFUSED):
         s.achieved("place", {"dir": "N", "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
-    assert refused(s, X, Y, None, 0, item="workbench")
-    assert not refused(s, X, Y, None, 0, item="stone")      # (a block it may put where a bench it may not)
+    assert refused(s, X, Y, None, 0, items=("workbench",))
+    assert not refused(s, X, Y, None, 0, items=("stone",))      # (a block it may put where a bench it may not)
 
 
 def _blocked(env, n=3):

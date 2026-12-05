@@ -454,3 +454,47 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     asyncio.run(b.call(game, ("ring", {"pieces": pieces})))
     assert [(a["x"], a["y"], a.get("z")) for _, a in game.sent] == [(3, 1, 1), (4, 1, 1)], game.sent
     assert all(not k.startswith("_") for _, a in game.sent for k in a), game.sent      # (ours, never the game's)
+
+
+def test_a_bench_refused_by_a_direction_on_a_home_tile_does_not_skip_the_homes_piece_there():
+    """#268: a bench refused by a direction is kept height-less, as the floor's key is: the build read it as a refusal of
+    the home's own piece on that tile (its bed) and passed it by. The home laid but its bed (none in the pack), then a
+    bench refused there and a bed in the pack: the next build lays the bed. Only a refusal of what a piece is laid with
+    counts for it."""
+    from nexel_agent.rl.actions import STEP, built
+    from nexel_agent.rl.build import HUT, laid_by, laid_with
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for _ in range(150):                                           # (all of it but the bed)
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    bed = next(c for c in HUT.cells if c[3] == "bed")
+    assert [c for c in HUT.cells if not laid_by(env.obs, s, HUT)(c)] == [bed], [c for c in HUT.cells if not laid_by(env.obs, s, HUT)(c)]
+    X, Y = s.home[0] + bed[0], s.home[1] + bed[1]
+    for t in range(REFUSED):                                       # (a bench put north from the tile south of the bed's)
+        s.achieved("place", {"dir": "N", "item": "workbench"}, False, t, 99.0, code="bad_target", why="no ground", stand=(X, Y - STEP["N"][1]))
+    assert refused(s, X, Y, None, 0, items=("workbench",)) and not refused(s, X, Y, None, 0, items=laid_with("bed")), s.refused
+    a.inventory["bed"] = 1
+    env.obs = look(env.sim, a)
+    step = built(env.obs, s)
+    assert step is not None and (X, Y, "bed") in step[1].get("pieces", ()), (step, s.refused)
+
+
+def test_a_refusal_of_another_item_on_the_same_cell_is_counted_anew():
+    """#268's review: a bench refused REFUSED - 1 times by a direction, then the home's bed refused once on that tile: the
+    bed was skipped as refused REFUSED times. Each item's refusals are its own."""
+    s = SocialMemory("Rook", ("plank",))
+    for _ in range(REFUSED):
+        s.achieved("place", {"dir": "N", "item": "workbench"}, False, 0, 99.0, code="bad_target", why="no ground", stand=(4, 6))
+    s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
+    assert not refused(s, 4, 5, None, 0, items=("bed",)) and s.refused[(4, 5, None)]["tries"] == 1, s.refused
+    for _ in range(REFUSED - 1):
+        s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
+    assert refused(s, 4, 5, None, 0, items=("bed",)), s.refused

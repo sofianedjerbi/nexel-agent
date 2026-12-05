@@ -168,7 +168,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for cell in plan.cells:
         dx, dy, dz, piece = cell
         X, Y = hx + dx, hy + dy
-        if is_laid(cell) or not plan.held(cell, is_laid) or refused(social, X, Y, land + dz, dz):
+        if is_laid(cell) or not plan.held(cell, is_laid) or refused(social, X, Y, land + dz, dz, items=laid_with(piece)):
             continue                                         # (refused there REFUSED times: the planner is told why)
         if dz <= 0 and (me["x"], me["y"]) == (X, Y) and piece not in CELL_BLOCKS:
             underfoot = underfoot or cell                    # (under its feet: the tile shows it, not what is laid)
@@ -180,7 +180,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
                 return step                                  # (what it stored at home: taken back first)
             if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True)):
                 return step                                  # (no hoe: one made)
-            step = next((s for w in (WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
+            step = next((s for w in laid_with(piece) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
             if step is not None:
                 return step
             continue
@@ -188,7 +188,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if stand is None:
             continue
         at = (hx + stand[0], hy + stand[1])
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at))
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at, laid_with(c[3])))
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one
@@ -279,6 +279,14 @@ def laid_by(obs, social, plan):
             return True
         return (X, Y, land + dz, laid_as(p)) in up
     return is_laid
+
+
+def laid_with(piece) -> tuple:
+    """What the pack may lay the piece with (_item's choices): what a refusal of it was of. (A bench refused by a direction
+    is kept as the floor's, height-less: no refusal of the home's floor on that tile, #268.)"""
+    if piece == "till":
+        return (TILL_TOOL,)
+    return WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)
 
 
 def _item(piece, inv):
