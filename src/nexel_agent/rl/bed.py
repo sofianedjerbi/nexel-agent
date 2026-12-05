@@ -16,7 +16,10 @@ NIGHT = .75                    # night: the day's last quarter (the game's is_ni
 
 
 def night(obs) -> bool:
-    """Is it night, as the game counts it (sim/core.py is_night), from the tick it sends."""
+    """Is it night, as the game says it (its tick's "night": sim/core.py is_night), else as it counts it from the tick
+    (the sim's obs: the same game, its DAY_TICKS)."""
+    if obs.get("night") is not None:
+        return bool(obs["night"])
     return (obs.get("tick", 0) % DAY_TICKS) / DAY_TICKS >= NIGHT
 
 

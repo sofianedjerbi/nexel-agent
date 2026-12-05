@@ -256,7 +256,7 @@ class View:
                 ores += [{"dx": x - mx, "dy": y - my, "z": int(z), "ore": ore} for z, ore in zs.items() if mz - o["below"] <= int(z) <= mz + o["above"]]
         ores.sort(key=lambda e: (abs(e["dx"]) + abs(e["dy"]) + abs(e["z"] - mz)))
         return {
-            "tick": t["tick"], "time": t["time"],
+            "tick": t["tick"], "time": t["time"], **({"night": t["night"]} if "night" in t else {}),   # (the game's is_night)
             "self": {**self_obs, "x": mx, "y": my, "z": mz, "in_cave": inside, **self.climbs(mx, my, mz),
                      "over_head": bool(self.col(mx, my) >> (mz + 2 - self.low) & 1)},
             "grid": grid,
@@ -406,7 +406,7 @@ class SimSight:
             self.regions += 1
         w = self.view.watch(a.x, a.y)
         rect = (w["x"], w["y"], w["w"], w["h"])
-        self.view.tick = {"tick": sim.tick, "time": sim.clock(), "entities": page.entities_in(*rect),
+        self.view.tick = {"tick": sim.tick, "time": sim.clock(), "night": sim.is_night(), "entities": page.entities_in(*rect),
                           "items": page.items_in(*rect), "signs": page.signs_near(self)}
         own = {k: v for k, v in me.items() if k not in ("step_up", "jump_up", "sheltered")}
         return self.view.view(a.id, own, obs["events"])

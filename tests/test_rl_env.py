@@ -611,3 +611,15 @@ def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
     if offered and phase < .75:                          # (by day, what it does: it wakes at that bed now; at night
         env.step(idx("sleep"))                           #  it lies down till dawn, a long act)
         assert (env.obs["self"].get("spawn") or [])[:2] == [a.x + 1, a.y], (state, env.obs["self"].get("spawn"))
+
+
+def test_night_is_what_the_game_says_when_it_says_it():
+    """#260's review: live, the game's tick says "night" (sim.is_night); the agent's sum from its own DAY_TICKS is the
+    fallback (an installed game older or newer than the server's would drift). The obs carries the game's word."""
+    from nexel_agent.rl import bed
+    from nexel_worlds.sim.constants import DAY_TICKS
+    assert bed.night({"tick": int(.3 * DAY_TICKS), "night": True})
+    assert not bed.night({"tick": int(.8 * DAY_TICKS), "night": False})
+    assert bed.night({"tick": int(.8 * DAY_TICKS)}) and not bed.night({"tick": int(.3 * DAY_TICKS)})
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    assert env.obs.get("night") == sim.is_night(), {k: env.obs.get(k) for k in ("tick", "night")}
