@@ -13,6 +13,7 @@ What it knows of the cells it dug is the game's answer (social.up_laid "dug", rl
 from nexel_worlds.ores import ORE_OF, TOOLS
 from nexel_worlds.tiles import BLOCKS
 from . import chars
+from .social import refused
 
 SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}   # (a tree, a rock on the tile's top: the game
 #   stops a body under it too, at any depth - nexel-worlds#450: the tunnel and the way up turn from it)
@@ -89,7 +90,8 @@ def mine(obs, item, social, dirs, pick_step=None):
     if pick is None:                                    # (how to make one: asked only now - its walk has its ways)
         return pick_step() if callable(pick_step) else pick_step
     h = me.get("z", 0)
-    o = next((o for o in obs.get("ores") or [] if o.get("ore") == item and o["z"] <= h + 2), None)   # (the nearest seen,
+    o = next((o for o in obs.get("ores") or [] if o.get("ore") == item and o["z"] <= h + 2
+              and not refused(social, me["x"] + o["dx"], me["y"] + o["dy"], o["z"], 1)), None)   # (the nearest seen,
     #   the game's order, not over its head's height: no climb lands under it - seed 209 stepped to and fro under one)
     if o is not None:
         dx, dy, z = o["dx"], o["dy"], o["z"]
@@ -136,7 +138,8 @@ def out(obs, social, dirs=None):
         return None
     me, (fx, fy), tick = obs["self"], st["mine_from"], obs.get("tick", 0)
     h = me.get("z", 0)
-    if not me.get("in_cave") and h >= st.get("mine_top", 0):     # (out, as high as it began: the mask asks too, each tick)
+    if not me.get("in_cave") and (h >= st.get("mine_top", 0) or me.get("swimming")):   # (out, as high as it began: the mask asks too,
+        #   each tick; or swimming: up out of its mine into a lake, no stairway to climb - it jumped at the water 2500 times, seed 2003)
         for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up"):
             st.pop(k, None)
         return None
