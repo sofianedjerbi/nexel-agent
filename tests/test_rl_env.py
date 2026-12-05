@@ -571,3 +571,26 @@ def test_up_a_notch_cut_and_up_a_ladder_the_masks_say_what_the_game_lands():
     assert env2.encoded()["mask"][idx("step_N")], env2.obs["self"].get("step_up")
     env2.step(idx("step_N"))
     assert sim.height(a) == 6
+
+
+def test_a_climb_under_a_block_the_game_refuses_to_dig_is_masked_from_that_stand_and_asked_again_after():
+    """#257: a climb starts with the dig up; the game refused it (need_tool) TRIES times from this stand: the climb is
+    not offered from there, until a new try (the refusal is recorded from the climb's own dig up, as any dig)."""
+    from nexel_agent.rl.site import TRIES
+    from nexel_agent.rl.social import reach_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    sim.set_tile(x, y, block="none")
+    sim.world.set(x, y, level=z0 + 1)
+    env.obs = look(sim, a)
+    env.obs["self"]["over_head"] = True
+    env.social.see(env.obs)
+    ok = lambda: bool(env.encoded()["mask"][idx("climb_N")])           # noqa: E731
+    assert ok()
+    for i in range(TRIES):
+        env.social.achieved("dig", {"dir": "up"}, False, i, 99, why="needs a better tool", code="need_tool", stand=(a.x, a.y))
+    assert not ok()
+    reach_again(env.social)
+    assert ok()
