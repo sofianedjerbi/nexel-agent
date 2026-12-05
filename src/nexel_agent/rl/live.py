@@ -47,6 +47,7 @@ class LiveBody:
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
         self.results: list = []                                 # (the actions that came back since the last look)
         self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
+        self.held: list = []                                    # (the pieces held back since: they rest on one refused)
         self.ledger, self.made, self.pack = Ledger(), {}, None      # what it has done this life, as in the sim (rl/achieve.py)
         self.social, self.social_done, self.http, self.game = SocialMemory(a.name, PACK), set(), None, None
         self.tick, self.me, self.obs_entities, self.fighting = 0, {}, [], False
@@ -99,6 +100,7 @@ class LiveBody:
         for step in split(cmd):
             if on_refused(step, refused):
                 refused.add(cell_of(step))             # (held back: what rests on it is held back too)
+                self.held.append([step[0], sent(step[1]), tick])     # (logged: what was held back, #270)
                 continue
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
@@ -254,7 +256,9 @@ class LiveBody:
                 under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
                 held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
-                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under))
+                drawing = bool(self.draft and self.draft.drawing())    # (a drawing out: the hut waits for it, #270)
+                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under,
+                                                               drawing))
                 if self.mind and not held:
                     i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
                     if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
@@ -291,8 +295,9 @@ class LiveBody:
                     self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
                                                "act": action_name(i), "hurt": self.hurt,
                                                **({"steered": True} if steered else {}),
-                                               **({"refused": self.refused} if self.refused else {})}) + "\n")
-                    self.refused = []
+                                               **({"refused": self.refused} if self.refused else {}),
+                                               **({"held": self.held} if self.held else {})}) + "\n")
+                    self.refused, self.held = [], []
                     if time.monotonic() - t_report > 60:
                         t_report = time.monotonic()
                         self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")

@@ -209,7 +209,7 @@ def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     from nexel_agent.rl.live import LiveBody
     b = LiveBody.__new__(LiveBody)
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
-    b.fails_by, b.refused, b.last_ok, b.log, b.fighting = {}, [], 0.0, None, False
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
     args = {"x": 23, "y": -4, "item": "plank", "z": 1, "_stand": (20, -4)}
     for _ in range(REFUSED):
@@ -435,7 +435,7 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     from nexel_agent.rl.live import LiveBody
     b = LiveBody.__new__(LiveBody)
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
-    b.fails_by, b.refused, b.last_ok, b.log, b.fighting = {}, [], 0.0, None, False
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
 
     class Game:
@@ -454,6 +454,7 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     asyncio.run(b.call(game, ("ring", {"pieces": pieces})))
     assert [(a["x"], a["y"], a.get("z")) for _, a in game.sent] == [(3, 1, 1), (4, 1, 1)], game.sent
     assert all(not k.startswith("_") for _, a in game.sent for k in a), game.sent      # (ours, never the game's)
+    assert [(t, a["x"], a["y"], a["z"]) for t, a, _ in b.held] == [("place", 3, 1, 2), ("place", 3, 1, 3)], b.held   # (#270: logged)
 
 
 def test_a_bench_refused_by_a_direction_on_a_home_tile_does_not_skip_the_homes_piece_there():

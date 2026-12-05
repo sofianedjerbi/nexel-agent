@@ -422,3 +422,29 @@ def test_a_person_goal_done_after_four_skill_goals_is_still_paid(monkeypatch):
         pays.append(g.paid_now([], {}, None))
     assert pays == [goals.REWARD] * goals.MAX_PER_EPISODE + [0.0, goals.REWARD], pays   # (a 5th skill goal: unpaid)
     assert g.paid == {"skill": goals.MAX_PER_EPISODE, "person": 1}, g.paid
+
+
+def test_while_a_drawing_is_out_the_body_lays_no_hut_of_its_own():
+    """#270, live 12-05: the planner's round house was being drawn; the body, unsteered, laid 57 pieces of the hut
+    meanwhile (build is its own act, CALM), and the drawing at full marks sited the home anew: the wood was spent on a
+    home given up. A drawing out, build is not among what it chooses; drawn (or none asked), it is again."""
+    import concurrent.futures
+    import threading
+
+    import numpy as np
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.architect import Drafting
+    from nexel_agent.rl.project import played
+    b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
+    mask = np.ones(len(ACTIONS), dtype=bool)
+    d, go = Drafting(None, None), threading.Event()
+    assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]
+    d.task = concurrent.futures.ThreadPoolExecutor(1).submit(go.wait)
+    try:
+        assert d.drawing() and not played(mask, None, False, False, d.drawing())[b]
+        calm = played(mask, None, False, False)
+        assert (played(mask, None, False, False, d.drawing()) ^ calm).nonzero()[0].tolist() == [b]   # (build alone)
+    finally:
+        go.set()
+    d.task.result()
+    assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]
