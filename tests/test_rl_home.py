@@ -133,3 +133,25 @@ def test_the_build_goal_ends_graded_by_how_the_home_stands(tmp_path):
     facts = m.facts(obs)
     assert "Your last goal: build your home: it stands at 5/6, lacking a roof; you set another goal." in facts, facts
     assert "build your home: 1 of 2" in facts
+
+
+def test_a_wall_is_read_from_what_the_game_shows_not_from_what_the_body_laid():
+    """#220: Seen took a wall from up_laid, the blocks the body remembers laying. A wall broken since still read as
+    standing, and one it did not lay (a roof over it hides it) as none. Now its tile is a wall where the game's built
+    layer reaches down to the wall's first layer over the floor and the heights layer up to its last."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    a, sim = env.a, env.sim
+    x, y = a.x + 1, a.y + 1
+    lv = sim.world.level(x, y)
+    env.social.home = (a.x + 2, a.y + 2)
+    seen = home.Seen(env.look(), env.social)
+    assert seen.floor is not None and not seen.walled(x, y)
+    env.social.up_laid = {(x, y, seen.floor + h, "block") for h in (1, 2)}      # (remembered laid, never there)
+    assert not home.Seen(env.look(), env.social).walled(x, y)
+    for h in (1, 2):
+        sim.set_block(x, y, lv + h, "plank")
+    env.social.up_laid = set()                                                  # (laid by another hand: not remembered)
+    assert home.Seen(env.look(), env.social).walled(x, y)
+    sim.set_block(x, y, lv + 2, None)                                           # (broken since: one block is no wall)
+    assert not home.Seen(env.look(), env.social).walled(x, y)
