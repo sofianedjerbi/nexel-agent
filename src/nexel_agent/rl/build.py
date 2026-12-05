@@ -187,7 +187,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social))
         if stand is None:
             continue
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c: refused(social, hx + c[0], hy + c[1], land + c[2], c[2]))
+        at = (hx + stand[0], hy + stand[1])
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at))
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one

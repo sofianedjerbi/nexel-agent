@@ -130,3 +130,88 @@ def test_a_build_kept_in_new_words_does_not_retry_what_the_game_refused(tmp_path
     m.apply({"goal": "gather", "item": "wood"})
     m.apply({"goal": "build"})                                         # (chosen again after another goal)
     assert not refused(m.social, 4, 5, 1, 1)
+
+
+def test_a_refusal_for_range_is_of_the_stand_it_was_laid_from():
+    """#218: 'out of range' is about where the body stood, not the cell: it is skipped from that stand only, and tried
+    again from another. Any other refusal is the cell's, from every stand."""
+    s = SocialMemory("Rook", ("plank",))
+    far, wall = {"x": 4, "y": 5, "z": 1, "item": "plank"}, {"x": 8, "y": 5, "z": 1, "item": "plank"}
+    for _ in range(REFUSED):
+        s.achieved("place", far, False, 0, 99.0, why="(4,5) is out of reach", code="out_of_range", stand=(1, 1))
+        s.achieved("place", wall, False, 0, 99.0, why="something is there", code="blocked", stand=(1, 1))
+    assert refused(s, 4, 5, 1, 1, (1, 1)) and not refused(s, 4, 5, 1, 1, (2, 1)) and not refused(s, 4, 5, 1, 1)
+    assert refused(s, 8, 5, 1, 1, (1, 1)) and refused(s, 8, 5, 1, 1, (2, 1)) and refused(s, 8, 5, 1, 1)
+    s.achieved("place", far, False, 0, 99.0, why="(4,5) is out of reach", code="out_of_range", stand=(2, 1))
+    assert s.refused[(4, 5, 1)]["tries"] == 1 and not refused(s, 4, 5, 1, 1, (2, 1))   # (counted from the new stand)
+
+
+def test_a_build_with_only_refused_pieces_left_ends_and_wakes_the_planner(tmp_path):
+    """#218: every piece left refused, the build verb has no step: its mask is off and the mind stops building, the
+    planner woken to choose again (it was told what the game refused: home.refusals)."""
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.build import HUT
+    from nexel_agent.rl.mind import Mind
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "bed": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for c in HUT.cells:
+        if c[3] == "wall":
+            env.sim.set_tile(s.home[0] + c[0], s.home[1] + c[1], block="ladder")     # (the game refuses a wall on each)
+    env.obs = look(env.sim, a)
+    for _ in range(300):
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    assert built(env.obs, s) is None
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.building = True
+    mask = legal(env.obs, "S")
+    assert not mask[idx("build")]
+    assert m.steer(3, mask, 0.0) == 3 and not m.building and m.salient
+
+
+def test_a_refusal_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_short(monkeypatch):
+    """#218 (review): the build looks a refusal up under the stand it plans to lay from; both the sim and the live body
+    now record it under that stand (carried in the place's args), not where the body stood after a walk that fell short."""
+    from nexel_agent.rl import core
+    from nexel_agent.rl.verbs import split
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, sim = env.a, env.sim
+    a.inventory["plank"] = 9
+    stand = {"x": a.x + 6, "y": a.y}
+    sim.set_tile(stand["x"], stand["y"], level=a.z + 8)                           # (a cliff: the walk stops short)
+    cmd = ("ring", {"go": stand, "pieces": [(a.x + 9, a.y, "plank", a.z + 1)]})
+    assert [s[1].get("_stand") for s in split(cmd) if s[0] == "place"] == [(stand["x"], stand["y"])]
+    told = []
+    real = env.social.achieved
+    env.social.achieved = lambda *args, **kw: (told.append(args), real(*args, **kw))[1]
+    monkeypatch.setattr(core, "to_command", lambda *args, **kw: cmd)
+    env.obs = look(sim, a)
+    for _ in range(3):
+        env.step(0)
+    places = [t for t in told if t[0] == "place" and not t[2]]
+    assert places and all(t[-1] == (stand["x"], stand["y"]) for t in places), told
+
+
+def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
+    """The same in rl/live.py: a place refused after a walk that fell short is kept by the stand planned, not by
+    self.me (where the body stood before the walk)."""
+    from nexel_agent.rl.achieve import Ledger
+    from nexel_agent.rl.live import LiveBody
+    b = LiveBody.__new__(LiveBody)
+    b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
+    b.fails_by, b.refused, b.last_ok, b.log, b.fighting = {}, [], 0.0, None, False
+    b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    args = {"x": 23, "y": -4, "item": "plank", "z": 1, "_stand": (20, -4)}
+    for _ in range(REFUSED):
+        b.done("place", args, {"ok": False, "error": "out_of_range", "detail": "(23,-4) is out of reach"})
+    assert refused(b.social, 23, -4, 1, 1, (20, -4)) and not refused(b.social, 23, -4, 1, 1, (1, 1))
