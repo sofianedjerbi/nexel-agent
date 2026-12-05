@@ -259,7 +259,7 @@ def test_a_refused_region_is_asked_again_whole_and_a_silent_watch_is_asked_again
     """The game's `region` may answer ok:false: the view says so (ConnectionError) and the next view asks its region whole,
     it never crashes in set_region. A watch with no tick is asked again each TICK_S, and the game is given up on after
     STALL_S (#238)."""
-    from nexel_agent.rl.stream import StreamGame, View
+    from nexel_agent.rl.stream import RegionRefused, StreamGame, View
 
     class Fake:
         def __init__(self, region):
@@ -274,17 +274,18 @@ def test_a_refused_region_is_asked_again_whole_and_a_silent_watch_is_asked_again
     rect = {"x": 0, "y": 0, "w": 9, "h": 9}
     g.client, g.view, g.tick, g.watching, g.late, g.regions, g.observes, g.has_me = Fake({"ok": False, "error": "busy"}), None, None, rect, 0, 0, 0, True
     g.fresh = asyncio.Event()
-    g.view = type("V", (), {"stale": False, "tick": None, "watch": lambda s, x, y: {"x": 0, "y": 0, "w": 9, "h": 9},
-                            "ask": lambda s, x, y: ({"x": 0, "y": 0, "w": 9, "h": 9}, True)})()
+    g.view = View(RULES_TABLE)                          # (the real view: a refused answer must not reach set_region)
+    g.view.stale = False
+    g.watching = g.view.watch(me["x"], me["y"])           # (the rect it already watches: its tick is kept)
 
     async def me_():
         return me, 1, []
     g.me = me_
     g.tick = {"tick": 1, "entities": [{"kind": "agent", **me}]}
     g.TICK_S = 0.01
-    with pytest.raises(ConnectionError, match="busy"):
+    with pytest.raises(RegionRefused, match="busy"):
         asyncio.run(g.observe())
-    assert g.view.stale is True and "region" in g.client.asked
+    assert g.view.stale is True and "region" in g.client.asked and g.view.region is None
 
     g2 = StreamGame.__new__(StreamGame)
     g2.client, g2.tick, g2.watching, g2.late, g2.observes, g2.has_me = Fake({}), None, None, 0, 0, True
@@ -295,6 +296,31 @@ def test_a_refused_region_is_asked_again_whole_and_a_silent_watch_is_asked_again
     with pytest.raises(ConnectionError, match="stream stopped"):
         asyncio.run(g2.observe())
     assert g2.late >= 2 and g2.client.asked.count("watch") == g2.late     # (asked again each time none came)
+
+
+def test_a_run_asks_again_after_a_refused_region_and_ends_when_the_game_keeps_refusing(monkeypatch):
+    """live.observed: one refused region read is asked again (the view asks it whole); three in a row end the run."""
+    from nexel_agent.rl import live
+    from nexel_agent.rl.stream import RegionRefused
+
+    class Game:
+        def __init__(self, refuse):
+            self.refuse, self.calls = refuse, 0
+
+        async def observe(self):
+            self.calls += 1
+            if self.calls <= self.refuse:
+                raise RegionRefused("region: busy")
+            return {"ok": True}
+
+    monkeypatch.setattr(live, "POLL_S", 0.001)
+    run = live.LiveBody.__new__(live.LiveBody)
+    g = Game(1)
+    assert asyncio.run(run.observed(g)) == {"ok": True} and g.calls == 2
+    g = Game(5)
+    with pytest.raises(RegionRefused):
+        asyncio.run(run.observed(g))
+    assert g.calls == 3
 
 
 def test_the_chars_the_policy_reads_are_pinned():
