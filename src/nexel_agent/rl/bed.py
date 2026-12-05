@@ -3,6 +3,8 @@ build verb's last step walks to the bed and lies in it (the game's sleep sets wh
 the game says it wakes there. (The showcase: Rook built a house with a bed and never lay in it; killed by a mossback,
 it woke at the world's spawn, far from home, its pack lost.)"""
 
+from nexel_worlds.sim import bodies
+from nexel_worlds.sim.constants import LAYER
 from nexel_worlds.tiles import BED_BLOCKS, BEDS, BLOCKS
 from . import chars
 
@@ -40,9 +42,11 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
 
 
 def in_reach(obs, r) -> dict | None:
-    """Where the nearest bed within r of it is, as the game's x, y (its sleep takes a bed in reach that way, height
-    counted; sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
-    me, vr = obs["self"], len(obs["grid"]) // 2
-    at = [(abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if obs["grid"][vr + dy][vr + dx] in BED_CH]
+    """Where the nearest bed the game reaches is, as its x, y: within r as the game counts it, the height between
+    counted (bodies.in_reach; a bed on a cliff beside it, 7 layers up, was offered and refused: #244). Its sleep takes
+    a bed in reach that way (sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
+    from .actions import dz_of                   # (actions sends the sleep this finds: imported when asked)
+    me, vr, n = obs["self"], len(obs["grid"]) // 2, int(r + .5)
+    at = [(dx * dx + dy * dy + (dz * LAYER) ** 2, dx, dy) for dy in range(-n, n + 1) for dx in range(-n, n + 1)
+          if obs["grid"][vr + dy][vr + dx] in BED_CH and bodies.in_reach(dx, dy, dz := dz_of(obs, {"dx": dx, "dy": dy}), r)]
     return {"x": me["x"] + min(at)[1], "y": me["y"] + min(at)[2]} if at else None
-
