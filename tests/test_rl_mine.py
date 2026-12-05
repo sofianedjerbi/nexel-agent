@@ -139,7 +139,8 @@ def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
 def test_the_build_verbs_crafts_ask_for_the_ore_by_its_home(monkeypatch):
     """#186: the build verb's own crafts (a piece it lacks) pass by_home, as the Project's gathering does."""
     import sys
-    sys.path.insert(0, "tests")
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from nexel_agent.rl import build as B
     from nexel_agent.rl.stream import look as stream_look
     from test_rl_build import flat_round
@@ -155,3 +156,19 @@ def test_the_build_verbs_crafts_ask_for_the_ore_by_its_home(monkeypatch):
     for _ in range(30):
         env.step(next(k for k, a in enumerate(ACTIONS) if a[0] == "build"))
     assert seen and all(seen), seen
+
+
+def test_the_planners_gather_of_a_tier_3_ore_digs_the_pickaxes_ore_where_it_stands():
+    """#186: the planner's own gather digs where it stands (mine.told); the pickaxe it crafts first took its ingots'
+    ore home. With the pickaxe's inputs in the pack but its ingots lacking, a gather of gold_ore far from home digs."""
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.pursue import gather
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.a.inventory.update({"pickaxe": 1, "workbench": 1, "furnace": 1, "wood": 20, "fiber": 5, "coal": 20, "stone": 20})
+    env.obs = env.look()
+    s, x0 = env.social, env.a.x
+    s.home = (x0 + 60, env.a.y)
+    step = gather(env.obs, "gold_ore", GROUND_CH, tool_for, STEP, look=True, social=s)
+    assert step[0] == "dig" and s.__dict__.get("mine_from") == (x0, env.a.y), (step, s.__dict__.get("mine_from"))
