@@ -102,7 +102,7 @@ def toward(obs, dx, dy, ground_ch, blocked=()):
     """A land walk a view toward (dx, dy) (rl/pursue.py _walk); that way shut, the open way nearest it (seed 307: the
     way home shut from a pit, 839 walks); None when every way is shut."""
     me, d = obs["self"], math.hypot(dx, dy) or 1
-    for wx, wy in sorted(((dx / d, dy / d), *LOOK), key=lambda w: -(w[0] * dx + w[1] * dy) / math.hypot(*w)):
+    for wx, wy in sorted((*(((dx / d, dy / d),) if dx or dy else ()), *LOOK), key=lambda w: -(w[0] * dx + w[1] * dy) / math.hypot(*w)):
         step = _walk(obs, round(wx / math.hypot(wx, wy) * (VIEW_R - 1)), round(wy / math.hypot(wx, wy) * (VIEW_R - 1)), ground_ch, land=True)
         if (step[1]["x"], step[1]["y"]) not in blocked and (step[1]["x"], step[1]["y"]) != (me["x"], me["y"]):
             return step
@@ -217,10 +217,15 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
             if inv.get(r.station):
                 me = obs["self"]                     # (not on the home's own tiles: a bench put on a wall's tile
                 hs = obs.get("heights")              # (and on its own level: a bench put on a slope is refused,
+                from .social import refused
                 free = [k for k, (dx, dy) in dirs.items() if obs["grid"][VIEW_R + dy][VIEW_R + dx] in ground_ch - {WATER}]
                 level = lambda dx, dy: not hs or hs[VIEW_R + dy][VIEW_R + dx] == hs[VIEW_R][VIEW_R] and not _rim(hs, dx, dy)  # noqa: E731
                 d = next((k for k in free if (me["x"] + dirs[k][0], me["y"] + dirs[k][1]) not in keep   # 580 times over,
+                          and not refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, item=r.station)   # (nor where the game refused: abyss, 2247 times)
                           and level(*dirs[k])), None) if len(free) > 1 else None       # scenario craft axe; never on its
+                if d is None and up is not None and free and all(refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, item=r.station) for k in free):
+                    return up                        # (the game refused it every side, down its own mine: the way up first, the
+                    #                                  bench on the land; seed 2004)
                 if d is None and (keep or free):     # last way out - house, seed 107: put down, dug back up, 611 times)
                     #                                  (every tile round it the home's or a slope: a step off the
                     off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in keep)    # site first - the round

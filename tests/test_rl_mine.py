@@ -258,3 +258,146 @@ def test_swimming_it_is_out_of_its_mine():
     s.mine_from, s.mine_top = (me["x"] + 25, me["y"]), me.get("z", 0) + 1
     me["in_cave"], me["swimming"] = False, True
     assert out(obs, s) is None and s.__dict__.get("mine_from") is None
+
+
+def test_a_step_the_game_says_is_blocked_is_not_asked_again_by_the_mine():
+    """#210 (seeds 2002, 2017): a bench it had set in its own tunnel closed the way north; 'N is workbench on grass' was
+    answered 3800 times. A step refused REFUSED times is kept; the tunnel turns aside to a way not shut."""
+    from nexel_agent.rl.mine import SIDES, _clear
+    from nexel_agent.rl.social import REFUSED, shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    stand = (me["x"], me["y"])
+    north = (stand[0], stand[1] + SIDES["N"][1])
+    assert not shut(s, *north)
+    for t in range(REFUSED):
+        s.achieved("step", {"dir": "N"}, False, t, 0.0, code="blocked", why="N is workbench on grass", stand=stand)
+    assert shut(s, *north)
+    assert _clear(obs, me, SIDES, "N", s) != "N"
+
+
+def test_a_tunnel_under_a_tree_keeps_its_way(monkeypatch):
+    """#210 (seed 2008): nine layers down, a tree on the land over the tunnel's next cell turned it round, 3900 decisions
+    to and fro. In a cave the land's top over its feet is not what stands at its level: the way is clear."""
+    from nexel_agent.rl import site
+    from nexel_agent.rl.actions import SOLID_CH
+    from nexel_agent.rl.mine import SIDES, _clear
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["in_cave"], me["z"] = True, -9
+    tree = next(iter(SOLID_CH))
+    monkeypatch.setattr(site, "_at", lambda o, key, X, Y: tree if me["x"] < X else ".")   # (a tree east)
+    monkeypatch.setattr(site, "level_at", lambda o, X, Y: 0)            # (the land over its head)
+    assert _clear(obs, me, SIDES, "E", env.social, True) == "E"
+    assert _clear(obs, me, SIDES, "E", env.social) != "E"               # (out of a tunnel the tree still stops a step)
+
+
+def test_a_bench_the_game_refuses_to_put_by_a_direction_is_kept_by_its_tile():
+    """#210 (seed 2004): over the abyss, 'place a workbench N' was refused 2247 times: the refusal named no tile, so
+    nothing was kept. By a direction it is the tile beside where it stood."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.social import REFUSED, refused
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s, me = env.social, env.look()["self"]
+    stand = (me["x"], me["y"])
+    X, Y = stand[0] + STEP["N"][0], stand[1] + STEP["N"][1]
+    assert not refused(s, X, Y, None, 0, item="workbench")
+    for t in range(REFUSED):
+        s.achieved("place", {"dir": "N", "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
+    assert refused(s, X, Y, None, 0, item="workbench")
+    assert not refused(s, X, Y, None, 0, item="stone")      # (a block it may put where a bench it may not)
+
+
+def _blocked(env, n=3):
+    from nexel_agent.rl.actions import STEP
+    s, me = env.social, env.look()["self"]
+    stand = (me["x"], me["y"])
+    s.seen_z = me.get("z")
+    for t in range(n):
+        s.achieved("step", {"dir": "N"}, False, t, 0.0, code="blocked", why="N is workbench on grass", stand=stand)
+    return s, stand, (stand[0] + STEP["N"][0], stand[1] + STEP["N"][1])
+
+
+def test_a_blocked_step_is_kept_by_height_and_cleared_once_the_way_opens():
+    """#266 review: shut at one height is not shut at another, and a way it went through or dug is open again."""
+    from nexel_agent.rl.social import shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s, stand, (X, Y) = _blocked(env)
+    z = s.seen_z
+    assert shut(s, X, Y, z) and shut(s, X, Y) and not shut(s, X, Y, z - 9)
+    s.achieved("step", {"dir": "N"}, True, 9, 0.0, stand=stand)
+    assert not shut(s, X, Y, z)
+    s, stand, (X, Y) = _blocked(env)
+    s.achieved("dig", {"dir": "N"}, True, 9, 0.0, cell=(X, Y, z), stand=stand)
+    assert not shut(s, X, Y, z)
+
+
+def test_a_blocked_step_is_no_build_refusal_for_try_again():
+    """#266 review: its key has a word for a height; a piece laid on that tile crashed _beside (z - 1 on a str)."""
+    from nexel_agent.rl.social import shut, try_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s, stand, (X, Y) = _blocked(env)
+    try_again(s, near={(X, Y, 0)})
+    assert shut(s, X, Y)
+
+
+def test_the_tunnel_turns_to_a_way_ahead_before_the_tile_it_came_from():
+    """#266: with its way shut, the way back is the last it takes (a bench closed the tunnel's end: 3800 steps to and fro)."""
+    from nexel_agent.rl.mine import SIDES, _clear
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    s, stand, _ = _blocked(env)
+    s.came_from = (me["x"], me["y"] + SIDES["S"][1])
+    assert _clear(obs, me, SIDES, "N", s) != "S"
+
+
+def test_a_step_that_went_clears_the_tile_it_went_onto_not_the_one_ahead():
+    """#266 re-review: the sim's result comes after the move, so a step's stand was the tile it arrived on and the tile
+    ahead was cleared (the bench's, in its tunnel): the blocked loop came back. Live reads the stand before the move."""
+    from nexel_agent.rl.actions import ACTIONS, STEP
+    from nexel_agent.rl.social import REFUSED, shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    went = False
+    for d in STEP:
+        x, y = env.a.x, env.a.y
+        one, two = (x + STEP[d][0], y + STEP[d][1]), (x + 2 * STEP[d][0], y + 2 * STEP[d][1])
+        env.social.seen_z = env.a.z
+        for t in range(REFUSED):
+            env.social.achieved("step", {"dir": d}, False, t, 0.0, code="blocked", why="blocked", stand=one)
+        env.step(next(i for i, a in enumerate(ACTIONS) if a[0] == "step" and a[1] == d))
+        if (env.a.x, env.a.y) == one:
+            went = True
+            assert shut(env.social, *two), (d, one, two)
+            break
+        env.social.refused.clear()
+    assert went
+
+
+def test_a_bench_the_game_refused_in_front_is_masked_not_a_block():
+    """#266: the place mask drops a station the game refused on the tile in front (a bench over the abyss, 2247 times),
+    not another piece it may put there."""
+    from nexel_agent.rl.actions import ACTIONS, STEP, legal
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {**me.get("inventory", {}), "workbench": 1, "dirt": 1}
+    row = {a[2]: i for i, a in enumerate(ACTIONS) if a[0] == "place" and a[2] in ("workbench", "dirt")}
+    facing = next((d for d in STEP if legal(obs, d, env.social)[row["workbench"]]), None)
+    assert facing, "a free tile in front"
+    stand = (me["x"], me["y"])
+    for t in range(REFUSED):
+        env.social.achieved("place", {"dir": facing, "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
+    m = legal(obs, facing, env.social)
+    assert not m[row["workbench"]] and m[row["dirt"]]
