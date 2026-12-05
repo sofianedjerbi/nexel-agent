@@ -293,6 +293,52 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
     assert "sleep_bed" in env.ledger.done, (dx, dy, env.ledger.done)
 
 
+def _beds_on_heights(beds):
+    """A cleared patch round the body, a bed on each (dx, dy, layers above or below its land)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    for dx, dy, up in beds:
+        sim.world.set(a.x + dx, a.y + dy, level=z0 + up)
+        sim.set_tile(a.x + dx, a.y + dy, block="bed")
+    env.obs = look(sim, a)
+    return env, sim, a
+
+
+@pytest.mark.parametrize("dx,dy", [(1, 0), (2, 2), (3, 1)])
+@pytest.mark.parametrize("up", [-7, -5, -3, 0, 3, 4, 5, 6, 7])
+def test_a_bed_is_offered_only_when_the_game_takes_it_at_its_height(dx, dy, up):
+    """#244: the mask offered a bed by its place on the map alone, so one 2.5+ tiles above or below (beside: from 7
+    layers; at the corner (2, 2): from 5) was offered, then refused "out of reach"; and (3, 1), in the game's reach with
+    its lead, was never offered. The mask is the game's verdict."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a = _beds_on_heights([(dx, dy, up)])
+    x, y = a.x + dx, a.y + dy
+    takes = sim.within(a, "use", x, y, sim.world.stands(x, y)) and not sim.land_between(a, x, y, sim.world.stands(x, y))
+    state = f"bed ({dx},{dy}) {up:+} layers, me z {sim.height(a)}, bed at {sim.world.stands(x, y)}, game takes {takes}"
+    assert bool(env.encoded()["mask"][idx("sleep")]) == takes, state
+    if takes:
+        assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": x, "y": y}, state
+        env.step(idx("sleep"))
+        assert "sleep_bed" in env.ledger.done, (state, env.ledger.done)
+
+
+def test_the_bed_slept_in_is_the_nearest_the_game_takes():
+    """#244: the nearest bed on the map, 7 layers up beside it, is out of reach; the one two tiles off on its own land
+    is the one the sleep goes to."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a = _beds_on_heights([(1, 0, 7), (-2, 0, 0)])
+    assert env.encoded()["mask"][idx("sleep")]
+    assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": a.x - 2, "y": a.y}
+    env.step(idx("sleep"))
+    assert "sleep_bed" in env.ledger.done, env.ledger.done
+
+
 
 
 def _lay(env, x, y, z, item):
