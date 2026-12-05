@@ -85,7 +85,8 @@ class LiveBody:
                     self.foes.pop(args["target"])
         near = min((dist(b) for b in self.obs_entities if b.get("kind") == "agent"), default=99)
         self.social_done |= set(self.social.achieved(tool, args, bool(r.get("ok")), self.tick, near,
-                                                     (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error"), (r.get("result") or {}).get("works")))
+                                                     (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error"), (r.get("result") or {}).get("works"),
+                                                     r.get("error"), (self.me.get("x"), self.me.get("y"))))
         self.last_ok = 1.0 if r.get("ok") else -1.0
 
     async def call(self, game, cmd):

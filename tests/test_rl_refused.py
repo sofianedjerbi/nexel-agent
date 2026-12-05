@@ -130,3 +130,47 @@ def test_a_build_kept_in_new_words_does_not_retry_what_the_game_refused(tmp_path
     m.apply({"goal": "gather", "item": "wood"})
     m.apply({"goal": "build"})                                         # (chosen again after another goal)
     assert not refused(m.social, 4, 5, 1, 1)
+
+
+def test_a_refusal_for_range_is_of_the_stand_it_was_laid_from():
+    """#218: 'out of range' is about where the body stood, not the cell: it is skipped from that stand only, and tried
+    again from another. Any other refusal is the cell's, from every stand."""
+    s = SocialMemory("Rook", ("plank",))
+    far, wall = {"x": 4, "y": 5, "z": 1, "item": "plank"}, {"x": 8, "y": 5, "z": 1, "item": "plank"}
+    for _ in range(REFUSED):
+        s.achieved("place", far, False, 0, 99.0, why="(4,5) is out of reach", code="out_of_range", stand=(1, 1))
+        s.achieved("place", wall, False, 0, 99.0, why="something is there", code="blocked", stand=(1, 1))
+    assert refused(s, 4, 5, 1, 1, (1, 1)) and not refused(s, 4, 5, 1, 1, (2, 1)) and not refused(s, 4, 5, 1, 1)
+    assert refused(s, 8, 5, 1, 1, (1, 1)) and refused(s, 8, 5, 1, 1, (2, 1)) and refused(s, 8, 5, 1, 1)
+    s.achieved("place", far, False, 0, 99.0, why="(4,5) is out of reach", code="out_of_range", stand=(2, 1))
+    assert s.refused[(4, 5, 1)]["tries"] == 1 and not refused(s, 4, 5, 1, 1, (2, 1))   # (counted from the new stand)
+
+
+def test_a_build_with_only_refused_pieces_left_ends_and_wakes_the_planner(tmp_path):
+    """#218: every piece left refused, the build verb has no step: its mask is off and the mind stops building, the
+    planner woken to choose again (it was told what the game refused: home.refusals)."""
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.build import HUT
+    from nexel_agent.rl.mind import Mind
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "bed": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for c in HUT.cells:
+        if c[3] == "wall":
+            env.sim.set_tile(s.home[0] + c[0], s.home[1] + c[1], block="ladder")     # (the game refuses a wall on each)
+    env.obs = look(env.sim, a)
+    for _ in range(300):
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    assert built(env.obs, s) is None
+    m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json")
+    m.building = True
+    mask = legal(env.obs, "S")
+    assert not mask[idx("build")]
+    assert m.steer(3, mask, 0.0) == 3 and not m.building and m.salient
