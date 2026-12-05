@@ -303,6 +303,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = m[i] and not (me.get("over_head") and social is not None and (      # (its dig up would take a block of
                 over in getattr(social, "built", ()) or (*over, "block") in getattr(social, "up_laid", ())))   # its own roof:
             #   what it laid, as the home guard above - #198 review)
+            if m[i] and me.get("over_head") and social is not None and at[0] is not None:     # (its dig up the game refused
+                from .site import let_go                                                      # TRIES times from here: no climb
+                m[i] = (at[0], at[1]) not in let_go(social, me)                                # starts with it - #257)
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
