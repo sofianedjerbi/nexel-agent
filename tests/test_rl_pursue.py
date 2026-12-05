@@ -120,3 +120,84 @@ def test_a_look_walk_with_no_way_turns_to_the_next():
         if env.a.inventory.get("axe"):
             break
     assert env.a.inventory.get("axe"), (env.a.x, env.a.y, dict(env.a.inventory))
+
+
+def test_a_bush_seen_out_of_view_is_gone_back_to_for_fiber():
+    """#121, seed 703: fiber sought from 45 tiles north of its home walked 200 tiles out, berry bushes 4 tiles from its
+    home seen all along. A source it saw, now out of view, is walked back to; the land around it gives no other."""
+    from nexel_worlds.tiles import BLOCKS, PICKED
+    env = env_with("gather", "fiber")
+    env.goals.goal.look = True
+    sim, a = env.sim, env.a
+    gives = {b.name for b in BLOCKS if "fiber" in b.drops}
+    gives |= {n for n, (p, *_) in PICKED.items() if p in gives}
+    for x in range(a.x - 80, a.x + 81):
+        for y in range(a.y - 80, a.y + 81):
+            if sim.world.block(x, y) in gives:
+                sim.set_tile(x, y, block="none")
+    bush = (a.x + 2, a.y)
+    sim.set_tile(*bush, block="berry_bush")
+    env.obs = env.look()
+    env.social.see(env.obs)                                  # (seen once, from beside it)
+    a.x -= 30                                                # (then far off: out of view)
+    env.obs = env.look()
+    walked = []
+    run(env, 300, done=lambda e: walked.append(abs(e.a.x - bush[0]) + abs(e.a.y - bush[1])) or e.a.count("fiber") >= 1)
+    assert env.a.count("fiber") >= 1, f"no fiber; at {(env.a.x, env.a.y)}, bush {bush}, farthest {max(walked)}, tick {sim.tick}"
+    assert max(walked) <= 32, f"walked {max(walked)} tiles from the bush it saw"
+
+
+def _no_fiber_near(env, r=80):
+    from nexel_worlds.tiles import BLOCKS, PICKED
+    sim, a = env.sim, env.a
+    gives = {b.name for b in BLOCKS if "fiber" in b.drops}
+    gives |= {n for n, (p, *_) in PICKED.items() if p in gives}
+    for x in range(a.x - r, a.x + r + 1):
+        for y in range(a.y - r, a.y + r + 1):
+            if sim.world.block(x, y) in gives:
+                sim.set_tile(x, y, block="none")
+
+
+def test_a_remembered_bush_with_no_way_nearer_is_forgotten_not_walked_back_to():
+    """#256's review: a bush remembered across a band of rock wider than the view. The walk toward it ends at the rock,
+    no nearer; kept, the search walked a view off and the next look walked back to the rock, for ever (400 picks of
+    pursue, never 10 tiles from it, no fiber). It is forgotten and the search goes on."""
+    from nexel_agent.rl import chars
+    from nexel_agent.rl.chars import VIEW_R
+    env = env_with("gather", "fiber")
+    env.goals.goal.look = True
+    sim, a = env.sim, env.a
+    _no_fiber_near(env)
+    rim = a.x + 4
+    for x in range(rim, rim + 2 * VIEW_R + 1):
+        for y in range(a.y - 90, a.y + 91):
+            sim.set_tile(x, y, block="rock")
+    bush = (rim + 2 * VIEW_R + 5, a.y)
+    sim.set_tile(*bush, block="berry_bush")
+    env.obs = env.look()
+    env.social.sources = {bush: chars.ch("berry_bush")}       # (seen once, from the far side)
+    xs = []
+    for _ in range(400):
+        env.step(PURSUE)
+        xs.append(env.a.x)
+        if env.a.count("fiber"):
+            break
+    state = f"at {(env.a.x, env.a.y)}, rock from x {rim}, nearest {rim - max(xs)}, farthest {rim - min(xs)}, fiber {env.a.count('fiber')}"
+    assert bush not in env.social.sources, state
+    assert min(xs) < rim - VIEW_R, state                       # (off the rock: a view away and on)
+    assert env.a.count("fiber") >= 1, state
+
+
+def test_a_remembered_source_seen_gone_is_forgotten():
+    """A bush it saw, picked bare by someone else since or dug: seen again, the tile shows no source; it is forgotten."""
+    env = env_with("gather", "fiber")
+    sim, a = env.sim, env.a
+    bush = (a.x + 2, a.y)
+    sim.set_tile(*bush, block="berry_bush")
+    env.obs = env.look()
+    env.social.see(env.obs)
+    assert bush in env.social.sources, sorted(env.social.sources)[:8]
+    sim.set_tile(*bush, block="none")
+    env.obs = env.look()
+    env.social.see(env.obs)
+    assert bush not in env.social.sources

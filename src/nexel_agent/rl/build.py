@@ -246,6 +246,9 @@ def own(social) -> set:
     return {(social.home[0] + x, social.home[1] + y) for x, y in plan_of(social).clear | {c[:2] for c in plan_of(social).cells}}
 
 
+HIDDEN = {None, *chars.DRAWN_OVER}                           # (a tile drawn as who stands on it, or none)
+
+
 def laid_by(obs, social, plan):
     """Is the cell laid: on the land as seen; a block a storey up as its roofs show; else as the game said (up_laid)."""
     hx, hy = social.home
@@ -263,7 +266,9 @@ def laid_by(obs, social, plan):
         if p == "dig":                                       # (dug: as the game said, or the floor seen lower)
             return (X, Y, land + dz, "dug") in up or (obs.get("heights") is not None and level_at(obs, X, Y) < land + dz)
         if dz <= 0:                                          # (out of view now: as it was when last seen)
-            if _ch(obs, X, Y) in (None, YOU):                # (out of view, or someone on it: as last seen)
+            if _ch(obs, X, Y) in HIDDEN:                     # (out of view, or someone on it - itself, a person, a
+                #                                              creature: as last seen; a chicken on its floor read the
+                #                                              floor unlaid, the build ended a cell short - #254)
                 return (X, Y, dz, p) in seen
             if laid(obs, X, Y, p):
                 seen.add((X, Y, dz, p))
