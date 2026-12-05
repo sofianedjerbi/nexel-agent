@@ -59,7 +59,7 @@ def saw(social, obs):
         for x, ch in enumerate(row):
             if ch in SOURCE_CH:
                 known[(me["x"] + x - VIEW_R, me["y"] + y - VIEW_R)] = ch
-            else:
+            elif ch not in chars.DRAWN_OVER:     # (someone on it: the tile unseen, kept as it was)
                 known.pop((me["x"] + x - VIEW_R, me["y"] + y - VIEW_R), None)
 
 
@@ -136,11 +136,14 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None
+        ax, ay = (sum(x for x, _ in keep) / len(keep), sum(y for _, y in keep) / len(keep)) if keep else (None, None)
         seen = [(math.hypot(X - me["x"], Y - me["y"]), X, Y) for (X, Y), c in (getattr(social, "sources", None) or {}).items()
-                if c in DROPS[item] and (c not in NEEDS or inv.get(NEEDS[c])) and (X, Y) not in {*blocked, *keep}]
-        if seen:                         # (one it saw out of view: back to the nearest, as it remembers it - saw())
-            _, X, Y = min(seen)
-            if (go := toward(obs, X - me["x"], Y - me["y"], ground_ch, blocked)) is not None:
+                if c in DROPS[item] and (c not in NEEDS or inv.get(NEEDS[c])) and (X, Y) not in {*blocked, *keep}
+                and (ax is None or math.hypot(X - ax, Y - ay) <= LOOK_R)]      # (a home's search stays by it: LOOK_R)
+        if seen:                         # (one it saw out of view: back to the nearest, as it remembers it - saw();
+            d, X, Y = min(seen)          #  a walk there that gets no nearer - a lake between - left for the search)
+            go = toward(obs, X - me["x"], Y - me["y"], ground_ch, blocked)
+            if go is not None and math.hypot(X - go[1]["x"], Y - go[1]["y"]) < d:
                 return go
         k = (obs.get("tick", 0) // LOOK_TICKS) % len(LOOK)          # (the way of the time, else the next not shut)
         go = next((st for w in LOOK[k:] + LOOK[:k] if (st := _walk(obs, w[0] * (VIEW_R - 1), w[1] * (VIEW_R - 1)))[1]

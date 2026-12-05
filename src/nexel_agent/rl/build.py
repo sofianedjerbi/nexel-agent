@@ -246,7 +246,7 @@ def own(social) -> set:
     return {(social.home[0] + x, social.home[1] + y) for x, y in plan_of(social).clear | {c[:2] for c in plan_of(social).cells}}
 
 
-HIDDEN = {None, YOU, chars.AGENT, *chars.BODIES.values()}     # (a tile drawn as who stands on it, or none)
+HIDDEN = {None, *chars.DRAWN_OVER}                           # (a tile drawn as who stands on it, or none)
 
 
 def laid_by(obs, social, plan):
