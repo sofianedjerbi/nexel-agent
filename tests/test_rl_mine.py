@@ -431,24 +431,42 @@ def test_a_dig_that_went_drops_its_refusal():
     env.reset(5)
     s = env.social
     s.__dict__.setdefault("refused", {})[(3, 4, -2)] = {"item": "dig", "with": "pickaxe", "n": 3, "tries": 3, "why": "enclosed", "at": 0}
-    s.achieved("dig", {"dir": "E", "x": 3, "y": 4, "z": -2}, True, 1, 0.0, cell=(3, 4))
+    s.achieved("dig", {"dir": "E", "x": 3, "y": 4, "z": -2}, True, 1, 0.0, cell=[3, 4, -2])
     assert (3, 4, -2) not in s.__dict__["refused"]
 
 
-def test_a_jump_that_only_hops_is_a_way_shut_and_the_mine_is_let_go_once_every_way_is():
+def test_a_jump_that_only_hops_is_kept_by_its_tile_and_the_mine_is_let_go_under_the_sky_once_every_way_is():
     """#267 (seed 2019): out of its mine on the level, no step to climb, the jump the way up hopped on the spot (the
-    game's `hopped`, ok, no move) 2500 times. A hop is a refusal as a blocked step is; every way shut, the mine is let go."""
+    game's `hopped`, ok, no move) 2500 times. A hop is kept by its tile and height (not a blocked step); every way a
+    hop, under the sky, the mine is let go; underground (a cave's walls) it is not: it digs up."""
     from nexel_agent.rl.mine import SIDES, out
-    from nexel_agent.rl.social import REFUSED
+    from nexel_agent.rl.social import REFUSED, hopped, shut
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     obs = env.look()
     s, me = env.social, obs["self"]
-    me["in_cave"], me["swimming"], me["over_head"] = False, False, False
+    me["in_cave"], me["swimming"], me["over_head"] = True, False, False
     h = me.get("z", 0)
     s.mine_from, s.mine_top = (me["x"] + 100, me["y"]), h + 1     # (began on a rise, far: it is on the ground, below it)
     stand = (me["x"], me["y"])
     for _ in range(REFUSED):
-        for d, (dx, dy) in SIDES.items():
-            s.achieved("jump", {"dir": d, "_stand": stand}, True, 1, 0.0, code="blocked", why=None, stand=stand)
+        for d in SIDES:
+            s.achieved("jump", {"dir": d}, True, 1, 0.0, code="hopped", stand=stand)
+    assert hopped(s, me["x"] + 1, me["y"], h) and not shut(s, me["x"] + 1, me["y"], h)
+    assert out(obs, s) is not None and s.__dict__.get("mine_from") is not None      # (underground: kept)
+    me["in_cave"] = False
     assert out(obs, s) is None and s.__dict__.get("mine_from") is None
+
+
+def test_a_jump_that_hopped_reaches_the_social_memory_as_a_hop_from_the_sim():
+    """core.py turns the result's `hopped` into the code the memory keeps as a hop (live.py does as well)."""
+    from nexel_agent.rl.actions import ACTIONS, STEP
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    x, y = env.a.x, env.a.y
+    for d in STEP:
+        env.step(ACTIONS.index(("jump", d, None)))
+        if env.running[1].result.get("hopped"):
+            assert (x + STEP[d][0], y + STEP[d][1], "hop") in env.social.refused
+            return
+    raise AssertionError("no jump hopped on level ground")

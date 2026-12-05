@@ -13,7 +13,7 @@ What it knows of the cells it dug is the game's answer (social.up_laid "dug", rl
 from nexel_worlds.ores import ORE_OF, TOOLS
 from nexel_worlds.tiles import BLOCKS
 from . import chars
-from .social import refused, shut
+from .social import hopped, refused, shut
 
 SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}   # (a tree, a rock on the tile's top: the game
 #   stops a body under it too, at any depth - nexel-worlds#450: the tunnel and the way up turn from it)
@@ -151,7 +151,7 @@ def out(obs, social, dirs=None):
             st.pop(k, None)
         return None
     from .site import no_way
-    if all(shut(social, me["x"] + dx, me["y"] + dy, h) for dx, dy in (dirs or SIDES).values()):   # (the game refused every way
+    if not me.get("in_cave") and all(hopped(social, me["x"] + dx, me["y"] + dy, h) for dx, dy in (dirs or SIDES).values()):   # (the game refused every way
         for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up"):                    # up from here - a hop on the
             st.pop(k, None)                                                                          # level, seed 2019, 2500: it is let go)
         return None
@@ -163,6 +163,8 @@ def out(obs, social, dirs=None):
     if not rise(d):                   # (a step cut where the stone is: along its own tunnel it only walked to and fro
         d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])  # under
                   if _clear(obs, me, dirs, w, social) == w and rise(w)), d)       # the trees over it, 27 down - copper)
+    d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])    # (not a way a jump only
+              if not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), d)           # hopped on: no step there, 2019)
     st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")

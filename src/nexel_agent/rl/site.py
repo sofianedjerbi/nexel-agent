@@ -330,7 +330,7 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
     if (sx, sy) != here:
         return "move_to", {"x": sx, "y": sy}
     d = next(k for k, v in dirs.items() if v == (qx - sx, qy - sy))
-    top = {"z": lv((qx, qy))} if lv((qx, qy)) > lv(here) + 1 else {}     # (a wall of blocks: its top one first)
+    top = {"z": lv((qx, qy))}                                # (a wall of blocks: its top one first; the height always, so a
     return "dig", {"dir": d, **top, **({"with": w} if (w := tool_for(obs, d)) else {})}
 
 

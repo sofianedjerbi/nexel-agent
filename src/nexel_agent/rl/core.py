@@ -218,7 +218,7 @@ class SimEnv:
             r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
                                           None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works"),
-                                          res.get("error") or ("blocked" if p[1] == "jump" and res.get("hopped") and p[2].get("dir") else None),
+                                          res.get("error") or ("hopped" if p[1] == "jump" and res.get("hopped") and p[2].get("dir") else None),
                                           p[2].get("_stand") or (a.x, a.y)):     # (a jump that only hopped: the way is no step)
                 r += self.ach * L.unlock(k)
             if p[1] == "craft" and res.get("ok"):
