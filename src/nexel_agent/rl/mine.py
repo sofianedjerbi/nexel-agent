@@ -153,8 +153,8 @@ def out(obs, social, dirs=None):
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
     w = {"with": pick} if pick else {}
-    if not _open(obs, social, me["x"], me["y"], h + 2, tick):
-        return "dig", {"dir": "up", **w}
+    if me.get("over_head") or not _open(obs, social, me["x"], me["y"], h + 2, tick):   # (the game says a block is over
+        return "dig", {"dir": "up", **w}                  # its head: no room to jump - seed 2007: 1300 jumps refused)
     if not _open(obs, social, X, Y, h + 2, tick):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
     return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
