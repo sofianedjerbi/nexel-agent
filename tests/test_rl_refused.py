@@ -424,3 +424,33 @@ def test_a_refusal_held_for_someone_is_not_held_once_refused_for_another_reason(
                "a block goes against something solid", None, "bad_target", (a.x, a.y))
     assert not refused(s, X, Y, z, 1), s.refused
 
+
+
+def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
+    """#197, #262: rl/live.py call() sends one pick's pieces one after another; a piece resting on one the game
+    refused in that pick is not sent, nor what rests on it (a wall three high: the bottom refused "someone is
+    standing there")."""
+    import asyncio
+    from nexel_agent.rl.achieve import Ledger
+    from nexel_agent.rl.live import LiveBody
+    b = LiveBody.__new__(LiveBody)
+    b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
+    b.fails_by, b.refused, b.last_ok, b.log, b.fighting = {}, [], 0.0, None, False
+    b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+
+    class Game:
+        def __init__(self):
+            self.sent = []
+
+        async def act(self, tool, **args):
+            self.sent.append((tool, args))
+            if (args.get("x"), args.get("y"), args.get("z")) == (3, 1, 1):
+                return {"ok": False, "error": "occupied", "detail": "someone is standing there"}
+            return {"ok": True}
+
+    pieces = [(3, 1, "plank", 1), (3, 1, "plank", 2, {"_on": [(3, 1, 1)]}), (3, 1, "plank", 3, {"_on": [(3, 1, 2)]}),
+              (4, 1, "plank", 1)]
+    game = Game()
+    asyncio.run(b.call(game, ("ring", {"pieces": pieces})))
+    assert [(a["x"], a["y"], a.get("z")) for _, a in game.sent] == [(3, 1, 1), (4, 1, 1)], game.sent
+    assert all(not k.startswith("_") for _, a in game.sent for k in a), game.sent      # (ours, never the game's)
