@@ -229,8 +229,10 @@ def home_level(obs, social, plan) -> int:
     over = _built_over(plan)
     covered = (lambda p: False) if base is not None else \
         (lambda p: p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1")    # (no level kept: its own roof may be
-    seen = [h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None]
-    lv = Counter(seen).most_common(1)[0][0] if seen else None     # (the level most of its tiles are at: a pit dug on one is not the home's, #215)
+    built = {c[:2] for c in plan.cells if c[3] in ("wall", "door")}              # (a wall's tile reads the wall's top)
+    seen = [h for p in inside if p not in built and not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None]
+    lv = Counter(seen).most_common(1)[0][0] if seen else next(
+        (h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)  # (the level most of its tiles are at: a pit dug on one is not the home's, #215)
     if lv is not None:                                                             # laid - a memory from before #213)
         social.home_at = ((X, Y), lv)
         return lv
