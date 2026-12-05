@@ -170,7 +170,13 @@ class SimEnv:
             if self.then and self.running[1].result is not None:
                 if self.step_sent[0] == "place" and not self.running[1].result.get("ok"):
                     self.batch_refused.add(cell_of(self.step_sent))
-                self.then = [s for s in self.then if not on_refused(s, self.batch_refused)]
+                kept = []                              # (what rests on a piece held back is held back too: a roof's
+                for s in self.then:                    #  layers, a wall three high)
+                    if on_refused(s, self.batch_refused):
+                        self.batch_refused.add(cell_of(s))
+                    else:
+                        kept.append(s)
+                self.then = kept
                 if self.then:
                     act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
                     continue

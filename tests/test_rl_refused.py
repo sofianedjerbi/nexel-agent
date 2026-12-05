@@ -386,3 +386,41 @@ def test_a_place_refused_occupied_by_a_thing_is_counted_not_held_nor_forgotten()
         assert s.refused[(X, Y, None)]["n"] == n, s.refused
         assert refused(s, X, Y, 0, 0) == (n >= REFUSED), (n, s.refused)
 
+
+def test_a_stack_on_a_piece_refused_in_the_same_pick_is_all_held_back(monkeypatch):
+    """#262's review: a piece held back was not counted as refused, so the one resting on it was sent (a roof's
+    layers, a wall three high). Bottom refused "someone is standing there": neither of the two over it is sent."""
+    from nexel_agent.rl import core
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    a.inventory["plank"] = 3
+    env.obs = look(sim, a)
+    pieces = [(X, Y, "plank", z), (X, Y, "plank", z + 1, {"_on": [(X, Y, z)]}), (X, Y, "plank", z + 2, {"_on": [(X, Y, z + 1)]})]
+    monkeypatch.setattr(core, "to_command", lambda *_: ("ring", {"pieces": pieces}))
+    env.step(idx("build"))
+    rf = env.social.refused
+    assert rf.get((X, Y, z), {}).get("code") == "occupied", rf
+    assert (X, Y, z + 1) not in rf and (X, Y, z + 2) not in rf, rf
+    assert a.inventory["plank"] == 3, dict(a.inventory)
+
+
+def test_a_refusal_held_for_someone_is_not_held_once_refused_for_another_reason():
+    """#262's review: an entry held for someone standing there, refused next for another reason, kept "held" with no
+    look to clear it. A refusal for another reason is counted as any."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    env.obs = look(sim, a)
+    s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
+               "someone is standing there", None, "occupied", (a.x, a.y))
+    s.see(env.obs)
+    assert refused(s, X, Y, z, 1), s.refused
+    s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
+               "a block goes against something solid", None, "bad_target", (a.x, a.y))
+    assert not refused(s, X, Y, z, 1), s.refused
+

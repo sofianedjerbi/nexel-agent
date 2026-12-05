@@ -98,6 +98,7 @@ class LiveBody:
         refused = set()                                # (pieces of this pick the game refused: what rests on them waits)
         for step in split(cmd):
             if on_refused(step, refused):
+                refused.add(cell_of(step))             # (held back: what rests on it is held back too)
                 continue
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
