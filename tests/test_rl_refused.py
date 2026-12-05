@@ -222,17 +222,79 @@ def test_a_dig_the_game_says_is_out_of_reach_is_let_go_from_that_stand_and_told(
     Counted as a clear is (site.TRIES) from its stand: the gather looks past that cell from there only, the planner is
     told, and the build growing resets it."""
     from nexel_agent.rl.home import refusals
-    from nexel_agent.rl.site import TRIES, fresh, let_go
+    from nexel_agent.rl.site import TRIES, fresh, let_go, reach_told
     s = SocialMemory("Rook", ("plank",))
     me = {"x": 7, "y": 13}
     for i in range(TRIES):
         assert (6, 13) not in let_go(s, me)
         s.achieved("dig", {"dir": "W"}, False, i, 99, why="behind the land", code="out_of_range", stand=(7, 13))
     assert (6, 13) in let_go(s, me) and (6, 13) not in let_go(s, {"x": 8, "y": 13})
-    assert refusals({"self": me}, s) == [f'dig W: "behind the land" ({TRIES} times)']
+    told = reach_told({"self": me}, s)       # (home-independent, relative to where it stands, not a map x, y)
+    assert "dig" in told and "behind the land" in told and f"{TRIES} times" in told and "(6," not in told and "another stand" in told
     s2 = SocialMemory("Rook", ("plank",))
     for i in range(TRIES * 2):
         s2.achieved("dig", {"dir": "W"}, False, i, 99, why="x", code="need_tool", stand=(7, 13))
     assert (6, 13) not in let_go(s2, me)
     fresh(s, {(1, 1, 0)})
     assert (6, 13) not in let_go(s, me)
+
+
+def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand():
+    """#210 (seeds 2005, 2013, 2014): a furnace beside it, 'behind the land' from its stand: its take or store was asked
+    3800 times. Refused TRIES times from a stand it is let go from there, and the smelt walks to another stand."""
+    from nexel_agent.rl import works
+    from nexel_agent.rl.actions import pursued
+    from nexel_agent.rl.goals import Goal
+    from nexel_agent.rl.site import TRIES, let_go, reach_told, refused_stands
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {"copper_ore": 1, "coal": 3, "wood": 2}
+    flat = [r[:] if isinstance(r, str) else "".join(r) for r in obs["grid"]]
+    ground, furnace = flat[VIEW_R - 1][VIEW_R], next(iter(works.WORKER_CH["furnace"]))
+    base = [r.replace(furnace, ground) for r in flat]
+    at = (me["x"], me["y"] - 1)
+
+    def seen_from(x, y):                                  # (the view from a stand: all open ground, the furnace where it is)
+        g = [list(r) for r in base]
+        fx, fy = VIEW_R + at[0] - x, VIEW_R + at[1] - y
+        if 0 <= fy < len(g) and 0 <= fx < len(g[fy]):
+            g[fy][fx] = furnace
+        return {**obs, "self": {**me, "x": x, "y": y}, "grid": ["".join(r) for r in g]}
+
+    goal = Goal("craft", "copper_ingot")
+    s = env.social
+    ask = lambda stand, i: s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99,   # noqa: E731
+                                      why="behind the land", code="out_of_range", stand=stand)
+    a = (me["x"], me["y"])
+    obs = seen_from(*a)
+    ask(a, 0)
+    assert pursued(obs, goal, s)[0] in ("take", "store")  # (one refusal: asked again, here)
+    for i in range(1, TRIES):
+        ask(a, i)
+    assert at in let_go(s, obs["self"])
+    step = pursued(obs, goal, s)
+    assert step[0] == "move_to", step                      # (away from its stand, to be asked of from another)
+    assert "take" in reach_told(obs, s) and "another stand" in reach_told(obs, s)
+    b = (step[1]["x"], step[1]["y"])
+    assert b != a and b != at and max(abs(b[0] - at[0]), abs(b[1] - at[1])) <= works.REACH["use"], step
+    ob = seen_from(*b)                                     # (at the second stand one refusal is not yet a let go: asked there)
+    ask(b, 9)
+    assert pursued(ob, goal, s)[0] in ("take", "store")
+    # every stand in the worker's reach refused TRIES times, one by one: never back to a refused one, then none left
+    r, seen = works.REACH["use"], set()
+    for x in range(at[0] - r, at[0] + r + 1):
+        for y in range(at[1] - r, at[1] + r + 1):
+            if (x, y) == at:
+                continue
+            for i in range(TRIES):
+                ask((x, y), 20 + i)
+            seen.add((x, y))
+            o = seen_from(x, y)
+            step = pursued(o, goal, s)
+            assert step is None or step[0] == "move_to" and (step[1]["x"], step[1]["y"]) not in seen, (x, y, step)
+    assert pursued(seen_from(a[0], a[1]), goal, s) is None, "every stand in reach refused: out of reach, nothing asked again"
+    from nexel_agent.rl.social import reach_again
+    reach_again(s)                                         # (the next try starts anew)
+    assert not let_go(s, me) and not refused_stands(s, at)
