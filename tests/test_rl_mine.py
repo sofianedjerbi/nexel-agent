@@ -205,12 +205,16 @@ def test_a_dig_up_the_game_refuses_under_a_block_over_its_head_is_let_go_told_an
     me["in_cave"], me["over_head"] = True, True
     me.setdefault("inventory", {})["pickaxe"] = 1
     here = (me["x"], me["y"])
+    for i in range(TRIES):                                     # (interrupted digs are no refusals)
+        s.achieved("dig", {"dir": "up", "with": "pickaxe"}, False, i, 99, why=None, code=None, stand=here)
+        s.achieved("dig", {"dir": "up", "with": "pickaxe"}, False, i, 99, why="interrupted", code="interrupted", stand=here)
+    assert out(obs, s)[1].get("dir") == "up" and reach_told(obs, s) is None
     for i in range(TRIES):
         assert out(obs, s)[1].get("dir") == "up"
         s.achieved("dig", {"dir": "up", "with": "pickaxe"}, False, i, 99, why="the block over you needs a better tool", code="need_tool", stand=here)
     assert out(obs, s) is None                                 # (not a jump either: the game masks it under a block)
     told = reach_told(obs, s)
-    assert "dig up" in told and "needs a better tool" in told and f"{TRIES} times" in told
+    assert "dig up where you stand" in told and "needs a better tool" in told and f"{TRIES} times" in told and "another stand" not in told
     reach_again(s)
     assert out(obs, s)[1].get("dir") == "up"
     for i in range(TRIES):

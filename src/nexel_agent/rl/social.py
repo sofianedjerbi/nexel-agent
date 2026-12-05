@@ -178,7 +178,7 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
                 if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
                     self.built.add((args["x"], args["y"], args["z"]))
-        up = tool == "dig" and args.get("dir") == "up" and stand           # (a dig up under a block over its head: the tile it stands on)
+        up = tool == "dig" and args.get("dir") == "up" and stand and why and code != "interrupted"           # (a dig up under a block over its head: the tile it stands on)
         reach = (tuple(stand) if up else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) if tool == "dig" and args.get("dir") in STEP and "x" not in args and stand
                  else (args["x"], args["y"]) if tool in ("take", "store") and "x" in args else None)
         if reach and not ok and (code == "out_of_range" or up) and stand:   # (a dig, a take or a store the game says is out of reach - a tree
