@@ -146,7 +146,7 @@ class Project:
         shut in a pocket, the build verb, which digs its way out first (rl/site.py way_out - live trial 12)."""
         from .actions import pursued, shut_in
         g = Goal("gather", self.item, None, obs.get("tick", 0), obs["self"].get("inventory", {}).get(self.item, 0))
-        g.look = "build"                      # (none in view: it walks further; ore for the build: mined by its home)
+        g.look, g.by_home = True, True        # (none in view: it walks further; ore for the build: mined by its home)
         if pursued(obs, g, social) is None:
             if build_ok and shut_in(obs, social):
                 self.item = None

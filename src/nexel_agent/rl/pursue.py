@@ -92,7 +92,7 @@ def toward(obs, dx, dy, ground_ch, blocked=()):
     return None
 
 
-def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False, social=None):
+def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False, social=None, by_home=False):
     """The next step to get `item`: a pile picked up, else a block that gives it dug (none of `keep`: the home's)."""
     me = obs["self"]
     pile = next(((dx, dy) for dx, dy, items in _piles(obs) if items.get(item) and (me["x"] + dx, me["y"] + dy) not in blocked), None)
@@ -107,12 +107,12 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
     if cell is None and item in ORE_OF and social is not None:      # (ore: out of the stone - rl/mine.py, #131)
         tier = ORE_OF[item].tier
         pick = lambda: craft(obs, f"{TIERS[tier]}_pickaxe" if tier != 1 else "pickaxe", ground_ch, tool_for, dirs,  # noqa: E731
-                             blocked=blocked, keep=keep, look=look, social=social)
+                             blocked=blocked, keep=keep, look=look, social=social, by_home=by_home)
         if pick_for(inv, item) is None:
             return pick()                # (the pickaxe first, where its stone is: walked home for the mine before it,
             #   then off for stone, then home again - copper, seed 1000, 1600 decisions)
         home = getattr(social, "home", None)
-        if look == "build" and home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
+        if by_home and home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
             return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
             #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
         return mine(obs, item, social, dirs, pick)
@@ -140,7 +140,7 @@ def _piles(obs):
     return [(p["dx"], p["dy"], dict(p["items"])) for p in obs.get("items") or [] if p.get("items")]
 
 
-def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False, social=None):
+def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), look=False, social=None, by_home=False):
     r = MAKES.get(item)
     if r is None or depth > DEPTH:
         return None
@@ -152,11 +152,11 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     from .mine import out
     up, later = out(obs, social) if social is not None else None, None    # (down its mine: what it can do there first -
     for lack in lacks:                                                    # the ingot smelted -, the climb out for wood after)        # (what it can get at now - the stone in view while no tree is -: made from the pack,
-        made = craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)   # else dug or picked
+        made = craft(obs, lack, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social, by_home)   # else dug or picked
         if made == ("craft", {"recipe": lack}) and not set(MAKES[lack].inputs) & {item, *r.inputs}:   # up where
             return made           # something here gives it, else made; the stone of its mine's blocks, not a climb out
             #                       for a rock - copper; never back from what it is made for: stone, stone_block, stone)
-        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look and "build", social) or made   # (an
+        step = gather(obs, lack, ground_ch, tool_for, dirs, blocked, keep, look, social, by_home) or made   # (an
         #   input of a thing made: its ore mined by its home, as told (mine.told) - mined where its search ended, the
         #   iron sword took 1240 decisions, not 695, #172; its own gather of an ore digs where it stands)
         if step is not None and up is not None and step == up:
@@ -193,7 +193,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                     return ("dig", {"dir": d, **({"with": w} if (w := tool_for(obs, d)) else {})}) if d else None
                     #  (the T on seed 504: in a notch of its walls by two trees under its roof's overhang)
                 return ("place", {"dir": d, "item": r.station}) if d else None
-            return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social)
+            return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social, by_home)
         return _walk(obs, *at, ground_ch)                   # (in view, not in reach: walk to it)
     return works.step(r, inv, state, at, works.mine(social, at)) if worked else ("craft", {"recipe": item})
 
@@ -224,9 +224,9 @@ def next_step(obs, goal, social, *, person, wanted, handed, tool_for, ground_ch,
     from .site import no_way
     blocked = set(goal.blocked) | no_way(social)
     if goal.kind == "gather" and goal.item:
-        return gather(obs, goal.item, ground_ch, tool_for, dirs, blocked, own(social), getattr(goal, "look", False), social)
+        return gather(obs, goal.item, ground_ch, tool_for, dirs, blocked, own(social), getattr(goal, "look", False), social, getattr(goal, "by_home", False))
     if goal.kind == "craft" and goal.item:
-        return craft(obs, goal.item, ground_ch, tool_for, dirs, blocked=blocked, keep=own(social), look=getattr(goal, "look", False), social=social)
+        return craft(obs, goal.item, ground_ch, tool_for, dirs, blocked=blocked, keep=own(social), look=getattr(goal, "look", False), social=social, by_home=getattr(goal, "by_home", False))
     if goal.kind in ("ask", "give", "stay"):
         return with_person(obs, goal, social, person(obs, goal), wanted, handed, ground_ch)
     return None

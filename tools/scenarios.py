@@ -53,6 +53,7 @@ def run_goal(pol, kind, item, n, seed, controller, budget):
     env, rng = env_for(seed), np.random.default_rng(seed)
     env.goals.goal = Goal(kind, item, None, env.obs["tick"], 0)
     env.goals.goal.look = controller.startswith("skills")          # (as the live mind sets it: rl/mind.py apply)
+    env.goals.goal.by_home = env.goals.goal.look and kind == "craft"
     for d in range(1, budget + 1):
         enc = env.encoded()
         mask = enc["mask"]
