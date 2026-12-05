@@ -180,7 +180,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
                 return step                                  # (what it stored at home: taken back first)
             if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True)):
                 return step                                  # (no hoe: one made)
-            step = next((s for w in (WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
+            step = next((s for w in laid_with(piece) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
             if step is not None:
                 return step
             continue

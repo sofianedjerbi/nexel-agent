@@ -200,7 +200,7 @@ class SocialMemory:
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         if tool == "dig" and not ok and why and code == "cannot_dig" and {"x", "y", "z"} <= args.keys():   # (a cell the game will not
             k, rf = (args["x"], args["y"], args["z"]), self.__dict__.setdefault("refused", {})            # dig - an ore under the
-            old = rf.get(k, {})                                                                           # water's bottom, seed 2003:
+            old = rf.get(k, {}) if rf.get(k, {}).get("item") == "dig" else {}                              # water's bottom, seed 2003:
             rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,   # 3390 digs)
                      "why": str(why)[:80], "at": tick}                                                    # mine.py goes on to another
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
