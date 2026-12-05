@@ -17,14 +17,14 @@ from nexel_worlds.tiles import BLOCKS, GROUNDS
 
 from . import judge
 from .actions import LEVEL
-from .bed import NIGHT, thing
+from .bed import thing
 from .build import HUT, WALLS, plan_of
 from .facts import compass, counted
 from .walls import HIGH, WALL_OF
 from .works import MAKES
 
 _BLOCK, _GROUND = {b.name for b in BLOCKS}, {g.name for g in GROUNDS}
-SOON_S = 300                 # night told from 5 min before it falls (bed.NIGHT: the game's is_night)
+NIGHT, SOON_S = .75, 300     # night: the day's last quarter (the game's is_night: glooms patrol); told from 5 min before
 PIECE_ITEM = {"wall": "plank", "door": "door", "roof": "roof"}     # (a wall: its blocks, planks - rl/walls.py)     # (the blueprint's pieces as items; furniture is its own)
 
 

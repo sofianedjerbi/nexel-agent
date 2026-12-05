@@ -1,10 +1,10 @@
 """Its bed, slept in (#135, wave 1): a player's home is where it wakes after dying. Once all of its home is laid, the
-build verb's last step walks to the bed and lies in it (the game's sleep sets where you wake, and heals a little), till
+build verb's last step walks to the bed and lies in it (the game's sleep sets where you wake; it heals nothing, sim/sleeping.py), till
 the game says it wakes there. (The showcase: Rook built a house with a bed and never lay in it; killed by a mossback,
 it woke at the world's spawn, far from home, its pack lost.)"""
 
 from nexel_worlds.sim.bodies import reach_of
-from nexel_worlds.sim.constants import DAY_TICKS, LAYER
+from nexel_worlds.sim.constants import LAYER
 from nexel_worlds.tiles import BED_BLOCKS, BEDS, BLOCKS
 from . import chars
 
@@ -12,15 +12,10 @@ BED_CH = frozenset(chars.ch(b.name) for b in BLOCKS if b.name in BED_BLOCKS)    
 BED = BEDS["N"]                                                        # tiles.BEDS; "bed" is also the item laid)
 
 
-NIGHT = .75                    # night: the day's last quarter (the game's is_night, sim/core.py: glooms patrol)
-
-
 def night(obs) -> bool:
-    """Is it night, as the game says it (its tick's "night": sim/core.py is_night), else as it counts it from the tick
-    (the sim's obs: the same game, its DAY_TICKS)."""
-    if obs.get("night") is not None:
-        return bool(obs["night"])
-    return (obs.get("tick", 0) % DAY_TICKS) / DAY_TICKS >= NIGHT
+    """Is it night, as the game says it: its tick's "night" (sim/core.py is_night), which the view passes on, live and
+    in the sim (rl/stream.py)."""
+    return bool(obs.get("night"))
 
 
 def does(obs, at) -> bool:
