@@ -24,7 +24,7 @@ from .goals import Goals
 from .progress import GAMMA
 from .rival import Rival
 from .social import HIT_S, SOCIAL, SocialMemory
-from .verbs import split  # noqa: F401 (rl/live.py imports split from here)
+from .verbs import cell_of, on_refused, sent, split  # noqa: F401 (rl/live.py imports split from here)
 
 
 DECIDE = 5                          # ticks: an idle noop waits this long
@@ -147,6 +147,7 @@ class SimEnv:
             L.counts["idle"] += a.action is None
         else:
             first, *then = split(cmd)
+            self.batch_refused = set()                 # (pieces of this pick the game refused: what rests on them waits)
             act = self.submit(cmd, *first, then=then)
         # (When the next decision comes, only: being hurt or someone coming into view never chooses what to do; the
         # policy does, and it may well go on with the same action.)
@@ -167,8 +168,18 @@ class SimEnv:
                 break                                   # hurt: decide now (a swing waiting for its cooldown: on)
             busy = a.action is not None or a.aside is not None
             if self.then and self.running[1].result is not None:
-                act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
-                continue
+                if self.step_sent[0] == "place" and not self.running[1].result.get("ok"):
+                    self.batch_refused.add(cell_of(self.step_sent))
+                kept = []                              # (what rests on a piece held back is held back too: a roof's
+                for s in self.then:                    #  layers, a wall three high)
+                    if on_refused(s, self.batch_refused):
+                        self.batch_refused.add(cell_of(s))
+                    else:
+                        kept.append(s)
+                self.then = kept
+                if self.then:
+                    act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
+                    continue
             if t + 1 >= MIN_TICKS and (act.result is not None if act is not None else not busy and t + 1 >= self.decide):
                 break                                   # what it was doing is done (or, idle, 0.5 s went by)
             if t % 5 == 4 and not self.then and self.in_view() - seen:
@@ -261,7 +272,8 @@ class SimEnv:
         target = self.sim.creatures.get(args.get("target")) if tool == "attack" else None      # (a creature: its kind, for defeat_*)
         d = DIRS.get(str(args.get("dir", "")).upper())
         at = None if tool != "place" else (args["x"], args["y"]) if "x" in args else (self.a.x + d[0], self.a.y + d[1]) if d else None
-        act = self.sim.submit(self.a, tool, {k: v for k, v in args.items() if k != "_stand"})
+        act = self.sim.submit(self.a, tool, sent(args))
+        self.step_sent = (tool, args)
         if tool == "place":                                 # (where its own piece went: the fill steps count only those)
             args = {**args, "_at": at}
         self.running = (cmd, act)

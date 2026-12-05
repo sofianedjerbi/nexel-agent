@@ -7,6 +7,7 @@ from nexel_worlds.landblocks import LAND_BLOCKS
 from nexel_worlds.sim.constants import SAY_R, sec
 from . import pile, pursue, works
 from .actions import STEP
+from .chars import DRAWN_OVER, UNKNOWN, VIEW_R
 from .facts import Attack, Death, Drop, Give, Say, Took, events, handed, named
 
 CELL_ITEMS = ("plank", "roof", "stone_block", "dirt", "wall")     # (what fills a cell; anything else stands in one: rl/plan.py BLOCKS)
@@ -17,6 +18,7 @@ def laid_as(item) -> str:
     place alone, a plank laid read as the wall on it laid too: the tower's wall never went up, its flight ran short."""
     return "block" if item in CELL_ITEMS else "thing"
 
+BODY_CH = DRAWN_OVER - {UNKNOWN}   # (a body drawn on a tile: itself, a person, a creature - not an unnamed tile)
 ADDRESSED_S = sec(6)          # "answered someone": said something this soon after being spoken to
 TALK_GAP = sec(30)            # a chat cooldown, the same for every speaker: a line once spoken to, or 30 s after the last
 REFUSED = 3                   # a cell refused this often since the build last grew or the planner last chose it:
@@ -67,6 +69,11 @@ class SocialMemory:
                     self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
                     self.built.discard((x, y, ev.get("z")))
             self.seen_at = (me["x"], me["y"])
+            grid, rf = obs.get("grid") or [], self.__dict__.get("refused") or {}
+            for k, e in rf.items():               # (refused "occupied": held while its tile shows someone on it, as
+                i, j = k[0] - me["x"] + VIEW_R, k[1] - me["y"] + VIEW_R           # last seen out of view; a thing in the
+                if e.get("code") == "occupied" and 0 <= j < len(grid) and 0 <= i < len(grid[j]):   # way, no one drawn
+                    e["held"] = grid[j][i] in BODY_CH                             # there: counted as any refusal)
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):
@@ -201,7 +208,7 @@ class SocialMemory:
                 old = rf.get(k, {})
                 same = code != "out_of_range" or old.get("stand") == stand      # (out of range is of the stand: counted from it)
                 rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
-                         "why": str(why)[:80], "at": tick, **({"stand": stand} if code == "out_of_range" else {})}
+                         "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}), **({"stand": stand} if code == "out_of_range" else {})}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:
@@ -231,8 +238,9 @@ def refused(social, X, Y, z, dz, stand=None) -> bool:
     the others; what to do about it is the planner's, told by home.refusals. A refusal for being out of range is of the
     stand it was laid from, not of the cell (#218): from another stand (x, y) it is tried again, and with no stand
     given (its stand not yet chosen) it does not count."""
-    rf = getattr(social, "refused", {})
-    return any((e := rf.get(k, {})).get("tries", 0) >= REFUSED and ("stand" not in e or e["stand"] == stand)
+    rf = getattr(social, "refused", {})                 # (someone standing there: held till its tile shows them gone,
+    #                                                     see() - sent again and again while they stood, live 12-05, #197)
+    return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("held")) and ("stand" not in e or e["stand"] == stand)
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 

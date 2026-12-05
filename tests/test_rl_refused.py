@@ -298,3 +298,129 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
     from nexel_agent.rl.social import reach_again
     reach_again(s)                                         # (the next try starts anew)
     assert not let_go(s, me) and not refused_stands(s, at)
+
+
+def _someone_on(sim, X, Y):
+    from nexel_worlds.sim.entities import CREATURES, Creature
+    sim.set_tile(X, Y, block="none")
+    sim.creatures[10 ** 6] = Creature(10 ** 6, "chicken", X, Y, CREATURES["chicken"]["hp"])
+
+
+def test_a_place_refused_for_someone_standing_there_waits_till_they_are_gone():
+    """Live 12-05 (#197): a wall's plank refused "someone is standing there", sent again 9 times in 100 s, each piece
+    laid beside it trying it anew. It waits while its tile shows someone on it, whatever is laid beside, and is tried
+    again once the tile shows them gone."""
+    from nexel_agent.rl.social import try_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    env.obs = look(sim, a)
+    s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
+               "someone is standing there", None, "occupied", (a.x, a.y))
+    s.see(env.obs)                                         # (the next look)
+    state = lambda: f"refused {s.refused}, tile {env.obs['grid'][VIEW_R][VIEW_R + 2]!r}"   # noqa: E731
+    assert refused(s, X, Y, z, 1), state()
+    try_again(s, near={(X + 1, Y, z)})                     # (a piece laid beside it)
+    s.see(env.obs)
+    assert refused(s, X, Y, z, 1), state()
+    del sim.creatures[10 ** 6]
+    env.obs = look(sim, a)
+    s.see(env.obs)
+    assert not refused(s, X, Y, z, 1), state()
+
+
+def test_a_piece_resting_on_one_refused_in_the_same_pick_is_not_sent(monkeypatch):
+    """Live 12-05 (#197): one pick of build sent a wall's plank and the plank over it; the first refused "someone is
+    standing there", the second was sent anyway and refused "too low over the floor". A piece held by one the game
+    refused in the same pick (`_on`, rl/build.py _run) is not sent."""
+    from nexel_agent.rl import core
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    a.inventory["plank"] = 2
+    env.obs = look(sim, a)
+    pieces = [(X, Y, "plank", z), (X, Y, "plank", z + 1, {"_on": [(X, Y, z)]})]
+    monkeypatch.setattr(core, "to_command", lambda *_: ("ring", {"pieces": pieces}))
+    env.step(idx("build"))
+    rf = env.social.refused
+    assert rf.get((X, Y, z), {}).get("code") == "occupied", rf
+    assert (X, Y, z + 1) not in rf, rf
+    assert a.inventory["plank"] == 2, dict(a.inventory)
+
+
+def test_a_pick_names_the_pieces_of_it_a_piece_rests_on(monkeypatch):
+    """#197: a wall's upper plank laid in the same pick as the one under it names it (`_on`), so the executors hold it
+    back when that one is refused. The house on seed 7 still stands whole."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    import test_rl_project as T
+    from nexel_agent.rl import core
+    named = []
+    split = core.split
+    monkeypatch.setattr(core, "split", lambda cmd: named.extend(p for p in cmd[1]["pieces"] if len(p) > 4 and p[4].get("_on"))
+                        or split(cmd) if cmd[0] == "ring" else split(cmd))
+    env, left, n = T.run(T.HOUSE, 7, 6000)
+    assert not left, (n, len(left))
+    assert any(p[3] is not None and (p[0], p[1], p[3] - 1) in map(tuple, p[4]["_on"]) for p in named), named[:4]
+
+
+def test_a_place_refused_occupied_by_a_thing_is_counted_not_held_nor_forgotten():
+    """#262's review: the game says "occupied" for a thing in the way too ("something is on that ground"); its tile
+    shows no one. It is counted as any refusal and left after REFUSED tries, not forgotten at the next look (sent
+    again every other pick, for ever)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y = a.x + 2, a.y
+    sim.set_tile(X, Y, block="none")
+    env.obs = look(sim, a)
+    for n in range(1, REFUSED + 1):
+        s.achieved("place", {"x": X, "y": Y, "item": "chest"}, False, sim.tick, 99, None, None,
+                   "something is on that ground", None, "occupied", (a.x, a.y))
+        s.see(env.obs)
+        assert s.refused[(X, Y, None)]["n"] == n, s.refused
+        assert refused(s, X, Y, 0, 0) == (n >= REFUSED), (n, s.refused)
+
+
+def test_a_stack_on_a_piece_refused_in_the_same_pick_is_all_held_back(monkeypatch):
+    """#262's review: a piece held back was not counted as refused, so the one resting on it was sent (a roof's
+    layers, a wall three high). Bottom refused "someone is standing there": neither of the two over it is sent."""
+    from nexel_agent.rl import core
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    a.inventory["plank"] = 3
+    env.obs = look(sim, a)
+    pieces = [(X, Y, "plank", z), (X, Y, "plank", z + 1, {"_on": [(X, Y, z)]}), (X, Y, "plank", z + 2, {"_on": [(X, Y, z + 1)]})]
+    monkeypatch.setattr(core, "to_command", lambda *_: ("ring", {"pieces": pieces}))
+    env.step(idx("build"))
+    rf = env.social.refused
+    assert rf.get((X, Y, z), {}).get("code") == "occupied", rf
+    assert (X, Y, z + 1) not in rf and (X, Y, z + 2) not in rf, rf
+    assert a.inventory["plank"] == 3, dict(a.inventory)
+
+
+def test_a_refusal_held_for_someone_is_not_held_once_refused_for_another_reason():
+    """#262's review: an entry held for someone standing there, refused next for another reason, kept "held" with no
+    look to clear it. A refusal for another reason is counted as any."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y, z = a.x + 2, a.y, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    env.obs = look(sim, a)
+    s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
+               "someone is standing there", None, "occupied", (a.x, a.y))
+    s.see(env.obs)
+    assert refused(s, X, Y, z, 1), s.refused
+    s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
+               "a block goes against something solid", None, "bad_target", (a.x, a.y))
+    assert not refused(s, X, Y, z, 1), s.refused
+
