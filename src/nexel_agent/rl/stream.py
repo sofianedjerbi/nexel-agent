@@ -32,6 +32,10 @@ ROWS, BY_TILE, LISTED = ("rows", "ground", "stones", "levels"), ("cols", "mats",
 #  region's land, by how it is sent: views.py region)                   # (a structure's tiles but its anchor: drawn as the structure)
 
 
+class RegionRefused(ConnectionError):
+    """The game refused a region read: the view is marked stale, the next observe asks it whole again."""
+
+
 class View:
     """What the stream has told: the rules (hello), the land (the last region over the view), the bodies and items (the
     last tick). view(self_obs) -> observe()'s dict."""
@@ -365,6 +369,9 @@ class StreamGame:
                 raise ConnectionError(f"no tick of its own watch for {self.STALL_S:g} s: the game's stream stopped")
         if (ask := self.view.ask(at["x"], at["y"])) is not None:
             got = await self.client.request("region", **ask[0])    # (a change told while it comes: asked again)
+            if not got.get("ok", True):                   # (the game refused: the next view asks its region again, whole)
+                self.view.stale = True
+                raise RegionRefused(f"region: {got.get('error')} {got.get('detail') or ''}")
             self.view.set_region(got) if ask[1] else self.view.patch(got)
             self.regions += 1
         self.view.tick = t                               # (the tick it was found in: a newer one may not have it in view)
