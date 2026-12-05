@@ -178,9 +178,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if piece != "dig" and (_item(piece, inv) is None or inv.get(piece, 0) < getattr(plan, "flights", {}).get((dx, dy), 0)):
             if (step := from_chest(obs, social, hx, hy, land, plan, is_laid, open_)) is not None:
                 return step                                  # (what it stored at home: taken back first)
-            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social)):
+            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True)):
                 return step                                  # (no hoe: one made)
-            step = next((s for w in (WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social))), None)
+            step = next((s for w in (WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
             if step is not None:
                 return step
             continue

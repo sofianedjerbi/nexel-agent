@@ -79,7 +79,7 @@ def test_the_planners_gather_mines_where_it_stands_the_builds_by_its_home():
     pr = Project()
     pr.item = "coal"
     kind, g = pr.gather(obs, s)
-    assert g.look == "build", g.look
+    assert g.look is True and g.by_home is True, (g.look, g.by_home)
     walk = pursued(obs, g, s)
     dx = walk[1].get("x", x0 + {"E": 1, "W": -1}.get(walk[1].get("dir"), 0)) - x0
     assert walk[0] in ("move_to", "step") and dx > 0, walk          # (strictly toward home)
@@ -115,8 +115,9 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
 def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
     """#172 made the planner's own gather of an ore mine where it stands; it also mined the ore a recipe needs where
     its search ended: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
-    An input of a thing made walks home to be mined, as the planner is told (mine.told, for a craft goal); the build
-    verb's own crafts (look False) dig where they stand."""
+    An input of a thing made walks home to be mined, as the planner is told (mine.told, for a craft goal): by_home,
+    whatever look is (#186: the build verb's own crafts pass it too, as the Project's gathering does). Without
+    by_home, where it stands."""
     from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
     from nexel_agent.rl.pursue import craft
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
@@ -126,7 +127,31 @@ def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
     env.obs = env.look()
     s, x0 = env.social, env.a.x
     s.home = (x0 + 60, env.a.y)                                      # (home 60 tiles east)
-    walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s)
+    walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=True, social=s, by_home=True)
     dx = walk[1].get("x", x0 + {"E": 1, "W": -1}.get(walk[1].get("dir"), 0)) - x0
     assert walk[0] in ("move_to", "step") and dx > 0 and s.__dict__.get("mine_from") is None, walk
-    assert craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=False, social=s)[0] == "dig"   # (the build's: here)
+    assert craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=False, social=s)[0] == "dig"   # (no by_home: here)
+    s.__dict__.pop("mine_from", None)
+    walk = craft(env.obs, "torch", GROUND_CH, tool_for, STEP, look=False, social=s, by_home=True)   # (the build verb's)
+    assert walk[0] in ("move_to", "step") and s.__dict__.get("mine_from") is None, walk
+
+
+def test_the_build_verbs_crafts_ask_for_the_ore_by_its_home(monkeypatch):
+    """#186: the build verb's own crafts (a piece it lacks) pass by_home, as the Project's gathering does."""
+    import sys
+    sys.path.insert(0, "tests")
+    from nexel_agent.rl import build as B
+    from nexel_agent.rl.stream import look as stream_look
+    from test_rl_build import flat_round
+    seen = []
+    real = B.craft
+    monkeypatch.setattr(B, "craft", lambda *a, **k: (seen.append(k.get("by_home")), real(*a, **k))[1])
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    env.a.inventory.clear()
+    env.social.home = (env.a.x + 2, env.a.y + 2)
+    env.obs = stream_look(env.sim, env.a)
+    for _ in range(30):
+        env.step(next(k for k, a in enumerate(ACTIONS) if a[0] == "build"))
+    assert seen and all(seen), seen

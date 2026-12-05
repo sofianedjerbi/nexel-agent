@@ -137,6 +137,7 @@ class Goals:
         item = rng.choice(pool) if pool else (max(a.inventory, key=a.inventory.get, default=None) if kind == "give" else None)
         self.goal = Goal(kind, item, person, sim.tick, a.count(item) if item else 0)
         self.goal.look = self.look and kind in ("gather", "craft")    # (its skill looks further, as the planner's: mind.py)
+        self.goal.by_home = self.goal.look and kind == "craft"
         if kind == "craft":
             self.goal.until += STEP_S * int(left(item, a.inventory, lambda s: sim.near_block(a, s)))
         if person:

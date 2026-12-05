@@ -268,6 +268,7 @@ class Mind(Building):
         g.mins = mins
         g.seen = self.where.get(who) if who else None
         g.look = kind in ("gather", "craft")                   # (its skill looks further when none is in view: rl/pursue.py)
+        g.by_home = kind == "craft"                           # (the ore a thing made takes is mined by its home; a gather's, where it stands: mine.told)
         if (g.kind, g.item, g.person) != (self.goal.kind, self.goal.item, self.goal.person):
             if self.goal.promise:                               # (the planner's call: it may break its word)
                 self.end(self.goal, "broken: you set another goal")
