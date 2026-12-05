@@ -68,6 +68,8 @@ class SocialMemory:
                     #   then jumps - at its last look; another's: from here, where it heard it)
                     self.up_laid -= {(x, y, ev.get("z"), "block"), (x, y, ev.get("z"), "thing")}
                     self.built.discard((x, y, ev.get("z")))
+            if self.__dict__.get("seen_at") not in (None, (me["x"], me["y"])):
+                self.came_from = self.seen_at          # (the tile it stood on before this one)
             self.seen_at = (me["x"], me["y"])
             self.seen_z = me.get("z")                # (the height it stood at: a step shut here is not shut at another)
             grid, rf = obs.get("grid") or [], self.__dict__.get("refused") or {}

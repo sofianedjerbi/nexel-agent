@@ -53,7 +53,9 @@ def _clear(obs, me, dirs, d, social=None, tunnel=False) -> str:
         return d                                        # (its way, as it goes or toward an ore it sees)
     dug = social.up_laid if social is not None else set()
     fresh = [w for w in clear if (me["x"] + dirs[w][0], me["y"] + dirs[w][1], me.get("z", 0) + 1, "dug") not in dug]
-    return (fresh or clear or [d])[0]
+    back = getattr(social, "came_from", None)                       # (the tile it came from: the way back is the last it takes, a
+    ahead = [w for w in fresh or clear if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) != back]   # tunnel shut ahead was walked to and fro)
+    return (ahead or fresh or clear or [d])[0]
 
 
 def _known_open(obs, social, X, Y, z) -> bool:

@@ -311,3 +311,50 @@ def test_a_bench_the_game_refuses_to_put_by_a_direction_is_kept_by_its_tile():
         s.achieved("place", {"dir": "N", "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
     assert refused(s, X, Y, None, 0, item="workbench")
     assert not refused(s, X, Y, None, 0, item="stone")      # (a block it may put where a bench it may not)
+
+
+def _blocked(env, n=3):
+    from nexel_agent.rl.actions import STEP
+    s, me = env.social, env.look()["self"]
+    stand = (me["x"], me["y"])
+    s.seen_z = me.get("z")
+    for t in range(n):
+        s.achieved("step", {"dir": "N"}, False, t, 0.0, code="blocked", why="N is workbench on grass", stand=stand)
+    return s, stand, (stand[0] + STEP["N"][0], stand[1] + STEP["N"][1])
+
+
+def test_a_blocked_step_is_kept_by_height_and_cleared_once_the_way_opens():
+    """#266 review: shut at one height is not shut at another, and a way it went through or dug is open again."""
+    from nexel_agent.rl.social import shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s, stand, (X, Y) = _blocked(env)
+    z = s.seen_z
+    assert shut(s, X, Y, z) and shut(s, X, Y) and not shut(s, X, Y, z - 9)
+    s.achieved("step", {"dir": "N"}, True, 9, 0.0, stand=stand)
+    assert not shut(s, X, Y, z)
+    s, stand, (X, Y) = _blocked(env)
+    s.achieved("dig", {"dir": "N"}, True, 9, 0.0, cell=(X, Y, z), stand=stand)
+    assert not shut(s, X, Y, z)
+
+
+def test_a_blocked_step_is_no_build_refusal_for_try_again():
+    """#266 review: its key has a word for a height; a piece laid on that tile crashed _beside (z - 1 on a str)."""
+    from nexel_agent.rl.social import shut, try_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s, stand, (X, Y) = _blocked(env)
+    try_again(s, near={(X, Y, 0)})
+    assert shut(s, X, Y)
+
+
+def test_the_tunnel_turns_to_a_way_ahead_before_the_tile_it_came_from():
+    """#266: with its way shut, the way back is the last it takes (a bench closed the tunnel's end: 3800 steps to and fro)."""
+    from nexel_agent.rl.mine import SIDES, _clear
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    s, stand, _ = _blocked(env)
+    s.came_from = (me["x"], me["y"] + SIDES["S"][1])
+    assert _clear(obs, me, SIDES, "N", s) != "S"
