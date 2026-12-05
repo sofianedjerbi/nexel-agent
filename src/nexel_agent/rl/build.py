@@ -9,6 +9,8 @@ on flat open ground near where it stands. None: no step to take now (nowhere fla
 The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
 
+from collections import Counter
+
 from .chars import VIEW_R
 from .chars import ITEMS, WATER, YOU
 from nexel_worlds.sim.storeys import EARTH, STOREY
@@ -227,7 +229,8 @@ def home_level(obs, social, plan) -> int:
     over = _built_over(plan)
     covered = (lambda p: False) if base is not None else \
         (lambda p: p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1")    # (no level kept: its own roof may be
-    lv = next((h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
+    seen = [h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None]
+    lv = Counter(seen).most_common(1)[0][0] if seen else None     # (the level most of its tiles are at: a pit dug on one is not the home's, #215)
     if lv is not None:                                                             # laid - a memory from before #213)
         social.home_at = ((X, Y), lv)
         return lv
