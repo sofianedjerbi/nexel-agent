@@ -23,8 +23,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from nexel_worlds.sim.constants import sec                 # noqa: E402
 from nexel_agent.rl.core import SimEnv                       # noqa: E402
-from nexel_agent.rl.goals import Goal                        # noqa: E402
+from nexel_agent.rl.folk import Folk                        # noqa: E402
+from nexel_agent.rl.goals import STAY_R, STAY_S, Goal       # noqa: E402
+from nexel_agent.rl.facts import Say, events, named          # noqa: E402
 from nexel_agent.rl.npolicy import NumpyPolicy                # noqa: E402
 from nexel_agent.rl.project import BUILD, OWN, PURSUE, Project, played    # noqa: E402
 
@@ -35,6 +38,7 @@ SCENARIOS = {                                  # name: (goal kind, item, how man
     "craft workbench": ("craft", "workbench", 1), "craft axe": ("craft", "axe", 1),
     "craft bed": ("craft", "bed", 1), "craft door": ("craft", "door", 1),
 }
+PERSON = {"ask 6 tiles": ("ask", 6), "ask 16 tiles": ("ask", 16), "stay 6 tiles": ("stay", 6)}   # (#4: a passive person)
 HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable"},
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
 
@@ -66,6 +70,68 @@ def run_goal(pol, kind, item, n, seed, controller, budget):
             i = PURSUE if controller == "skills" and mask[PURSUE] else pol.act(enc, rng, mask)
         env.step(i)
         if env.a.inventory.get(item, 0) >= n:
+            return d
+        if env.a.hp <= 0 or getattr(env.a, "deaths", 0):
+            return None
+    return None
+
+
+class Still(Folk):
+    """A passive person (#4): stands where it was put, does nothing, and gives what it carries to whoever asks for it by
+    name, bringing it over when the asker is not beside it (as a neighbour who says yes does, rl/folk.py)."""
+
+    def tick(self):
+        sim, a = self.sim, self.a
+        for ev in events(a.events):
+            if isinstance(ev, Say) and ev.src == self.p.name and (it := next(iter(named(ev.text, a.inventory)), None)):
+                self.asked = it
+        a.events = []
+        if self.asked and sim.tick >= self.act and a.action is None:
+            self.act = sim.tick + sec(1)
+            if self.dist() <= 2:
+                sim.submit(a, "give", {"target": self.p.id, "item": self.asked, "n": 1})
+                self.asked = None
+            else:
+                sim.submit(a, "move_to", {"x": self.p.x + 1, "y": self.p.y})
+
+
+def put_still(env, tiles, item="wood"):
+    """Stands a passive person `tiles` away from the player on ground they can stand on; None when there is none."""
+    sim, a = env.sim, env.a
+    for k in range(72):
+        ang = 2 * math.pi * k / 72
+        x, y = a.x + round(tiles * math.cos(ang)), a.y + round(tiles * math.sin(ang))
+        if sim.stand(x, y) and abs(math.dist((x, y), (a.x, a.y)) - tiles) < 1:
+            who = Still(sim, a, 1, "Pat", None)
+            who.a.inventory.clear()
+            who.a.inventory[item] = 3
+            who.a.x, who.a.y, who.a.z, who.a.hp, who.a.online = x, y, 99, 20, True
+            who.a.events, who.until, who.act = [], 10 ** 12, 0
+            env.folk = [who]
+            return who
+    return None
+
+
+def run_person(pol, kind, tiles, seed, controller, budget, item="wood"):
+    """The goal `kind` (ask, stay) with a passive person `tiles` away: the decisions it took to be done, or None."""
+    env, rng = env_for(seed), np.random.default_rng(seed)
+    who = put_still(env, tiles, item)
+    if who is None:
+        return "no place"
+    env.obs = env.look()
+    env.goals.goal = Goal(kind, item if kind == "ask" else None, who.a.name, env.obs["tick"], 0)
+    env.goals.goal.look = controller.startswith("skills")
+    env.goals.goal.seen = (who.a.x, who.a.y, who.a.hp)
+    near, last, given = 0, env.sim.tick, False
+    for d in range(1, budget + 1):
+        enc = env.encoded()
+        mask = enc["mask"]
+        i = PURSUE if controller == "skills" and mask[PURSUE] else pol.act(enc, rng, mask)
+        env.step(i)
+        near += (env.sim.tick - last) if who.dist() <= STAY_R else 0
+        last = env.sim.tick
+        given |= env.social.got_now.get(item, 0) > 0       # (what the person gave: not what was collected)
+        if kind == "ask" and given or kind == "stay" and near >= STAY_S:
             return d
         if env.a.hp <= 0 or getattr(env.a, "deaths", 0):
             return None
@@ -247,6 +313,7 @@ def wilson(k, n, z=1.96):
 
 
 def summary(ds):
+    ds = [d for d in ds if d != "no place"]          # (a seed with no ground at that distance is no run)
     ok = [d for d in ds if d is not None]
     return {"success": len(ok), "of": len(ds), "wilson95": wilson(len(ok), len(ds)),
             "median_decisions": float(np.median(ok)) if ok else None, "runs": ds}
@@ -267,6 +334,11 @@ def main():
         if a.only and a.only not in name:
             continue
         out[name] = {c: summary([run_goal(pol, kind, item, n, s, c, a.budget) for s in seeds]) for c in ("learned", "skills", "skills+own")}
+        print(name, {c: (v["success"], v["of"], v["median_decisions"]) for c, v in out[name].items()}, flush=True)
+    for name, (kind, tiles) in PERSON.items():
+        if a.only and a.only not in name:
+            continue
+        out[name] = {c: summary([run_person(pol, kind, tiles, s, c, a.budget) for s in seeds]) for c in ("learned", "skills")}
         print(name, {c: (v["success"], v["of"], v["median_decisions"]) for c, v in out[name].items()}, flush=True)
     if not a.only or "build" in a.only:
         out["build house"] = {"project": summary([run_build(s, 4000) for s in seeds])}
