@@ -317,9 +317,9 @@ def test_a_place_refused_for_someone_standing_there_waits_till_they_are_gone():
     X, Y, z = a.x + 2, a.y, sim.height(a) + 1
     _someone_on(sim, X, Y)
     env.obs = look(sim, a)
-    s.see(env.obs)
     s.achieved("place", {"x": X, "y": Y, "item": "plank", "z": z}, False, sim.tick, 99, None, None,
                "someone is standing there", None, "occupied", (a.x, a.y))
+    s.see(env.obs)                                         # (the next look)
     state = lambda: f"refused {s.refused}, tile {env.obs['grid'][VIEW_R][VIEW_R + 2]!r}"   # noqa: E731
     assert refused(s, X, Y, z, 1), state()
     try_again(s, near={(X + 1, Y, z)})                     # (a piece laid beside it)
@@ -367,3 +367,22 @@ def test_a_pick_names_the_pieces_of_it_a_piece_rests_on(monkeypatch):
     env, left, n = T.run(T.HOUSE, 7, 6000)
     assert not left, (n, len(left))
     assert any(p[3] is not None and (p[0], p[1], p[3] - 1) in map(tuple, p[4]["_on"]) for p in named), named[:4]
+
+
+def test_a_place_refused_occupied_by_a_thing_is_counted_not_held_nor_forgotten():
+    """#262's review: the game says "occupied" for a thing in the way too ("something is on that ground"); its tile
+    shows no one. It is counted as any refusal and left after REFUSED tries, not forgotten at the next look (sent
+    again every other pick, for ever)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y = a.x + 2, a.y
+    sim.set_tile(X, Y, block="none")
+    env.obs = look(sim, a)
+    for n in range(1, REFUSED + 1):
+        s.achieved("place", {"x": X, "y": Y, "item": "chest"}, False, sim.tick, 99, None, None,
+                   "something is on that ground", None, "occupied", (a.x, a.y))
+        s.see(env.obs)
+        assert s.refused[(X, Y, None)]["n"] == n, s.refused
+        assert refused(s, X, Y, 0, 0) == (n >= REFUSED), (n, s.refused)
+

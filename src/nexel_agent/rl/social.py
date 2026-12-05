@@ -69,10 +69,10 @@ class SocialMemory:
                     self.built.discard((x, y, ev.get("z")))
             self.seen_at = (me["x"], me["y"])
             grid, rf = obs.get("grid") or [], self.__dict__.get("refused") or {}
-            for k in [k for k, e in rf.items() if e.get("code") == "occupied"]:    # (the tile it was refused for, someone
-                i, j = k[0] - me["x"] + VIEW_R, k[1] - me["y"] + VIEW_R          # standing there: in view and no one drawn
-                if 0 <= j < len(grid) and 0 <= i < len(grid[j]) and grid[j][i] not in DRAWN_OVER:   # on it, tried again)
-                    del rf[k]
+            for k, e in rf.items():               # (refused "occupied": held while its tile shows someone on it, as
+                i, j = k[0] - me["x"] + VIEW_R, k[1] - me["y"] + VIEW_R           # last seen out of view; a thing in the
+                if e.get("code") == "occupied" and 0 <= j < len(grid) and 0 <= i < len(grid[j]):   # way, no one drawn
+                    e["held"] = grid[j][i] in DRAWN_OVER                          # there: counted as any refusal)
         self.got_now, self.got_by = {}, {}
         for b in obs.get("entities", []):
             if b.get("kind") == "agent" and b.get("name"):
@@ -207,7 +207,7 @@ class SocialMemory:
                 old = rf.get(k, {})
                 same = code != "out_of_range" or old.get("stand") == stand      # (out of range is of the stand: counted from it)
                 rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
-                         "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"stand": stand} if code == "out_of_range" else {})}
+                         "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old else {}), **({"stand": stand} if code == "out_of_range" else {})}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:
@@ -239,7 +239,7 @@ def refused(social, X, Y, z, dz, stand=None) -> bool:
     given (its stand not yet chosen) it does not count."""
     rf = getattr(social, "refused", {})                 # (someone standing there: held till its tile shows them gone,
     #                                                     see() - sent again and again while they stood, live 12-05, #197)
-    return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("code") == "occupied") and ("stand" not in e or e["stand"] == stand)
+    return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("held")) and ("stand" not in e or e["stand"] == stand)
                for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
 
 

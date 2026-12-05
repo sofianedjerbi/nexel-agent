@@ -21,11 +21,11 @@ from .achieve import Ledger, from_wire
 from .args import parser
 from .brain import Brain
 from .core import split
-from .verbs import cell_of, on_refused, sent
 from .stream import RegionRefused
 from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
 from .facts import HOSTILE, Join, Say, dist, events
 from .social import SocialMemory
+from .verbs import cell_of, on_refused, sent
 from .mind import goal_text
 from .now import Now
 from .project import OWN, PURSUE, Project, played

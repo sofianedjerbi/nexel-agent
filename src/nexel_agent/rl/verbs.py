@@ -36,4 +36,3 @@ def on_refused(step, refused) -> bool:
 def sent(args) -> dict:
     """The args the game gets: ours (_stand, _on) left out."""
     return {k: v for k, v in args.items() if not k.startswith("_")}
-
