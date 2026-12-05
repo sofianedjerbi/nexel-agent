@@ -178,13 +178,14 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
                 if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
                     self.built.add((args["x"], args["y"], args["z"]))
-        reach = ((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) if tool == "dig" and args.get("dir") in STEP and "x" not in args and stand
+        up = tool == "dig" and args.get("dir") == "up" and stand           # (a dig up under a block over its head: the tile it stands on)
+        reach = (tuple(stand) if up else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) if tool == "dig" and args.get("dir") in STEP and "x" not in args and stand
                  else (args["x"], args["y"]) if tool in ("take", "store") and "x" in args else None)
-        if reach and not ok and code == "out_of_range" and stand:   # (a dig, a take or a store the game says is out of reach - a tree
+        if reach and not ok and (code == "out_of_range" or up) and stand:   # (a dig, a take or a store the game says is out of reach - a tree
             k, rf = (*reach, "reach"), self.__dict__.setdefault("refused", {})   # or a furnace 'behind the land', seen from a cave
             old = rf.get(k, {})                                                  # or a ledge: counted per stand, as a place is, for
             stands = {**old.get("stands", {}), tuple(stand): old.get("stands", {}).get(tuple(stand), 0) + 1}   # site.let_go (TRIES)
-            rf[k] = {"item": tool, "n": old.get("n", 0) + 1, "why": str(why)[:80], "at": tick, "stands": stands}   # and told by
+            rf[k] = {"item": "dig up" if up else tool, "with": args.get("with"), "n": old.get("n", 0) + 1, "why": str(why)[:80], "at": tick, "stands": stands}   # and told by
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;

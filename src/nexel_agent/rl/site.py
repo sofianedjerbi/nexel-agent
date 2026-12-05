@@ -229,6 +229,14 @@ def let_go(social, me: dict) -> set:
     return {at for at, e in _reach(social).items() if e["stands"].get(here, 0) >= TRIES}
 
 
+def reach_new_pick(social, at, pick) -> None:
+    """A tool better than the one a refusal at `at` was asked with: asked again from every stand (a dig up refused for
+    lack of one, need_tool)."""
+    e = _reach(social).get(at)
+    if e and e.get("with") != pick:
+        e["stands"], e["with"] = {}, pick
+
+
 def refused_stands(social, at) -> set:
     """The stands (x, y) the target `at` was refused TRIES times from: none is walked to for it again."""
     return {st for st, n in (_reach(social).get(at) or {"stands": {}})["stands"].items() if n >= TRIES}

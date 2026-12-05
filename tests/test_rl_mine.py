@@ -188,3 +188,33 @@ def test_out_of_its_mine_it_digs_the_block_the_game_says_is_over_its_head_before
     obs["self"]["in_cave"], obs["self"]["over_head"] = True, True
     obs["self"].setdefault("inventory", {})["pickaxe"] = 1
     assert out(obs, s) == ("dig", {"dir": "up", "with": "pickaxe"})
+
+
+def test_a_dig_up_the_game_refuses_under_a_block_over_its_head_is_let_go_told_and_asked_again_with_a_better_pick():
+    """#248: need_tool / cannot_dig for the dig up was asked every decision, then a jump the game masks while a block is
+    over its head. Refused TRIES times from its stand: nothing asked from there (no dig up, no jump), the planner is
+    told, a new try (reach_again) or a better pick asks again."""
+    from nexel_agent.rl.mine import out
+    from nexel_agent.rl.site import TRIES, reach_told
+    from nexel_agent.rl.social import reach_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    s.mine_from, s.mine_top = (me["x"] + 90, me["y"]), me.get("z", 0) + 6
+    me["in_cave"], me["over_head"] = True, True
+    me.setdefault("inventory", {})["pickaxe"] = 1
+    here = (me["x"], me["y"])
+    for i in range(TRIES):
+        assert out(obs, s)[1].get("dir") == "up"
+        s.achieved("dig", {"dir": "up", "with": "pickaxe"}, False, i, 99, why="the block over you needs a better tool", code="need_tool", stand=here)
+    assert out(obs, s) is None                                 # (not a jump either: the game masks it under a block)
+    told = reach_told(obs, s)
+    assert "dig up" in told and "needs a better tool" in told and f"{TRIES} times" in told
+    reach_again(s)
+    assert out(obs, s)[1].get("dir") == "up"
+    for i in range(TRIES):
+        s.achieved("dig", {"dir": "up", "with": "pickaxe"}, False, 9 + i, 99, why="x", code="need_tool", stand=here)
+    assert out(obs, s) is None
+    me["inventory"]["iron_pickaxe"] = 1                        # (a better pick: asked again)
+    assert out(obs, s)[1].get("dir") == "up"
