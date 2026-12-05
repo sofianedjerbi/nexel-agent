@@ -229,6 +229,14 @@ def let_go(social, me: dict) -> set:
     return {at for at, e in _reach(social).items() if e["stands"].get(here, 0) >= TRIES}
 
 
+def reach_new_pick(social, at, pick) -> None:
+    """A tool better than the one a refusal at `at` was asked with: asked again from every stand (a dig up refused for
+    lack of one, need_tool)."""
+    e = _reach(social).get(at)
+    if e and e.get("with") != pick:
+        e["stands"], e["with"] = {}, pick
+
+
 def refused_stands(social, at) -> set:
     """The stands (x, y) the target `at` was refused TRIES times from: none is walked to for it again."""
     return {st for st, n in (_reach(social).get(at) or {"stands": {}})["stands"].items() if n >= TRIES}
@@ -239,12 +247,14 @@ def reach_told(obs, social) -> str | None:
     another stand, and gives it up once every stand it can reach was refused."""
     from .facts import compass
     me = obs["self"]
-    es = sorted(((at, e) for at, e in _reach(social).items() if any(n >= TRIES for n in e["stands"].values())), key=lambda ae: -ae[1]["at"])[:3]
-    if not es:
-        return None
-    return "The game refused these as out of reach: " + "; ".join(
+    es = sorted(((at, e) for at, e in _reach(social).items() if any(n >= TRIES for n in e["stands"].values())), key=lambda ae: -ae[1]["at"])
+    side, up = [x for x in es if x[1]["item"] != "dig up"][:3], [x for x in es if x[1]["item"] == "dig up"][:1]
+    lines = ["The game refused these as out of reach: " + "; ".join(
         f"{e['item']} {compass(at[0] - me['x'], at[1] - me['y'])}: \"{e['why']}\" ({e['n']} times, from {len(refused_stands(social, at))} stands)"
-        for at, e in es) + "; your body tries another stand, and gives up once none is left."
+        for at, e in side) + "; your body tries another stand, and gives up once none is left."] if side else []
+    lines += [f"The game refused your dig up where you stand: \"{e['why']}\" ({e['n']} times); it is asked again with a better "
+              f"pickaxe or when you try again." for at, e in up]
+    return " ".join(lines) or None
 
 
 def no_way(social) -> set:

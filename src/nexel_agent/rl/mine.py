@@ -154,7 +154,9 @@ def out(obs, social, dirs=None):
     pick = pick_for(me.get("inventory", {}), "coal")
     w = {"with": pick} if pick else {}
     if me.get("over_head") or not _open(obs, social, me["x"], me["y"], h + 2, tick):   # (the game says a block is over
-        return "dig", {"dir": "up", **w}                  # its head: no room to jump - seed 2007: 1300 jumps refused)
+        from .site import let_go, reach_new_pick                                       # its head: no room to jump - seed 2007: 1300
+        reach_new_pick(social, (me["x"], me["y"]), pick)                               # jumps refused. Its dig up refused TRIES
+        return None if (me["x"], me["y"]) in let_go(social, me) else ("dig", {"dir": "up", **w})   # times from here: none, no jump
     if not _open(obs, social, X, Y, h + 2, tick):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
     return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
