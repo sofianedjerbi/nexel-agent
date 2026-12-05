@@ -155,3 +155,19 @@ def test_a_wall_is_read_from_what_the_game_shows_not_from_what_the_body_laid():
     assert home.Seen(env.look(), env.social).walled(x, y)
     sim.set_block(x, y, lv + 2, None)                                           # (broken since: one block is no wall)
     assert not home.Seen(env.look(), env.social).walled(x, y)
+
+
+def test_block_reads_a_wall_under_a_roof_from_the_game_not_from_what_was_laid():
+    """#220 (review of #240): through Seen.block, a tile of two blocks with a roof block over them reads as a wall
+    though none was remembered laid; with none built there it reads none."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    a, sim = env.a, env.sim
+    x, y = a.x + 1, a.y + 1
+    lv = sim.world.level(x, y)
+    env.social.home, env.social.up_laid = (a.x + 2, a.y + 2), set()
+    assert home.Seen(env.look(), env.social).block(x, y) == "none"
+    for h in (1, 2):
+        sim.set_block(x, y, lv + h, "plank")
+    sim.set_block(x, y, lv + 3, "stone_block")                                     # (its roof over the wall)
+    assert home.Seen(env.look(), env.social).block(x, y) == home.WALL_OF["plank"]
