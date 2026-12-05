@@ -120,3 +120,28 @@ def test_a_look_walk_with_no_way_turns_to_the_next():
         if env.a.inventory.get("axe"):
             break
     assert env.a.inventory.get("axe"), (env.a.x, env.a.y, dict(env.a.inventory))
+
+
+def test_a_bush_seen_out_of_view_is_gone_back_to_for_fiber():
+    """#121, seed 703: fiber sought from 45 tiles north of its home walked 200 tiles out, berry bushes 4 tiles from its
+    home seen all along. A source it saw, now out of view, is walked back to; the land around it gives no other."""
+    from nexel_worlds.tiles import BLOCKS, PICKED
+    env = env_with("gather", "fiber")
+    env.goals.goal.look = True
+    sim, a = env.sim, env.a
+    gives = {b.name for b in BLOCKS if "fiber" in b.drops}
+    gives |= {n for n, (p, *_) in PICKED.items() if p in gives}
+    for x in range(a.x - 80, a.x + 81):
+        for y in range(a.y - 80, a.y + 81):
+            if sim.world.block(x, y) in gives:
+                sim.set_tile(x, y, block="none")
+    bush = (a.x + 2, a.y)
+    sim.set_tile(*bush, block="berry_bush")
+    env.obs = env.look()
+    env.social.see(env.obs)                                  # (seen once, from beside it)
+    a.x -= 30                                                # (then far off: out of view)
+    env.obs = env.look()
+    walked = []
+    run(env, 300, done=lambda e: walked.append(abs(e.a.x - bush[0]) + abs(e.a.y - bush[1])) or e.a.count("fiber") >= 1)
+    assert env.a.count("fiber") >= 1, f"no fiber; at {(env.a.x, env.a.y)}, bush {bush}, farthest {max(walked)}, tick {sim.tick}"
+    assert max(walked) <= 32, f"walked {max(walked)} tiles from the bush it saw"
