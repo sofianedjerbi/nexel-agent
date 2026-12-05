@@ -215,3 +215,19 @@ def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     for _ in range(REFUSED):
         b.done("place", args, {"ok": False, "error": "out_of_range", "detail": "(23,-4) is out of reach"})
     assert refused(b.social, 23, -4, 1, 1, (20, -4)) and not refused(b.social, 23, -4, 1, 1, (1, 1))
+
+
+def test_a_dig_the_game_says_is_out_of_reach_is_let_go_after_refused_times_from_that_stand():
+    """#210 (seed 2000): from a cave under a tree on the land, the plain dig W was refused 'behind the land' 3400 times.
+    The cell the dig faces is let go (gather looks past it) once refused REFUSED times from the same stand."""
+    from nexel_agent.rl.site import no_way
+    s = SocialMemory("Rook", ("plank",))
+    dig = ("dig", {"dir": "W"}, False, 0, 99)
+    for i in range(REFUSED):
+        assert (6, 13) not in no_way(s)
+        s.achieved(*dig, why="behind the land", code="out_of_range", stand=(7, 13))
+    assert (6, 13) in no_way(s)
+    s2 = SocialMemory("Rook", ("plank",))
+    for i in range(REFUSED * 2):
+        s2.achieved("dig", {"dir": "W"}, False, 0, 99, why="x", code="need_tool", stand=(7, 13))
+    assert (6, 13) not in no_way(s2)

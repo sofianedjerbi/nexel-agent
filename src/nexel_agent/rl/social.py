@@ -18,6 +18,7 @@ def laid_as(item) -> str:
 
 ADDRESSED_S = sec(6)          # "answered someone": said something this soon after being spoken to
 TALK_GAP = sec(30)            # a chat cooldown, the same for every speaker: a line once spoken to, or 30 s after the last
+DIG_SIDES = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 REFUSED = 3                   # a cell refused this often since the build last grew or the planner last chose it:
 #                               the build verb lays the others (a loop bound: what to do about it is the planner's)
 HIT_S = sec(15)               # "hit me lately", "I hit them lately"
@@ -177,6 +178,13 @@ class SocialMemory:
                 self.up_laid.add((args["x"], args["y"], args["z"], laid_as(args.get("item"))))   # wall on it, both)
                 if laid_as(args.get("item")) == "block" and args.get("item") not in LAND_BLOCKS:
                     self.built.add((args["x"], args["y"], args["z"]))
+        if tool == "dig" and not ok and code == "out_of_range" and args.get("dir") in DIG_SIDES and "x" not in args and stand:
+            dx, dy = DIG_SIDES[args["dir"]]      # (a plain dig the game says is out of reach - a tree 'behind the land', seen from
+            X, Y = stand[0] + dx, stand[1] + dy  # a cave under it: the cell is let go once refused REFUSED times from here, as
+            n = self.__dict__.setdefault("dig_out", {})   # a place is; seed 2000 asked it 3400 times)
+            n[(X, Y, tuple(stand))] = n.get((X, Y, tuple(stand)), 0) + 1
+            if n[(X, Y, tuple(stand))] >= REFUSED:
+                self.__dict__.setdefault("no_way", set()).add((X, Y))
         if tool == "place" and "x" in args:                 # (what the game refused where, and why, in its words: the
             k, rf = (args["x"], args["y"], args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
