@@ -221,9 +221,9 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                 free = [k for k, (dx, dy) in dirs.items() if obs["grid"][VIEW_R + dy][VIEW_R + dx] in ground_ch - {WATER}]
                 level = lambda dx, dy: not hs or hs[VIEW_R + dy][VIEW_R + dx] == hs[VIEW_R][VIEW_R] and not _rim(hs, dx, dy)  # noqa: E731
                 d = next((k for k in free if (me["x"] + dirs[k][0], me["y"] + dirs[k][1]) not in keep   # 580 times over,
-                          and not refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, item=r.station)   # (nor where the game refused: abyss, 2247 times)
+                          and not refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, items=(r.station,))   # (nor where the game refused: abyss, 2247 times)
                           and level(*dirs[k])), None) if len(free) > 1 else None       # scenario craft axe; never on its
-                if d is None and up is not None and free and all(refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, item=r.station) for k in free):
+                if d is None and up is not None and free and all(refused(social, me["x"] + dirs[k][0], me["y"] + dirs[k][1], None, 0, items=(r.station,)) for k in free):
                     return up                        # (the game refused it every side, down its own mine: the way up first, the
                     #                                  bench on the land; seed 2004)
                 if d is None and (keep or free):     # last way out - house, seed 107: put down, dug back up, 611 times)
