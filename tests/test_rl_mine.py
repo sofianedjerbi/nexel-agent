@@ -172,3 +172,19 @@ def test_the_planners_gather_of_a_tier_3_ore_digs_the_pickaxes_ore_where_it_stan
     s.home = (x0 + 60, env.a.y)
     step = gather(env.obs, "gold_ore", GROUND_CH, tool_for, STEP, look=True, social=s)
     assert step[0] == "dig" and s.__dict__.get("mine_from") == (x0, env.a.y), (step, s.__dict__.get("mine_from"))
+
+
+def test_out_of_its_mine_it_digs_the_block_the_game_says_is_over_its_head_before_a_jump(monkeypatch):
+    """#210 (seed 2007): the climb out jumped 1300 times, each refused 'no room over your head to jump', because the
+    view's heights read the cell over its head open. The game says it (obs self over_head): that block is dug first."""
+    from nexel_agent.rl import mine
+    from nexel_agent.rl.mine import out
+    monkeypatch.setattr(mine, "_known_open", lambda *a: True)      # (the view reads every cell open)
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, x0, y0 = env.social, env.a.x, env.a.y
+    s.mine_from, s.mine_top = (x0 + 90, y0), obs["self"].get("z", 0) + 6      # (its mine began far off: no walk back)
+    obs["self"]["in_cave"], obs["self"]["over_head"] = True, True
+    obs["self"].setdefault("inventory", {})["pickaxe"] = 1
+    assert out(obs, s) == ("dig", {"dir": "up", "with": "pickaxe"})
