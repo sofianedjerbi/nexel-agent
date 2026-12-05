@@ -212,8 +212,9 @@ class View:
             at.setdefault((e["x"], e["y"]), chars.BODIES.get(e["kind"], chars.UNKNOWN))
         ents = [{"id": e["id"], "kind": "agent", "name": e.get("name"), "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz,
                  "hp": e.get("hp"), "holding": e.get("weapon") or "nothing", "doing": e.get("doing") or "idle"} for e in people]
+        # (a wild one's "act": what it does, as the game draws it - asleep or not, rl/bed.py prowled)
         ents += [{"id": e["id"], "kind": e["kind"], "dx": e["x"] - mx, "dy": e["y"] - my, "dz": e["z"] - mz, "hp": e.get("hp"),
-                  **({"name": e["name"]} if e.get("name") else {})} for e in beasts]
+                  **({"name": e["name"]} if e.get("name") else {}), **({"act": e["act"]} if e.get("act") else {})} for e in beasts]
         ents.sort(key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         piles = {(x, y): pile for x, y, pile in t.get("items") or [] if pile}
         xs, ys = range(mx - R, mx + R + 1), range(my - R, my + R + 1)
