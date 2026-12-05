@@ -434,16 +434,18 @@ def test_while_a_drawing_is_out_the_body_lays_no_hut_of_its_own():
     import numpy as np
     from nexel_agent.rl.actions import ACTIONS
     from nexel_agent.rl.architect import Drafting
-    from nexel_agent.rl.project import played
+    from nexel_agent.rl.project import BUILDS, played
     b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
     mask = np.ones(len(ACTIONS), dtype=bool)
     d, go = Drafting(None, None), threading.Event()
     assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]
-    d.task = concurrent.futures.ThreadPoolExecutor(1).submit(go.wait)
+    d.want, d.task = ("part", "a garden beside it", 0), concurrent.futures.ThreadPoolExecutor(1).submit(go.wait)
+    assert not d.drawing()                                       # (a part beside a home that stands: the home is kept)
+    d.want = ("first", "a round house", 0)
     try:
         assert d.drawing() and not played(mask, None, False, False, d.drawing())[b]
         calm = played(mask, None, False, False)
-        assert (played(mask, None, False, False, d.drawing()) ^ calm).nonzero()[0].tolist() == [b]   # (build alone)
+        assert (played(mask, None, False, False, d.drawing()) ^ calm).nonzero()[0].tolist() == BUILDS.nonzero()[0].tolist()   # (build alone)
     finally:
         go.set()
     d.task.result()
