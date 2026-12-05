@@ -158,7 +158,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     from .site import let_go, refused_stands
     if at is not None and social is not None and at in let_go(social, obs["self"]):    # (the game said it is out of reach from here
         me, shut = obs["self"], refused_stands(social, at)                             # - a furnace behind the land: from another
-        off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in shut,          # stand, never one it refused TRIES times;
+        off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in shut or max(abs(x - at[0]), abs(y - at[1])) > works.REACH["use"],          # stand in the worker's reach (works.near's square), never one refused TRIES times;
                         key=lambda c: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1]))   # none left: out of reach, told
         return _walk(obs, *off, ground_ch) if off else None
     state = works.held(social, at)

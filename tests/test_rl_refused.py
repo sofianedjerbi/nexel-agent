@@ -251,30 +251,50 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
     obs = env.look()
     me = obs["self"]
     me["inventory"] = {"copper_ore": 1, "coal": 3, "wood": 2}
-    row = obs["grid"][VIEW_R - 1]                                                    # (a furnace one tile north)
-    obs["grid"][VIEW_R - 1] = row[:VIEW_R] + next(iter(works.WORKER_CH["furnace"])) + row[VIEW_R + 1:]
-    goal = Goal("craft", "copper_ingot")
+    flat = [r[:] if isinstance(r, str) else "".join(r) for r in obs["grid"]]
+    ground, furnace = flat[VIEW_R - 1][VIEW_R], next(iter(works.WORKER_CH["furnace"]))
+    base = [r.replace(furnace, ground) for r in flat]
     at = (me["x"], me["y"] - 1)
+
+    def seen_from(x, y):                                  # (the view from a stand: all open ground, the furnace where it is)
+        g = [list(r) for r in base]
+        fx, fy = VIEW_R + at[0] - x, VIEW_R + at[1] - y
+        if 0 <= fy < len(g) and 0 <= fx < len(g[fy]):
+            g[fy][fx] = furnace
+        return {**obs, "self": {**me, "x": x, "y": y}, "grid": ["".join(r) for r in g]}
+
+    goal = Goal("craft", "copper_ingot")
     s = env.social
-    s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, 0, 99, why="behind the land", code="out_of_range", stand=(me["x"], me["y"]))
-    assert pursued(obs, goal, s)[0] in ("take", "store")
+    ask = lambda stand, i: s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99,   # noqa: E731
+                                      why="behind the land", code="out_of_range", stand=stand)
+    a = (me["x"], me["y"])
+    obs = seen_from(*a)
+    ask(a, 0)
+    assert pursued(obs, goal, s)[0] in ("take", "store")  # (one refusal: asked again, here)
     for i in range(1, TRIES):
-        s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99, why="behind the land", code="out_of_range", stand=(me["x"], me["y"]))
-    assert at in let_go(s, me)
+        ask(a, i)
+    assert at in let_go(s, obs["self"])
     step = pursued(obs, goal, s)
     assert step[0] == "move_to", step                      # (away from its stand, to be asked of from another)
     assert "take" in reach_told(obs, s) and "another stand" in reach_told(obs, s)
-    a = (me["x"], me["y"])
     b = (step[1]["x"], step[1]["y"])
-    assert b != a and b != at, step
-    for i in range(TRIES):                                 # (refused from the second stand too)
-        s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, 9 + i, 99, why="behind the land", code="out_of_range", stand=b)
-    assert refused_stands(s, at) == {a, b}
-    at_b = {**obs, "self": {**me, "x": b[0], "y": b[1]}}
-    at_b["grid"] = obs["grid"]
-    step2 = pursued(at_b, goal, s)                         # (never back to a stand refused: no ping-pong A, B, A)
-    c = (step2[1]["x"], step2[1]["y"]) if step2 and step2[0] == "move_to" else None
-    assert c not in {a, b}, (step, step2)
+    assert b != a and b != at and max(abs(b[0] - at[0]), abs(b[1] - at[1])) <= works.REACH["use"], step
+    ob = seen_from(*b)                                     # (at the second stand one refusal is not yet a let go: asked there)
+    ask(b, 9)
+    assert pursued(ob, goal, s)[0] in ("take", "store")
+    # every stand in the worker's reach refused TRIES times, one by one: never back to a refused one, then none left
+    r, seen = works.REACH["use"], set()
+    for x in range(at[0] - r, at[0] + r + 1):
+        for y in range(at[1] - r, at[1] + r + 1):
+            if (x, y) == at:
+                continue
+            for i in range(TRIES):
+                ask((x, y), 20 + i)
+            seen.add((x, y))
+            o = seen_from(x, y)
+            step = pursued(o, goal, s)
+            assert step is None or step[0] == "move_to" and (step[1]["x"], step[1]["y"]) not in seen, (x, y, step)
+    assert pursued(seen_from(a[0], a[1]), goal, s) is None, "every stand in reach refused: out of reach, nothing asked again"
     from nexel_agent.rl.social import reach_again
     reach_again(s)                                         # (the next try starts anew)
     assert not let_go(s, me) and not refused_stands(s, at)
