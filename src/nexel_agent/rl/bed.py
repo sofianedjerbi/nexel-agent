@@ -5,6 +5,9 @@ it woke at the world's spawn, far from home, its pack lost.)"""
 
 from nexel_worlds.sim.bodies import reach_of
 from nexel_worlds.sim.constants import LAYER
+from nexel_worlds.sim.entities import CREATURES
+from nexel_worlds.sim.sleeping import PROWL_R
+from nexel_worlds.sim.wild import SEES_HIGH
 from nexel_worlds.tiles import BED_BLOCKS, BEDS, BLOCKS
 from . import chars
 
@@ -19,10 +22,20 @@ def night(obs) -> bool:
 
 
 def does(obs, at) -> bool:
-    """Does a sleep in the bed `at` do anything (sim/sleeping.py): at night it lies down; by day the game only sets
-    where it wakes ("why": "day"), which a bed it wakes at already does not change. (Live 12-05: by day, waking at that
-    bed, the body slept 1297 of 1506 decisions and the home stood unbuilt: #260.)"""
-    return at is not None and (night(obs) or not slept(obs, at["x"], at["y"]))
+    """Does a sleep in the bed `at` do anything (sim/sleeping.py): at night it lies down; by day, or with a biter
+    prowling near (prowled), the game only sets where it wakes ("why": "day", "prowl"), which a bed it wakes at
+    already does not change. (Live 12-05: by day, waking at that bed, the body slept 1297 of 1506 decisions and the
+    home stood unbuilt: #260.)"""
+    return at is not None and (night(obs) and not prowled(obs) or not slept(obs, at["x"], at["y"]))
+
+
+def prowled(obs) -> bool:
+    """Is a biter awake near enough to keep it up (sim/sleeping.py prowls: a creature that bites, not asleep, PROWL_R
+    tiles off at most, near its height - wild.py SEES_HIGH)? Then the game's sleep only sets where it wakes ("why":
+    "prowl"), as by day (#264)."""
+    return any("damage" in CREATURES.get(e.get("kind"), {}) and e.get("act") != "sleep"
+               and max(abs(round(e["dx"])), abs(round(e["dy"]))) <= PROWL_R and abs(e.get("dz") or 0) <= SEES_HIGH
+               for e in obs.get("entities") or [])
 
 
 def thing(block):
