@@ -176,7 +176,8 @@ class Mind(Building):
         lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
         if getattr(self.social, "ready", None):          # (#273: drawn over the home it began; its call which to keep)
             lines.append(f"The build you described (\"{self.social.ready}\") is drawn and ready; your home stands as begun. "
-                         "To build the drawing instead, your goal build with \"new_home\": true (this home is left).")
+                         "To build the drawing instead, your goal build with \"new_home\": true (this home is left), keeping \"build\" "
+                         "as it is, or empty: other words are drawn anew.")
         lines += [x for x in (siting.told(obs, self.social), site.reach_told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; what is out of reach; the mine)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(

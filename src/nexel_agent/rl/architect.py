@@ -232,22 +232,27 @@ class Drafting:
         """Is a home's first drawing out? Then the body lays no hut of its own (project.py played): live 12-05 (#270), the body laid
         57 pieces of the hut while the planner's round house was drawn, then the drawing came back at full marks, the
         home was sited anew for its shape, and the pack's wood was spent on a home given up. A part drawn beside a
-        home that stands keeps the home: it is no reason to wait."""
-        return self.task is not None and not self.task.done() and self.want is not None and self.want[0] == "first"
+        home that stands keeps the home: it is no reason to wait. One drawn for words the planner has left ("void")
+        is waited out too, so no hut is sited before the new words are drawn."""
+        return self.task is not None and not self.task.done() and self.want is not None and self.want[0] in ("first", "void")
 
     def holds(self, social, building: bool, obs, stats=None, words=None) -> bool:
         """True while the body is to wait for a drawing; the plan set on social once it is decided (and the design
         told in `stats`, the run's, as "draft")."""
         import concurrent.futures
+        if self.ready and words is None:                             # (its build named no more: none ready, none told)
+            self.ready = social.ready = None
         if self.ready and getattr(social, "home", None) is None:     # (a new home to site: the drawing ready is it,
-            if words == getattr(social, "ready", None):              # for the words it was drawn for; other words, or
-                self._keep(social, self.ready)                       # none: dropped, those are drawn)
+            if words == getattr(social, "ready", None):              # for the words it was drawn for; other words:
+                self._keep(social, self.ready)                       # dropped, those are drawn)
             else:
                 self.ready = social.ready = None
         if self.kept and getattr(social, "plan", None) is None:
             social.plan = plan_from(self.kept)
         if self.task is not None and self.want[0] == "over" and getattr(social, "home", None) is None:
-            self.want = ("first", *self.want[1:])  # (a new home while its words are drawn: that drawing is the home)
+            self.want = ("first" if words == self.want[1] else "void", *self.want[1:])   # (a new home while its words
+            #   are drawn: that drawing is the home; with other words, or none, it is for nothing - waited out, then
+            #   those words drawn)
         if self.task is not None:              # (a drawing comes back whether the mind still builds or not: kept
             if not self.task.done():           # for when it builds again; drawn over a hut begun, the hut goes on)
                 return building and self.want[0] != "over"
@@ -290,6 +295,8 @@ class Drafting:
         self.last = {k: d.get(k) for k in ("grade", "of", "history", "rows", "spec", "error") if k in d}
         if stats is not None:
             stats["draft"] = self.last
+        if kind == "void":                     # (drawn for words left: logged, nothing kept)
+            return
         if not d.get("ok") or d["grade"] != d["of"]:
             return
         drawn = {"spec": d["spec"]} if d.get("spec") else {"rows": d["rows"]}

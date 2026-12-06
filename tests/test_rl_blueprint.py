@@ -253,12 +253,50 @@ def test_a_new_home_while_its_words_are_drawn_over_the_hut_makes_that_drawing_th
     env, s = _hut_begun()
     go = threading.Event()
     d = architect.Drafting(lambda msgs: go.wait() and f"```{GOOD}```", tmp_path / "plan.json")
-    assert not d.holds(s, True, env.obs, {}, "a round house") and not d.drawing()   # (over the hut: it goes on)
-    s.home = None                                                       # (new_home while it is drawn)
     try:
+        assert not d.holds(s, True, env.obs, {}, "a round house") and not d.drawing()   # (over the hut: it goes on)
+        s.home = None                                                   # (new_home while it is drawn)
         assert d.holds(s, True, env.obs, {}, "a round house") and d.drawing()
     finally:
         go.set()
     d.task.result()
     d.holds(s, True, env.obs, {}, "a round house")
     assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and s.home is None and not getattr(s, "ready", None)
+
+
+def test_a_new_home_with_other_words_while_the_old_are_drawn_waits_it_out_then_draws_the_new(tmp_path):
+    """#279's review: new_home with other words (or none) while the old words were drawn over the hut made the old
+    drawing the home, and the new words were never drawn. Now it is for nothing ("void"): waited out (build masked, no
+    hut sited meanwhile), nothing kept, then the new words drawn as the first home."""
+    import threading
+    env, s = _hut_begun()
+    go, asked = threading.Event(), []
+
+    def ask(msgs):
+        asked.append(msgs)
+        return go.wait(60) and f"```{GOOD}```"
+    d = architect.Drafting(ask, tmp_path / "plan.json")
+    try:
+        assert not d.holds(s, True, env.obs, {}, "a round house")      # (over the hut)
+        s.home = None                                                   # (new_home, other words)
+        assert d.holds(s, True, env.obs, {}, "a stone tower") and d.drawing() and d.want[0] == "void"
+    finally:
+        go.set()
+    d.task.result()
+    stats = {}
+    assert not d.holds(s, True, env.obs, stats, "a stone tower")       # (back: logged, nothing kept)
+    assert d.kept is None and d.ready is None and not getattr(s, "ready", None) and stats["draft"]["grade"]
+    assert d.holds(s, True, env.obs, {}, "a stone tower") and d.want[:2] == ("first", "a stone tower") and d.drawing()
+    d.task.result()
+
+
+def test_a_build_named_no_more_drops_the_drawing_ready_and_its_line(tmp_path):
+    """#279's review: words gone ("none"), the facts still told a drawing ready for them."""
+    env, s = _hut_begun()
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    d.holds(s, True, env.obs, {}, "a round house")
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.ready == "a round house"
+    d.holds(s, False, env.obs, {}, None)
+    assert d.ready is None and s.ready is None
