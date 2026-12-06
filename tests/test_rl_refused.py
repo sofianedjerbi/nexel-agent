@@ -612,3 +612,17 @@ def test_a_place_refused_on_a_cell_the_mine_could_not_dig_does_not_keep_the_dig_
     s.achieved("place", {"x": 4, "y": 5, "z": 2, "item": "plank"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
     s.achieved("dig", {"x": 4, "y": 5, "z": 2}, True, 0, 99.0, cell=(4, 5, 2), stand=(4, 6))
     assert not refused(s, 4, 5, 2, 1), s.refused
+
+
+def test_a_dig_piece_the_game_says_is_out_of_reach_is_refused_from_that_stand_only():
+    """#297 (live 12-06): the home's dig of a cell five layers over its stand was refused out_of_range, asked again and
+    again for 450 actions: the climb out and the walk back to that stand, round and round. A dig piece (x, y, z) is kept
+    as a place is: refused REFUSED times from one stand, it is left from there and tried from another."""
+    from nexel_agent.rl.build import laid_with
+    s = SocialMemory("Rook", ("plank",))
+    args = {"dir": "N", "z": 11, "x": -124, "y": -10, "with": "wood_pickaxe"}
+    for i in range(REFUSED):
+        assert not refused(s, -124, -10, 11, 5, (-124, -9), laid_with("dig"))
+        s.achieved("dig", args, False, i, 99, why="out of reach", code="out_of_range", stand=(-124, -9))
+    assert refused(s, -124, -10, 11, 5, (-124, -9), laid_with("dig"))
+    assert not refused(s, -124, -10, 11, 5, (-124, -8), laid_with("dig")), "another stand: asked again"
