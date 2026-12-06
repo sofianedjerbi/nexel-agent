@@ -45,10 +45,10 @@ def thing(block):
     return BED if block in BED_BLOCKS else block
 
 
-def slept(obs, X: int, Y: int, Z: int | None = None) -> bool:
+def slept(obs, X: int, Y: int, Z: int | None = None, land: int | None = None) -> bool:
     """Does it wake at the bed on (X, Y), at height Z? A bed in reach the view says (its beds' `wakes`: the spawn the
     game's sleep sets there, a land bed's or one upstairs on its tile, #676); else by the game's spawn: [x, y], or
-    [x, y, z] for a bed upstairs."""
+    [x, y, z] for a bed upstairs. A bed above the land `land` stands on a built floor, so [x, y] is not it."""
     me, spawn = obs["self"], obs["self"].get("spawn") or ()
     if Z is not None:
         for dx, dy, dz, wakes in obs.get("beds", ()):
@@ -56,6 +56,8 @@ def slept(obs, X: int, Y: int, Z: int | None = None) -> bool:
                 return bool(wakes)
         if len(spawn) == 3:
             return tuple(spawn) == (X, Y, Z)
+        if land is not None and land < Z:
+            return False
     return tuple(spawn[:2]) == (X, Y)
 
 
@@ -71,7 +73,7 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
     me = obs["self"]
     for cell in plan.cells:
         dx, dy, dz, piece = cell
-        if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy, land + dz) \
+        if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy, land + dz, land) \
                 or taken(obs, hx + dx - me["x"], hy + dy - me["y"], land + dz - me.get("z", 0)):   # (someone lies in it: bed_taken, #278)
             continue
         stand = plan.stand_for(cell, open_, is_laid)

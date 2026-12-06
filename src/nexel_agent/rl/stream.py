@@ -53,6 +53,7 @@ class View:
         self.held, self.stale, self.dirty = None, True, set()   # (the region held; it must be asked whole again; the
         #                                                            tiles of it the land changed on since)
         self.abed = {}                                  # (who lies in which bed: the game's "sleep" events, as a page hears them)
+        self.last_beds = []                             # (the beds its sleep lay in at the last view, x, y, z: answered)
 
     SLACK = 8                                           # (a region is asked this much wider than need(): one region a walk of 8)
 
@@ -104,7 +105,9 @@ class View:
         """The game's answer to its own act: a sleep refused, someone in that bed (bed_taken: their name, as it is told
         you) is a body lying there, though no "down" was heard (it lay down before this view was made, #278)."""
         if tool == "sleep" and r.get("error") == "bed_taken" and "x" in args and (r.get("data") or {}).get("name"):
-            self.abed[r["data"]["name"]] = (args["x"], args["y"], None, tick)   # (no height said: either bed of its tile)
+            z = next((bz for bx, by, bz in self.last_beds if (bx, by) == (args["x"], args["y"])), None)
+            self.abed[r["data"]["name"]] = (args["x"], args["y"], z, tick)   # (the bed its sleep aimed at, as the view
+            #                                  last saw it: else no height known, either bed of its tile)
 
     def patch(self, sub: dict):
         """A region of some of the held one's tiles (ask()), put in place of what it said of them."""
@@ -298,6 +301,7 @@ class View:
         built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else chars.height_char(lo) for x in xs) for y in ys]
         stands, behind = self.reached(mx, my, mz, xs, ys)
         beds = self.beds(mx, my, mz, self_obs.get("spawn"))
+        self.last_beds = [(mx + b[0], my + b[1], mz + b[2]) for b in beds]
         if not t.get("night", True):                     # (a body lies in a bed while the night lasts, and gets up at its end
             self.abed = {k: v for k, v in self.abed.items() if v[3] > t["tick"]}   # with no word: sim/sleeping.py. Not one told
         #                                                  after this tick: the night's first "down" may come before its tick)

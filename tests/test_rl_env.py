@@ -691,7 +691,7 @@ def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
     late = SimSight(sim, a)                                         # (a view made after she lay down: no "down" heard)
     assert "beds_taken" not in late.observe()
     late.view.answered("sleep", {"x": a.x + 1, "y": a.y}, mine.result, sim.tick)   # (the refusal names her: she lies there)
-    assert late.observe().get("beds_taken") == [[1, 0, None]], mine.result   # (no height said: either bed of the tile)
+    assert late.observe().get("beds_taken") == [[1, 0, 0]], mine.result   # (the bed it aimed at, as it saw it)
     sim.logout(b)                                                   # (gone: out of its bed, and "up" told)
     for _ in range(10):
         if not sim.lying:
@@ -802,6 +802,14 @@ def test_mid_leap_the_beds_are_the_ones_the_game_reaches_from_the_height_it_leap
     env.obs = look(sim, a)
     assert sim.height(a) == z0 + 5 and game == [x, y, z0 + 5], (sim.height(a), game)
     assert [b[:3] for b in env.obs.get("beds", ())] == [[1, -1, 0]], (env.obs.get("beds"), game)
+
+
+def test_waking_at_a_land_bed_is_not_waking_at_the_bed_upstairs_out_of_sight():
+    """#676 (review): a bed out of the view's beds is read by the spawn; [x, y] is a land bed's, so the bed of a plan
+    upstairs on that tile (above the land: on a built floor, [x, y, z]) is not where it wakes."""
+    from nexel_agent.rl.bed import slept
+    obs = {"self": {"x": 0, "y": 0, "z": 0, "spawn": [9, 9]}}
+    assert slept(obs, 9, 9, 3, 3) and not slept(obs, 9, 9, 8, 3) and slept(obs, 9, 9), obs
 
 
 def test_night_is_what_the_game_says_when_it_says_it():
