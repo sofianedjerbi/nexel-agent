@@ -341,6 +341,57 @@ def test_the_bed_slept_in_is_the_nearest_the_game_takes():
 
 
 
+def _bed_by_the_land(kind):
+    """A cleared patch round the body and a bed beside it (#250), as the scene `kind` lays the land round them."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    w, z0, x, y = sim.world, sim.height(a), a.x + 1, a.y
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    if kind == "up, a roof over me":                  # its own column shut on the way up
+        w.set(x, y, level=z0 + 2)
+        w.set_cell(a.x, a.y, z0 + 2, True)
+    elif kind == "down, under the land":              # the bed's own column shut over it: a cave
+        w.set(x, y, level=z0 - 3)
+        w.set_cell(x, y, z0, True)
+    elif kind == "down, open":
+        w.set(x, y, level=z0 - 3)
+    elif kind.startswith("stood"):                    # up where it stood, a tunnel dug under it to my floor
+        up = 7 if kind == "stood 7 up, a roof high over me" else 2
+        if up == 7:                                   # (a roof over me reads the land by its floors)
+            w.set_cell(a.x, a.y, z0 + 11, True)
+        w.set(x, y, level=z0 + up)
+        sim.set_tile(x, y, block="bed")
+        for c in range(z0 + up - 1, z0, -1):
+            w.set_cell(x, y, c, False)
+    if w.block(x, y) != "bed":
+        sim.set_tile(x, y, block="bed")
+    env.obs = look(sim, a)
+    return env, sim, a, x, y
+
+
+@pytest.mark.parametrize("kind", ["up, a roof over me", "down, under the land", "down, open", "stood 2 up",
+                                  "stood 7 up, a roof high over me"])
+def test_a_bed_behind_the_land_or_up_where_it_stood_is_offered_as_the_game_takes_it(kind):
+    """#250: the mask asked the game's in_reach but not its land_between, and read a bed's height off the land's level
+    (heights), not where it stands (world.stands): a bed beside it over a tunnel's roof, or in a cave under the land,
+    was offered and refused "behind the land"; one left up 7 layers over a tunnel, from under a roof, read as on the
+    floor. The view says both from the land sent (stream.py reached): the mask is the game's verdict."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a, x, y = _bed_by_the_land(kind)
+    z = sim.world.stands(x, y)
+    takes = sim.within(a, "use", x, y, z) and not sim.land_between(a, x, y, z)
+    state = f"{kind}: me z {sim.height(a)}, bed at {z} (level {sim.world.level(x, y)}), game takes {takes}"
+    assert bool(env.encoded()["mask"][idx("sleep")]) == takes, state
+    if takes:
+        assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": x, "y": y}, state
+        env.step(idx("sleep"))
+        assert "sleep_bed" in env.ledger.done, (state, env.ledger.done)
+
+
 def _lay(env, x, y, z, item):
     """A piece laid with the game's own place, and kept in mind as the env keeps it (social.achieved)."""
     a, args = env.a, {"x": x, "y": y, "z": z, "item": item}
