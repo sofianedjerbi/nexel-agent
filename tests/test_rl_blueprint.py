@@ -166,3 +166,46 @@ def test_a_design_that_cannot_be_drawn_is_told_why_and_two_of_a_piece_go_down():
 def test_what_is_out_of_reach_is_named():
     j = blueprint.judged(blueprint.render({**DESIGN, "furniture": {**DESIGN["furniture"], "table": [1, 2]}}))
     assert "v2.reachable" in j["failed"] and "not reached on foot from the door" in j["told"]
+
+
+def test_words_drawn_over_a_hut_begun_leave_it_standing_and_the_drawing_ready_for_a_new_home(tmp_path):
+    """#273 (live 12-05, #270): the drawing of the planner's words came back at full marks over a hut the body had laid
+    (57 pieces) and sited the home anew: the hut and its wood were given up, the planner told it had no home. Now the
+    hut stands and goes on (no hold, no mask), the drawing is kept ready and the planner told; it takes it with a new
+    home (goal build, new_home: the home given up), and the drawing is the plan then."""
+    import time
+
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.build import HUT, laid_by, plan_of
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.mind import Mind
+    from rl_kit import idx
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for _ in range(10):                                                # (a few of its pieces laid)
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    assert plan_of(s) is HUT and any(laid_by(env.obs, s, HUT)(c) for c in HUT.cells)
+    home, stats, words = s.home, {}, "a round house of stone"
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    assert not d.holds(s, True, env.obs, stats, words) and not d.drawing()   # (drawn: the hut goes on meanwhile)
+    while d.task is not None and not d.task.done():
+        time.sleep(0.01)
+    d.holds(s, True, env.obs, stats, words)
+    assert stats["draft"]["grade"] == stats["draft"]["of"]
+    assert s.home == home and plan_of(s) is HUT and s.ready == words and not (tmp_path / "plan.json").exists()
+    m = Mind("Rook", "", "http://x", None, tmp_path / "memory.json")
+    m.social = s
+    facts = m.facts(env.obs)
+    assert f'The build you described ("{words}") is drawn and ready' in facts and '"new_home": true' in facts, facts
+    s.home = None                                                       # (its call: goal build, new_home - building.py)
+    d.holds(s, True, env.obs, stats, words)
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and not s.ready and d.ready is None
+    assert json.loads((tmp_path / "plan.json").read_text())["grade"] == stats["draft"]["grade"]

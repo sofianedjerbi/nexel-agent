@@ -216,7 +216,8 @@ class Drafting:
     part set beside it (rl/compound.py): the same site, what stands laid already. A drawing at full marks is the plan
     (social.plan), kept in `path` (plan.json, by memory.json: laid as drawn the next session too); short of full marks,
     or no model, nothing changes (the hut, or what stands). Words that drew nothing are not drawn again. The mind's
-    words for a build are drawn over a hut the body began on its own."""
+    words for a build are drawn over a hut the body began on its own too: the hut stands and goes on meanwhile, and
+    the drawing is kept ready (social.ready, told to the planner) till a new home is sited (its call: new_home), #273."""
 
     def __init__(self, ask, path, who: str = "", brief: str = "a home for one"):
         import json
@@ -224,6 +225,7 @@ class Drafting:
         self.kept = json.loads(path.read_text()) if path and path.exists() else None      # ({"spec"} or {"rows"})
         self.tried = set()                     # (words drawn already, whatever came of them; "": the first home)
         self.last = None                       # the last design: {"grade", "of", "history"} (logged by live.py)
+        self.ready = None                      # (drawn over a hut begun, #273: kept for a new home, the planner's call)
         self.brief_for = brief
 
     def drawing(self) -> bool:
@@ -237,11 +239,13 @@ class Drafting:
         """True while the body is to wait for a drawing; the plan set on social once it is decided (and the design
         told in `stats`, the run's, as "draft")."""
         import concurrent.futures
+        if self.ready and getattr(social, "home", None) is None:     # (a new home to site: the drawing ready is it)
+            self._keep(social, self.ready)
         if self.kept and getattr(social, "plan", None) is None:
             social.plan = plan_from(self.kept)
         if self.task is not None:              # (a drawing comes back whether the mind still builds or not: kept
-            if not self.task.done():           # for when it builds again)
-                return building
+            if not self.task.done():           # for when it builds again; drawn over a hut begun, the hut goes on)
+                return building and self.want[0] != "over"
             self._finish(social, stats)
             return False
         if not building:
@@ -252,7 +256,7 @@ class Drafting:
         self.want, self.brief = want, want[1] + (f". It is for: {self.who}" if self.who else "") + carried(obs)
         self.tried.add(words or "")
         self.task = concurrent.futures.ThreadPoolExecutor(1).submit(design, self.brief, self.ask, ROUNDS, want[2], want[1])
-        return True
+        return want[0] != "over"               # (a hut begun goes on while its words are drawn, #273)
 
     def _wanted(self, social, obs, words):
         """("first" | "part", the brief, the budget), or None: nothing to draw now."""
@@ -260,10 +264,11 @@ class Drafting:
         if (words or "") in self.tried:
             return None
         plan = plan_of(social)
-        if not self.kept:                      # (a build the mind names in its words is drawn over a hut the body
-            if words:                          # began on its own - live trial 1: the body sited a hut before the
-                return ("first", words, NAMED) # mind asked for "a round house with a domed roof", and that was lost)
+        if not self.kept:                      # (a build the mind names in its words is drawn, even over a hut the
             begun = social.home and any(laid_by(obs, social, plan)(c) for c in plan.cells)
+            if words:                          # body began on its own - live trial 1: the body sited a hut before
+                return ("over" if begun else "first", words, NAMED)    # the mind asked for "a round house with a
+            #   domed roof", and that was lost. Over a hut begun, #273: the hut stands, the drawing is kept ready)
             return None if begun else ("first", self.brief_for, BUDGET)
         if words and self.kept.get("spec") and social.home and all(laid_by(obs, social, plan)(c) for c in plan.cells):
             return ("part", f"{words}; it goes beside a build that stands already: one design, its \"at\" the side it "
@@ -271,8 +276,6 @@ class Drafting:
         return None
 
     def _finish(self, social, stats):
-        import json
-
         from .dug import design_of
         kind, done, self.task = self.want[0], self.task, None
         try:
@@ -284,8 +287,13 @@ class Drafting:
             stats["draft"] = self.last
         if not d.get("ok") or d["grade"] != d["of"]:
             return
+        drawn = {"spec": d["spec"]} if d.get("spec") else {"rows": d["rows"]}
+        if kind == "over":                     # (the hut stands; the drawing waits for a new home: social.ready, told)
+            self.ready = {**drawn, "brief": self.brief, "grade": d["grade"]}
+            social.ready = self.want[1]
+            return
         if kind == "first":
-            self.kept = {"spec": d["spec"]} if d.get("spec") else {"rows": d["rows"]}
+            self.kept = drawn
             social.home = None                                                       # (sited anew, for its shape)
         else:
             spec = self.kept["spec"]
@@ -296,7 +304,13 @@ class Drafting:
             except (ValueError, KeyError, TypeError):
                 return
             self.kept = {"spec": new}
+        self._keep(social, {**self.kept, "brief": self.brief, "grade": d["grade"]})
+
+    def _keep(self, social, drawn: dict):
+        """The drawing is the plan (social.plan), kept in `path` for the next session."""
+        import json
+        self.kept, self.ready, social.ready = {k: drawn[k] for k in ("spec", "rows") if k in drawn}, None, None
         social.plan = plan_from(self.kept)
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps({**self.kept, "brief": self.brief, "grade": d["grade"]}))
+            self.path.write_text(json.dumps(drawn))

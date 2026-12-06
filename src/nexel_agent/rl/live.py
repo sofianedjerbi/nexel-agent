@@ -100,7 +100,8 @@ class LiveBody:
         for step in split(cmd):
             if on_refused(step, refused):
                 refused.add(cell_of(step))             # (held back: what rests on it is held back too)
-                self.held.append([step[0], sent(step[1]), tick])     # (logged: what was held back, #270)
+                if self.log:
+                    self.held.append([step[0], sent(step[1]), tick])     # (logged: what was held back, #270)
                 continue
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
