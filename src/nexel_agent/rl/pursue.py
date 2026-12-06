@@ -193,9 +193,10 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
         off = _step_off(obs, ground_ch, blocked, far, key=near_at)     # stand in the worker's reach (works.near's square), never one refused TRIES times
         if off:
             return _walk(obs, *off, ground_ch)
-        shut_ways = _step_off(obs, ground_ch, set(blocked) - no_way(social), far, key=near_at)   # (none left: given up, and
-        give_up(social, at, "the walk to every other stand in its reach found no way" if shut_ways    # why, told -
-                else "no stand left in its reach that the game did not refuse")                     # reach_told; then
+        give_up(social, at, "the walk to every other stand in its reach found no way"     # (none left: given up, and why,
+                if _step_off(obs, ground_ch, set(blocked) - no_way(social), far)              # told - reach_told; then
+                else "the stands left in its reach are ones you set aside" if _step_off(obs, ground_ch, (), far)
+                else "no stand left in its reach that the game did not refuse")
         gone, blocked = gone | {at}, set(blocked) | {at}                # another worker in view, or one made and put down)
         at = works.near(obs, r.station, gone)
     state = works.held(social, at)

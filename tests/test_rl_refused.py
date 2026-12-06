@@ -345,10 +345,31 @@ def test_a_worker_out_of_reach_from_every_stand_is_given_up_told_so_and_another_
     step = pursued(seen_from(*a, [at, other]), goal, s)
     assert step is not None and step[0] == "move_to" and max(abs(step[1]["x"] - other[0]), abs(step[1]["y"] - other[1])) <= 1, step
     told = reach_told(seen_from(*a, [at, other]), s)
-    assert "gave it up" in told and "no stand left" in told and "tries another stand" not in told, told
+    assert "gave it up" in told and "no stand left" in told and "another stand" not in told, told
     alone = pursued(seen_from(*a, [at]), goal, s)          # (no other furnace: never asked of the given-up one again)
     assert alone is None or alone[0] not in ("take", "store") and not (alone[0] == "move_to" and max(
         abs(alone[1]["x"] - at[0]), abs(alone[1]["y"] - at[1])) <= r), alone
+    s.works = {at: {"in": {"copper_ore": 2}}}                # (what it still holds is told, and how it is asked again)
+    told = reach_told(seen_from(*a, [at, other]), s)
+    assert "it still holds 2 copper_ore" in told and "asked again when you try again" in told, told
+    from nexel_agent.rl.site import given_up, no_way
+    from nexel_agent.rl.social import reach_again
+    reach_again(s)                                         # (asked again: the give-up goes; then one stand left, no way to it)
+    assert not given_up(s)
+    left = next((x, y) for y in range(at[1] - r, at[1] + r + 1) for x in range(at[0] - r, at[0] + r + 1)
+                if (x, y) not in (at, a) and base[VIEW_R + y - a[1]][VIEW_R + x - a[0]] == ".")
+    for x in range(at[0] - r, at[0] + r + 1):
+        for y in range(at[1] - r, at[1] + r + 1):
+            for i in range(TRIES * ((x, y) not in (at, left))):
+                s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99,
+                           why="behind the land", code="out_of_range", stand=(x, y))
+    o = seen_from(*a, [at, other])
+    step = pursued(o, goal, s)                             # (a stand left: walked to, the furnace not given up)
+    assert step[0] == "move_to" and (step[1]["x"], step[1]["y"]) == left and not given_up(s), step
+    no_way(s).add(left)
+    step = pursued(o, goal, s)
+    assert step[0] == "move_to" and max(abs(step[1]["x"] - other[0]), abs(step[1]["y"] - other[1])) <= 1, step
+    assert "found no way" in reach_told(o, s), reach_told(o, s)
 
 
 def _someone_on(sim, X, Y):
