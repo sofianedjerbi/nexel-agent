@@ -213,7 +213,9 @@ class Drafting:
     """The live side: when the mind builds, the architect draws first, in a thread, and the body waits for the drawing
     (it would site the hut otherwise). For a home not begun: the mind's words for it, or a home for one. Once what was
     drawn stands, the mind naming another build in its words ("a vegetable garden by the house") has it drawn as a
-    part set beside it (rl/compound.py): the same site, what stands laid already. A drawing at full marks is the plan
+    part set beside it (rl/compound.py): the same site, what stands laid already. Not whole for a piece the game refused
+    there, words the mind names once it was refused (told so: home.told) have it drawn again in its place, told what
+    was refused and why (#151). A drawing at full marks is the plan
     (social.plan), kept in `path` (plan.json, by memory.json: laid as drawn the next session too); short of full marks,
     or no model, nothing changes (the hut, or what stands). Words that drew nothing are not drawn again. The mind's
     words for a build are drawn over a hut the body began on its own too: the hut stands and goes on meanwhile, and
@@ -223,6 +225,9 @@ class Drafting:
         import json
         self.ask, self.path, self.who, self.brief, self.task, self.want = ask, path, who, brief, None, None
         self.kept = json.loads(path.read_text()) if path and path.exists() else None      # ({"spec"} or {"rows"})
+        self.before = {self.kept.get("words")} if self.kept else set()   # (words named before the game refused a piece
+        #   of the build: no answer to a refusal, #151 - its own drawing's words, kept in plan.json, among them)
+        self.redrawn = []                      # (the refusals a drawing in place of the build answers: of the old one)
         self.tried = set()                     # (words drawn already, whatever came of them; "": the first home)
         self.last = None                       # the last design: {"grade", "of", "history"} (logged by live.py)
         self.ready = None                      # (drawn over a hut begun, #273: kept for a new home, the planner's call)
@@ -269,7 +274,7 @@ class Drafting:
         return want[0] != "over"               # (a hut begun goes on while its words are drawn, #273)
 
     def _wanted(self, social, obs, words):
-        """("first" | "part", the brief, the budget), or None: nothing to draw now."""
+        """("first" | "over" | "part" | "redraw", the brief, the budget), or None: nothing to draw now."""
         from .build import laid_by, plan_of
         if (words or "") in self.tried:
             return None
@@ -280,10 +285,24 @@ class Drafting:
                 return ("over" if begun else "first", words, NAMED)    # the mind asked for "a round house with a
             #   domed roof", and that was lost. Over a hut begun, #273: the hut stands, the drawing is kept ready)
             return None if begun else ("first", self.brief_for, BUDGET)
-        if words and self.kept.get("spec") and social.home and all(laid_by(obs, social, plan)(c) for c in plan.cells):
+        if not (words and social.home):
+            return None
+        if self.kept.get("spec") and all(laid_by(obs, social, plan)(c) for c in plan.cells):
             return ("part", f"{words}; it goes beside a build that stands already: one design, its \"at\" the side it "
                             "goes on", NAMED)
-        return None
+        from .home import refused_cells        # (a build the game will not let be whole is never whole: words named
+        cells = refused_cells(obs, social, social.home)   # since it refused a piece, the planner told so, draw it again in
+        if not cells:                                     # its place, told what was refused and why, #151)
+            self.before.add(words)
+            return None
+        if words in self.before:
+            return None
+        rf, is_laid = social.refused, laid_by(obs, social, plan)
+        self.redrawn = [k for k, _ in cells]
+        why = "; ".join(f"the {c[3]}{f' {c[2]} up' if c[2] else ''}: \"{rf[k]['why']}\"" for k, c in cells[:4])
+        return ("redraw", f"{words}; it is drawn again in place of a build begun here that the game would not let be laid "
+                          f"whole ({sum(map(is_laid, plan.cells))} of its {len(plan.cells)} pieces stand). The game "
+                          f"refused {why}", NAMED)
 
     def _finish(self, social, stats):
         from .dug import design_of
@@ -301,12 +320,16 @@ class Drafting:
             return
         drawn = {"spec": d["spec"]} if d.get("spec") else {"rows": d["rows"]}
         if kind == "over":                     # (the hut stands; the drawing waits for a new home: social.ready, told)
-            self.ready = {**drawn, "brief": self.brief, "grade": d["grade"]}
+            self.ready = {**drawn, "brief": self.brief, "grade": d["grade"], "words": self.want[1]}
             social.ready = self.want[1]
             return
         if kind == "first":
             self.kept = drawn
             social.home = None                                                       # (sited anew, for its shape)
+        elif kind == "redraw":                 # (in place of the build begun: the same site, what stands of it laid as
+            self.kept = drawn                  # the new one has it; another site is the planner's call, new_home. The
+            for k in self.redrawn:             # refusals were of the old drawing's pieces: the new one's are tried)
+                getattr(social, "refused", {}).pop(k, None)
         else:
             spec = self.kept["spec"]
             parts = spec["parts"] if spec.get("parts") else [spec]
@@ -316,7 +339,7 @@ class Drafting:
             except (ValueError, KeyError, TypeError):
                 return
             self.kept = {"spec": new}
-        self._keep(social, {**self.kept, "brief": self.brief, "grade": d["grade"]})
+        self._keep(social, {**self.kept, "brief": self.brief, "grade": d["grade"], "words": self.want[1]})
 
     def _keep(self, social, drawn: dict):
         """The drawing is the plan (social.plan), kept in `path` for the next session."""

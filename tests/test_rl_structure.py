@@ -437,3 +437,57 @@ def test_the_architect_is_told_what_the_builder_carries(tmp_path):
         time.sleep(0.01)
     assert "What they carry now: 12 wood, 14 roof" in seen[0] and "apple" not in seen[0]
     assert "carry nothing to build with" in architect.carried({"self": {"inventory": {"apple": 2}}})
+
+
+def test_new_words_on_a_build_the_game_will_not_let_be_whole_have_it_drawn_again_with_what_was_refused(tmp_path):
+    """#151: a part is drawn beside a build once it is whole; a build with a cell the game refuses is never whole, so the
+    planner's new words for it did nothing, though it is told what was refused (home.refusals) and offered to draw it
+    otherwise. Now the architect draws it again in its place, told what the game refused and why; the site stays (a new
+    one is the planner's call: new_home)."""
+    import json
+    import time
+    from collections import Counter
+
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.build import home_level, laid_by, plan_of
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.dug import design_of
+    from nexel_agent.rl.floor import FLOORS
+    asked = []
+    replies = iter([json.dumps(DESIGNS["house"]), json.dumps(DESIGNS["round home"])])
+    d = architect.Drafting(lambda msgs: asked.append(msgs) or next(replies), tmp_path / "plan.json", "a farmer")
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(20)
+    env.folk = []
+    env.a.inventory.clear()
+    env.a.inventory.update(Counter("plank" if p == "wall" else FLOORS.get(p, p) for *_, p in design_of(DESIGNS["house"]).cells()))
+    b = next(i for i, a in enumerate(ACTIONS) if a[0] == "build")
+    s = env.social
+    for _ in range(200):                                            # (the house drawn, its first pieces laid)
+        while d.holds(s, True, env.look(), None, "a stone house"):
+            time.sleep(0.01)
+        env.step(b)
+        obs = env.look()
+        plan = plan_of(s)
+        left = [c for c in plan.cells if not laid_by(obs, s, plan)(c)] if s.home and d.kept else []
+        if left and len(left) < len(plan.cells) - 2:
+            break
+    home = s.home
+    assert home is not None and left and len(left) < len(plan.cells), "the house is to be begun, not whole"
+    n = len(asked)
+    assert not d.holds(s, True, obs, None, "a garden by the house") and len(asked) == n   # (not whole: no part yet)
+    c, land = left[-1], home_level(obs, s, plan)
+    why, key = "there is no ground to hold it there", (home[0] + c[0], home[1] + c[1], land + c[2])
+    s.refused = {key: {"item": "plank", "n": 3, "tries": 3, "why": why, "at": 1}}
+    assert not d.holds(s, True, obs, None, "a garden by the house") and len(asked) == n, \
+        "words named before the game refused anything are no answer to it: nothing is drawn in place of the house"
+    reloaded = architect.Drafting(lambda msgs: asked.append(msgs) or "", tmp_path / "plan.json", "a farmer")
+    assert not reloaded.holds(s, True, obs, None, "a stone house") and len(asked) == n, \
+        "the drawing's own words, the next session, are no answer to the refusal either"
+    while d.holds(s, True, obs, None, "a round home with a hip roof"):
+        time.sleep(0.01)
+    brief = json.dumps(asked[n:])
+    assert len(asked) > n and why in brief and f"the {c[3]}" in brief and "pieces stand" in brief, \
+        f"no drawing asked for the new words, or what was refused not in its brief: {brief[:800]}"
+    assert s.home == home and json.loads((tmp_path / "plan.json").read_text())["spec"] == DESIGNS["round home"], d.last
+    assert key not in s.refused, "the old drawing's refusal is not held against the new one's pieces"
