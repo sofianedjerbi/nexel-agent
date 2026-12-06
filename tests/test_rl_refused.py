@@ -18,7 +18,7 @@ def test_a_refusal_is_told_to_the_planner_with_the_games_reason_and_never_read_a
         s.achieved("place", wall, False, 0, 99.0, why="the ladder is in the way")
         s.achieved("place", chair, False, 0, 99.0, why="something is there")
     assert refused(s, 4, 5, 1, 1) and refused(s, 6, 5, 0, 0) and not refused(s, 6, 5, 3, 3)   # (a roof over the chair: no)
-    assert s.refused[(4, 5, 1)] | {"at": 0} == {"item": "plank", "n": REFUSED, "tries": REFUSED,
+    assert s.refused[(4, 5, 1)] | {"at": 0} == {"item": "plank", "n": REFUSED, "tries": REFUSED, "tries_by": {"plank": REFUSED},
                                                 "why": "the ladder is in the way", "at": 0}
     s.achieved("place", wall, True, 0, 99.0)                       # (laid since: no longer refused)
     assert not refused(s, 4, 5, 1, 1)
@@ -499,3 +499,21 @@ def test_a_refusal_of_another_item_on_the_same_cell_is_counted_anew():
     for _ in range(REFUSED - 1):
         s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
     assert refused(s, 4, 5, None, 0, items=("bed",)), s.refused
+
+
+def test_two_items_refused_in_turn_at_one_cell_each_reach_refused():
+    """#275: since #274 a refusal of another item at the same cell started the count anew, so a bench and a bed refused
+    there in turn (goals alternating) never reached REFUSED: tried for ever. Each item keeps its own count in the
+    entry; each is refused at REFUSED of its own, and not before."""
+    s = SocialMemory("Rook", ("plank",))
+    bench = lambda: s.achieved("place", {"x": 4, "y": 5, "item": "workbench"}, False, 0, 99.0, code="bad_target", why="no ground", stand=(4, 6))
+    bed = lambda: s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
+    for _ in range(REFUSED - 1):
+        bench(); bed()                                    # noqa: E702
+    assert not refused(s, 4, 5, None, 0, items=("bed",)) and not refused(s, 4, 5, None, 0, items=("workbench",)), s.refused
+    bench()
+    assert refused(s, 4, 5, None, 0, items=("workbench",)) and not refused(s, 4, 5, None, 0, items=("bed",)), s.refused
+    bed()
+    assert refused(s, 4, 5, None, 0, items=("bed",)) and refused(s, 4, 5, None, 0), s.refused
+    building_again(s, True)                               # (the planner chose to build again: every item tried anew)
+    assert not refused(s, 4, 5, None, 0) and set(s.refused[(4, 5, None)]["tries_by"].values()) == {0}, s.refused

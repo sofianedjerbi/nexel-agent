@@ -229,9 +229,12 @@ class SocialMemory:
             if ok:                                          # laid since: no longer refused
                 rf.pop(k, None)
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
-                old = rf.get(k, {}) if rf.get(k, {}).get("item") == args.get("item") else {}   # (another item's: counted anew, #268)
-                same = code != "out_of_range" or old.get("stand") == stand      # (out of range is of the stand: counted from it)
-                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) * same + 1,
+                was = rf.get(k, {})
+                old = was if was.get("item") == args.get("item") else {}   # (another item's: counted anew, #268...
+                by = tries_by(was)                                       #  ...but each item's tries stay, #275:
+                same = code != "out_of_range" or old.get("stand") == stand      # two refused in turn reach REFUSED)  (out of range is of the stand: counted from it)
+                by[args.get("item")] = by.get(args.get("item"), 0) * same + 1
+                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": by[args.get("item")], "tries_by": by,
                          "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}), **({"stand": stand} if code == "out_of_range" else {})}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
@@ -266,9 +269,18 @@ def refused(social, X, Y, z, dz, stand=None, items=None) -> bool:
     home's floor there, #268)."""
     rf = getattr(social, "refused", {})                 # (someone standing there: held till its tile shows them gone,
     #                                                     see() - sent again and again while they stood, live 12-05, #197)
-    return any(((e := rf.get(k, {})).get("tries", 0) >= REFUSED or e.get("held")) and ("stand" not in e or e["stand"] == stand)
-               and (items is None or e.get("item") in items)
-               for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)))
+    for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)):
+        e = rf.get(k, {})
+        tries = max((n for i, n in tries_by(e).items() if items is None or i in items), default=0)   # (each item's own count, #275)
+        if (tries >= REFUSED or (e.get("held") and (items is None or e.get("item") in items))) and ("stand" not in e or e["stand"] == stand):
+            return True
+    return False
+
+
+def tries_by(e: dict) -> dict:
+    """A refusal's tries, item by item (#275): one count per item at a cell, so a bench and a bed refused there in turn
+    each reach REFUSED, where one count for the cell started anew at each. (An entry kept from before: its one item's.)"""
+    return dict(e["tries_by"]) if "tries_by" in e else {e["item"]: e.get("tries", 0)} if e.get("item") else {}
 
 
 def shut(social, X, Y, z=None) -> bool:
@@ -300,6 +312,8 @@ def try_again(social, near=None):
     for k, v in getattr(social, "refused", {}).items():
         if not isinstance(k[2], str) and (near is None or _beside(k, near)):     # (a reach or a blocked step is no build refusal)
             v["tries"] = 0
+            if "tries_by" in v:
+                v["tries_by"] = dict.fromkeys(v["tries_by"], 0)
 
 
 def _beside(k, near) -> bool:
