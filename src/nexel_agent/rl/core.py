@@ -215,6 +215,7 @@ class SimEnv:
                 L.counts["multi_place"] = L.counts.get("multi_place", 0) or int(own >= 2)    # (2+ in one decision)
             if p[1] == "say" and res.get("ok"):
                 L.counts["said"] = L.counts.get("said", 0) + 1
+            self.sight.view.answered(p[1], p[2], res, sim.tick)
             r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
                                           None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works"),
