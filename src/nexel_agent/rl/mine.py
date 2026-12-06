@@ -144,18 +144,18 @@ def out(obs, social, dirs=None):
     if st.get("mine_from") is None:
         if not (obs["self"].get("in_cave") and st.get("sky_at") and obs["self"].get("z", 0) < st["sky_at"][2]):
             return None                                                           # (under a roof on the level is no descent)
-        st["mine_from"], st["mine_top"] = st["sky_at"][:2], st["sky_at"][2]   # (down a cave of no mine of its own - a fall, a lake's
+        st["mine_from"], st["mine_top"], st["mine_sky"] = st["sky_at"][:2], st["sky_at"][2], True   # (down a cave of no mine of its own - a fall, a lake's
         #   bottom, a hole: the last spot it stood under the sky is the way out, seed 2013 sank to -16 with none)
     me, (fx, fy), tick = obs["self"], st["mine_from"], obs.get("tick", 0)
     h = me.get("z", 0)
-    if not me.get("in_cave") and (h >= st.get("mine_top", 0) or me.get("swimming")):   # (out, as high as it began: the mask asks too,
+    if not me.get("in_cave") and (h >= st.get("mine_top", 0) or me.get("swimming") or st.get("mine_sky")):   # (out, as high as it began: the mask asks too,
         #   each tick; or swimming: up out of its mine into a lake, no stairway to climb - it jumped at the water 2500 times, seed 2003)
-        for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up"):
+        for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up", "mine_sky"):
             st.pop(k, None)
         return None
     from .site import no_way
     if not me.get("in_cave") and all(hopped(social, me["x"] + dx, me["y"] + dy, h) for dx, dy in (dirs or SIDES).values()):   # (the game refused every way
-        for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up"):                    # up from here - a hop on the
+        for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up", "mine_sky"):                    # up from here - a hop on the
             st.pop(k, None)                                                                          # level, seed 2019, 2500: it is let go)
         return None
     if abs(me["x"] - fx) + abs(me["y"] - fy) <= WALK and (fx, fy) not in no_way(social):
@@ -196,7 +196,9 @@ def told(obs, social, item=None, kind="gather") -> str | None:
     if not digging and not ores:
         return None
     z = me.get("z", 0)
-    where = f"You are digging a mine, at height {z}" + (f", {top - z} under where you began" if top is not None else "") \
+    where = (f"You are down a cave, at height {z}, {top - z} under where you last stood under the sky"
+             if getattr(social, "mine_sky", False) and top is not None else
+             f"You are digging a mine, at height {z}" + (f", {top - z} under where you began" if top is not None else "")) \
         if digging else f"You stand at height {z}"
     lies = "; ".join(f"{k} lies from height {ORE_OF[k].top} down to {ORE_OF[k].bottom}" for k in ores)
     if digging or getattr(social, "home", None) is None:
