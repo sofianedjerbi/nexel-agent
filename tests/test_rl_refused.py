@@ -18,7 +18,7 @@ def test_a_refusal_is_told_to_the_planner_with_the_games_reason_and_never_read_a
         s.achieved("place", wall, False, 0, 99.0, why="the ladder is in the way")
         s.achieved("place", chair, False, 0, 99.0, why="something is there")
     assert refused(s, 4, 5, 1, 1) and refused(s, 6, 5, 0, 0) and not refused(s, 6, 5, 3, 3)   # (a roof over the chair: no)
-    assert s.refused[(4, 5, 1)] | {"at": 0} == {"item": "plank", "n": REFUSED, "tries": REFUSED,
+    assert s.refused[(4, 5, 1)] | {"at": 0} == {"item": "plank", "n": REFUSED, "tries": REFUSED, "tries_by": {"plank": REFUSED},
                                                 "why": "the ladder is in the way", "at": 0}
     s.achieved("place", wall, True, 0, 99.0)                       # (laid since: no longer refused)
     assert not refused(s, 4, 5, 1, 1)
@@ -202,6 +202,14 @@ def test_a_refusal_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_sh
     assert places and all(t[-1] == (stand["x"], stand["y"]) for t in places), told
 
 
+def live_game():
+    """The game a live body acts in, as far as its done() reads it: the view its page keeps (rl/stream.py)."""
+    from types import SimpleNamespace
+    from nexel_worlds.server import RULES_TABLE
+    from nexel_agent.rl.stream import View
+    return SimpleNamespace(view=View(RULES_TABLE))
+
+
 def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     """The same in rl/live.py: a place refused after a walk that fell short is kept by the stand planned, not by
     self.me (where the body stood before the walk)."""
@@ -211,6 +219,7 @@ def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
     b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    b.game = live_game()
     args = {"x": 23, "y": -4, "item": "plank", "z": 1, "_stand": (20, -4)}
     for _ in range(REFUSED):
         b.done("place", args, {"ok": False, "error": "out_of_range", "detail": "(23,-4) is out of reach"})
@@ -438,6 +447,7 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
     b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, io.StringIO(), False   # (a log: what is held is listed)
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    b.game = live_game()
 
     class Game:
         def __init__(self):
@@ -500,3 +510,42 @@ def test_a_refusal_of_another_item_on_the_same_cell_is_counted_anew():
     for _ in range(REFUSED - 1):
         s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
     assert refused(s, 4, 5, None, 0, items=("bed",)), s.refused
+
+
+def test_two_items_refused_in_turn_at_one_cell_each_reach_refused():
+    """#275: since #274 a refusal of another item at the same cell started the count anew, so a bench and a bed refused
+    there in turn (goals alternating) never reached REFUSED: tried for ever. Each item keeps its own count in the
+    entry; each is refused at REFUSED of its own, and not before."""
+    s = SocialMemory("Rook", ("plank",))
+    bench = lambda: s.achieved("place", {"x": 4, "y": 5, "item": "workbench"}, False, 0, 99.0, code="bad_target", why="no ground", stand=(4, 6))
+    bed = lambda: s.achieved("place", {"x": 4, "y": 5, "item": "bed"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
+    for _ in range(REFUSED - 1):
+        bench(); bed()                                    # noqa: E702
+    assert not refused(s, 4, 5, None, 0, items=("bed",)) and not refused(s, 4, 5, None, 0, items=("workbench",)), s.refused
+    bench()
+    assert refused(s, 4, 5, None, 0, items=("workbench",)) and not refused(s, 4, 5, None, 0, items=("bed",)), s.refused
+    bed()
+    assert refused(s, 4, 5, None, 0, items=("bed",)) and refused(s, 4, 5, None, 0), s.refused
+    building_again(s, True)                               # (the planner chose to build again: every item tried anew)
+    assert not refused(s, 4, 5, None, 0) and set(s.refused[(4, 5, None)]["tries_by"].values()) == {0}, s.refused
+
+
+def test_out_of_range_refusals_of_two_items_in_turn_from_one_stand_each_reach_refused():
+    """#280's review: out of range is counted from the stand; a bench and a bed refused out of range in turn from one
+    stand read the other item's entry as no stand, and started anew each time."""
+    s = SocialMemory("Rook", ("plank",))
+    far = lambda item: s.achieved("place", {"x": 9, "y": 5, "item": item}, False, 0, 99.0, code="out_of_range", why="too far", stand=(4, 5))
+    for _ in range(REFUSED):
+        far("workbench"); far("bed")                      # noqa: E702
+    assert refused(s, 9, 5, None, 0, (4, 5), items=("workbench",)) and refused(s, 9, 5, None, 0, (4, 5), items=("bed",)), s.refused
+
+
+def test_a_place_refused_on_a_cell_the_mine_could_not_dig_does_not_keep_the_dig_once_dug():
+    """#280's review: a dig refused REFUSED times at a cell, then a place refused there: the dig's count was folded into
+    the place's entry, so once the cell was dug (#272 drops only a dig's entry) the mine still read it refused."""
+    s = SocialMemory("Rook", ("plank",))
+    for _ in range(REFUSED):
+        s.achieved("dig", {"x": 4, "y": 5, "z": 2}, False, 0, 99.0, code="cannot_dig", why="water over it", stand=(4, 6))
+    s.achieved("place", {"x": 4, "y": 5, "z": 2, "item": "plank"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
+    s.achieved("dig", {"x": 4, "y": 5, "z": 2}, True, 0, 99.0, cell=(4, 5, 2), stand=(4, 6))
+    assert not refused(s, 4, 5, 2, 1), s.refused
