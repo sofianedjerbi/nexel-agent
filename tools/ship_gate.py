@@ -12,8 +12,6 @@ import argparse
 import math
 import re
 import statistics
-import os
-import sys
 import time
 from pathlib import Path
 

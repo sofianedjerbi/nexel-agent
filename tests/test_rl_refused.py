@@ -230,7 +230,6 @@ def test_a_dig_the_game_says_is_out_of_reach_is_let_go_from_that_stand_and_told(
     """#210 (seed 2000): from a cave under a tree on the land, the plain dig W was refused 'behind the land' 3400 times.
     Counted as a clear is (site.TRIES) from its stand: the gather looks past that cell from there only, the planner is
     told, and the build growing resets it."""
-    from nexel_agent.rl.home import refusals
     from nexel_agent.rl.site import TRIES, fresh, let_go, reach_told
     s = SocialMemory("Rook", ("plank",))
     me = {"x": 7, "y": 13}
@@ -265,7 +264,7 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
     base = [r.replace(furnace, ground) for r in flat]
     at = (me["x"], me["y"] - 1)
 
-    def seen_from(x, y):                                  # (the view from a stand: all open ground, the furnace where it is)
+    def seen_from(x, y):                                  # (the view from a stand: the seed-5 land, ground and flowers, the furnace where it is)
         g = [list(r) for r in base]
         fx, fy = VIEW_R + at[0] - x, VIEW_R + at[1] - y
         if 0 <= fy < len(g) and 0 <= fx < len(g[fy]):
@@ -307,6 +306,77 @@ def test_a_worker_the_game_says_is_behind_the_land_is_tended_from_another_stand(
     from nexel_agent.rl.social import reach_again
     reach_again(s)                                         # (the next try starts anew)
     assert not let_go(s, me) and not refused_stands(s, at)
+
+
+def test_a_worker_out_of_reach_from_every_stand_is_given_up_told_so_and_another_one_tended():
+    """#255: every stand in a furnace's reach refused TRIES times: the planner is told the body gave it up and why (not
+    that it tries another stand), and the smelt goes on to another furnace in view instead of stopping there."""
+    from nexel_agent.rl import works
+    from nexel_agent.rl.actions import pursued
+    from nexel_agent.rl.goals import Goal
+    from nexel_agent.rl.site import TRIES, let_go, reach_told
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {"copper_ore": 1, "coal": 3, "wood": 2}
+    flat = [r[:] if isinstance(r, str) else "".join(r) for r in obs["grid"]]
+    ground, furnace = flat[VIEW_R - 1][VIEW_R], next(iter(works.WORKER_CH["furnace"]))
+    base = [r.replace(furnace, ground) for r in flat]
+    at, other = (me["x"], me["y"] - 1), (me["x"] + 6, me["y"])    # (the other: out of the first's reach, in view)
+    r = works.REACH["use"]
+
+    def seen_from(x, y, furnaces):                         # (the view from a stand: the seed-5 land, the furnaces put in)
+        g = [list(row) for row in base]
+        for fx, fy in furnaces:
+            if 0 <= VIEW_R + fy - y < len(g) and 0 <= VIEW_R + fx - x < len(g[0]):
+                g[VIEW_R + fy - y][VIEW_R + fx - x] = furnace
+        return {**obs, "self": {**me, "x": x, "y": y}, "grid": ["".join(row) for row in g]}
+
+    goal, s = Goal("craft", "copper_ingot"), env.social
+    for x in range(at[0] - r, at[0] + r + 1):
+        for y in range(at[1] - r, at[1] + r + 1):
+            for i in range(TRIES * ((x, y) != at)):
+                s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99,
+                           why="behind the land", code="out_of_range", stand=(x, y))
+    a = (me["x"], me["y"])
+    assert at in let_go(s, {"x": a[0], "y": a[1]})
+    step = pursued(seen_from(*a, [at, other]), goal, s)
+    assert step is not None and step[0] == "move_to" and max(abs(step[1]["x"] - other[0]), abs(step[1]["y"] - other[1])) <= 1, step
+    told = reach_told(seen_from(*a, [at, other]), s)
+    assert "gave it up" in told and "no stand left" in told and "another stand" not in told, told
+    alone = pursued(seen_from(*a, [at]), goal, s)          # (no other furnace: never asked of the given-up one again)
+    assert alone is None or alone[0] not in ("take", "store") and not (alone[0] == "move_to" and max(
+        abs(alone[1]["x"] - at[0]), abs(alone[1]["y"] - at[1])) <= r), alone
+    s.works = {at: {"in": {"copper_ore": 2}}}                # (what it still holds is told, and how it is asked again)
+    told = reach_told(seen_from(*a, [at, other]), s)
+    assert "it still holds 2 copper_ore" in told and "asked again when you try again" in told, told
+    from nexel_agent.rl.site import given_up, no_way
+    from nexel_agent.rl.social import reach_again
+    reach_again(s)                                         # (asked again: the give-up goes; then one stand left, no way to it)
+    assert not given_up(s)
+    left = next((x, y) for y in range(at[1] - r, at[1] + r + 1) for x in range(at[0] - r, at[0] + r + 1)
+                if (x, y) not in (at, a) and base[VIEW_R + y - a[1]][VIEW_R + x - a[0]] == ".")
+    for x in range(at[0] - r, at[0] + r + 1):
+        for y in range(at[1] - r, at[1] + r + 1):
+            for i in range(TRIES * ((x, y) not in (at, left))):
+                s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99,
+                           why="behind the land", code="out_of_range", stand=(x, y))
+    o = seen_from(*a, [at, other])
+    step = pursued(o, goal, s)                             # (a stand left: walked to, the furnace not given up)
+    assert step[0] == "move_to" and (step[1]["x"], step[1]["y"]) == left and not given_up(s), step
+    no_way(s).add(left)
+    step = pursued(o, goal, s)
+    assert step[0] == "move_to" and max(abs(step[1]["x"] - other[0]), abs(step[1]["y"] - other[1])) <= 1, step
+    assert "found no way" in reach_told(o, s), reach_told(o, s)
+    def only(**self_):                                     # (the given-up furnace the only one in view)
+        o = seen_from(*a, [at])
+        return {**o, "self": {**o["self"], **self_}}
+    inv = me["inventory"]
+    step = pursued(only(inventory={**inv, "furnace": 1}), goal, s)
+    assert step is not None and step[0] == "place" and step[1]["item"] == "furnace", step    # (one carried: put down)
+    step = pursued(only(inventory={**inv, "stone": 8}, stations=["workbench"]), goal, s)
+    assert step == ("craft", {"recipe": "furnace"}), step  # (none carried, a bench in reach: made)
 
 
 def _someone_on(sim, X, Y):

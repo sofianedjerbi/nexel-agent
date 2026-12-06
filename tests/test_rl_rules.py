@@ -1,13 +1,12 @@
 """The RL env's legal mask, live-seed starts, social achievements and goals."""
 
-import random
 
 import numpy as np
 
-from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
-from nexel_agent.rl.core import HURT, SimEnv
-from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
-from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
+from nexel_agent.rl.achieve import Ledger
+from nexel_agent.rl.core import SimEnv
+from rl_kit import idx, neighbour_beside
+from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, legal
 from nexel_agent.rl import folk
 from nexel_agent.rl.stream import look
 

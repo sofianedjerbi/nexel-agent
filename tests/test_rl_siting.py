@@ -8,7 +8,6 @@ from nexel_agent.rl.build import HUT, next_step
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.siting import SHOWN, choose, told
 from test_rl_build import flat_round
-from nexel_agent.rl.stream import look
 
 
 def _env():

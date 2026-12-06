@@ -7,8 +7,8 @@ import pytest
 
 from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
-from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
-from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
+from rl_kit import during_next_tick, idx
+from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC
 from nexel_agent.rl.stream import look
 
 
