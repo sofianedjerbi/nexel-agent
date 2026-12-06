@@ -549,3 +549,21 @@ def test_a_place_refused_on_a_cell_the_mine_could_not_dig_does_not_keep_the_dig_
     s.achieved("place", {"x": 4, "y": 5, "z": 2, "item": "plank"}, False, 0, 99.0, code="bad_target", why="something is there", stand=(4, 6))
     s.achieved("dig", {"x": 4, "y": 5, "z": 2}, True, 0, 99.0, cell=(4, 5, 2), stand=(4, 6))
     assert not refused(s, 4, 5, 2, 1), s.refused
+
+
+def test_the_walk_off_a_site_goes_only_to_tiles_the_games_step_reaches():
+    """#210 (seed 2014): in a pit three layers under the land round it, the walk off a bench's site went to every tile
+    up the rim in turn, each answered no_path (1000 times). Only the ground it can step to is a way off."""
+    from nexel_agent.rl.actions import GROUND_CH
+    from nexel_agent.rl.chars import WATER, height_char
+    from nexel_agent.rl.pursue import _step_off
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    ground = obs["grid"][VIEW_R][VIEW_R + 1]
+    grid = [[ground] * len(r) for r in obs["grid"]]
+    grid[VIEW_R][VIEW_R] = "@"
+    pit = {(VIEW_R, VIEW_R), (VIEW_R + 1, VIEW_R)}                    # (itself and the tile east of it: the floor of the pit)
+    heights = [[height_char(0 if (i, j) in pit else 3) for i in range(len(r))] for j, r in enumerate(obs["grid"])]
+    seen = {**obs, "self": {**obs["self"], "in_cave": True}, "grid": ["".join(r) for r in grid], "heights": ["".join(r) for r in heights]}
+    assert _step_off(seen, GROUND_CH - {WATER}, set(), lambda x, y: False) == (1, 0)

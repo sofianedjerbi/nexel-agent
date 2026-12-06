@@ -297,6 +297,26 @@ def noted(social, out):
     return out
 
 
+def reachable(obs, open_, dirs) -> tuple:
+    """(the cells of the view it can walk to from where it stands, whether that ground goes on out of view): the game's
+    own step, up no more than one layer (drops are free), over `open_` chars."""
+    me = obs["self"]
+    lv = (lambda p: level_at(obs, *p)) if obs.get("heights") else (lambda p: 0)   # noqa: E731
+    here = (me["x"], me["y"])
+    seen, todo = {here}, [here]
+    while todo:
+        x, y = todo.pop()
+        for dx, dy in dirs.values():
+            q = (x + dx, y + dy)
+            ch = _at(obs, "grid", *q)
+            if ch is None:
+                return seen, True
+            if q not in seen and ch in open_ and lv(q) <= lv((x, y)) + 1:
+                seen.add(q)
+                todo.append(q)
+    return seen, False
+
+
 def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passable=frozenset(), social=None):
     """Walled in - its own wall, a rock, a bush round the open ground it stands on, the pocket closed inside its view
     (the T on seed 7: every walk "no path", 199 times; live trial 12: a hut's stone walls begun before the design came
@@ -309,17 +329,9 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
         return None
     here, open_ = (me["x"], me["y"]), ground_ch | LIQUID_CH | set(passable) | {YOU}   # (water is swum: no wall)
     lv = (lambda p: level_at(obs, *p)) if obs.get("heights") else (lambda p: 0)   # noqa: E731  (blocks put two high
-    pocket, todo = {here}, [here]                            # over the ground are a wall too: walls are blocks, #141)
-    while todo:
-        x, y = todo.pop()
-        for dx, dy in dirs.values():
-            q = (x + dx, y + dy)
-            ch = _at(obs, "grid", *q)
-            if ch is None:
-                return None                                  # (the ground goes on out of view: no pocket)
-            if q not in pocket and ch in open_ and lv(q) <= lv((x, y)) + 1:
-                pocket.add(q)
-                todo.append(q)
+    pocket, goes_on = reachable(obs, open_, dirs)            # over the ground are a wall too: walls are blocks, #141)
+    if goes_on:
+        return None                                          # (the ground goes on out of view: no pocket)
     rim = sorted(((p, q) for p in pocket for q in ((p[0] + dx, p[1] + dy) for dx, dy in dirs.values())
                   if q not in pocket and (q not in keep or _at(obs, "grid", *q) in clearable)   # (a tree on its own
                   and not (social is not None and refused(social, *q, lv(q), 1, items=("dig",)))),   # (nor what the game refused to dig: water's bottom, #263)

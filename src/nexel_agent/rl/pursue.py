@@ -19,7 +19,7 @@ import math
 
 from nexel_worlds.sim.bodies import in_reach, reach_of
 from .chars import VIEW_R
-from .chars import WATER
+from .chars import AGENT, WATER
 from nexel_worlds.ores import ORE_OF, TIERS
 from nexel_worlds.tiles import BLOCKS, PICKED
 
@@ -173,6 +173,12 @@ def _step_off(obs, ground_ch, blocked, skip, key=None):
     the nearest by `key`, else the first."""
     me = obs["self"]
     cells = [(dx, dy) for dx, dy in _cells(obs, ground_ch - {WATER}, blocked) if (dx, dy) != (0, 0) and not skip(me["x"] + dx, me["y"] + dy)]
+    if me.get("in_cave"):                    # (down a pit: not a tile up its rim, the game answers no_path to it. Not on the
+        from .actions import GROUND_CH, STEP   # land, where the heights read over a home's floors are not the land's)
+        from .build import DOOR_CH
+        from .site import reachable
+        can, _ = reachable(obs, ground_ch | GROUND_CH | DOOR_CH | {AGENT}, STEP)
+        cells = [(dx, dy) for dx, dy in cells if (me["x"] + dx, me["y"] + dy) in can]
     return min(cells, key=key, default=None) if key else next(iter(cells), None)
 
 
