@@ -205,7 +205,9 @@ LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height cha
 def dz_of(obs, e) -> int:
     """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else where its tile's block stands
     (the view's `stands`: world.stands over the land sent, where it differs from the heights: a block left up over a
-    tunnel, #250); else the heights' char at its tile less my own height."""
+    tunnel, #250); else the heights' char at its tile less my own height. Once `stands` is sent it is read for every
+    tile: right for a block (a bed), where the game reaches it; not for an empty tile, which the game reaches at its
+    ground nearest you (bodies.ground_near), so a tile with nothing on it is no question for it (#278)."""
     if e.get("dz") is not None:
         return e["dz"]
     hs = obs.get("stands") or obs.get("heights")
