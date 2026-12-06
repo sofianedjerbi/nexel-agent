@@ -202,9 +202,11 @@ class SocialMemory:
             (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], args["z"]) if stand and "z" in args and args.get("dir") in STEP else None)   # height: that cell)
         if tool == "dig" and not ok and why and code == "cannot_dig" and dug:   # (a cell the game will not
             k, rf = dug, self.__dict__.setdefault("refused", {})            # dig - an ore under the
-            old = rf.get(k, {}) if rf.get(k, {}).get("item") == "dig" else {}                              # water's bottom, seed 2003:
-            rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,   # 3390 digs)
-                     "why": str(why)[:80], "at": tick}                                                    # mine.py goes on to another
+            was = rf.get(k, {})                                             # water's bottom, seed 2003:
+            old = was if was.get("item") == "dig" else {}                   # 3390 digs) mine.py goes on to another
+            by = {**tries_by(was), "dig": tries_by(was).get("dig", 0) + 1}  # (a place's tries there stay: a dig and a place
+            rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": by["dig"], "tries_by": by,   # refused in
+                     "why": str(why)[:80], "at": tick, **({"stand_by": was["stand_by"]} if was.get("stand_by") else {})}   # turn: each bounded, #281)
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
             if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
         if tool == "jump" and stand and args.get("dir") in STEP and code == "hopped":   # (a jump that only hopped: no step ahead - level
@@ -222,8 +224,15 @@ class SocialMemory:
         elif tool == "dig" and ok and cell:                                             # (a cell dug: the way through it is open)
             rf = self.__dict__.setdefault("refused", {})
             rf.pop((cell[0], cell[1], "blocked"), None)
-            if len(cell) >= 3 and rf.get(k := tuple(cell[:3]), {}).get("item") == "dig":
-                del rf[k]                       # (a cell the game would not dig, 'enclosed', can open once one beside it is dug, #263)
+            if len(cell) >= 3 and "dig" in tries_by(e := rf.get(k := tuple(cell[:3]), {})):   # (a cell the game would not dig, 'enclosed',
+                by = {i: n for i, n in tries_by(e).items() if i != "dig"}             #  can open once one beside it is dug, #263: the
+                if not by:                                                            #  dig's tries go, a place's refused there stay, #281)
+                    del rf[k]
+                else:
+                    e["tries_by"] = by
+                    if e.get("item") == "dig":
+                        e["item"] = next(iter(by))
+                        e["tries"] = by[e["item"]]
         if tool == "place" and at:                          # (what the game refused where, and why, in its words: the
             k, rf = (*at, args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
@@ -231,12 +240,13 @@ class SocialMemory:
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
                 was = rf.get(k, {})
                 old = was if was.get("item") == args.get("item") else {}   # (another item's: counted anew, #268...
-                by = {i: n for i, n in tries_by(was).items() if i != "dig"}   #  ...but each item's tries stay, #275: two refused in turn
-                #                                                           reach REFUSED. A dig's refusal is mine.py's, dropped once dug: #263)
-                same = code != "out_of_range" or was.get("stand") == stand      # (out of range is of the stand: counted from it, whatever item)
-                by[args.get("item")] = by.get(args.get("item"), 0) * same + 1
-                rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": by[args.get("item")], "tries_by": by,
-                         "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}), **({"stand": stand} if code == "out_of_range" else {})}
+                by, sb, item = tries_by(was), stand_by(was), args.get("item")   #  ...but each item's tries stay, #275: two refused in turn
+                same = code != "out_of_range" or sb.get(item) == stand    # reach REFUSED) (out of range is of the stand: counted from
+                by[item] = by.get(item, 0) * same + 1                     #  it, each item from its own, #281)
+                sb = {i: v for i, v in sb.items() if i != item} | ({item: stand} if code == "out_of_range" else {})
+                rf[k] = {"item": item, "n": old.get("n", 0) + 1, "tries": by[item], "tries_by": by,
+                         "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}),
+                         **({"stand": stand} if code == "out_of_range" else {}), **({"stand_by": sb} if sb else {})}
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles)."""
         if not ok:
@@ -272,9 +282,10 @@ def refused(social, X, Y, z, dz, stand=None, items=None) -> bool:
     #                                                     see() - sent again and again while they stood, live 12-05, #197)
     for k in ((X, Y, z), *[(X, Y, None)] * (dz <= 0)):
         e = rf.get(k, {})
-        tries = max((n for i, n in tries_by(e).items() if items is None or i in items), default=0)   # (each item's own count, #275)
-        if (tries >= REFUSED or (e.get("held") and (items is None or e.get("item") in items))) and ("stand" not in e or e["stand"] == stand):
-            return True
+        sb = stand_by(e)                                # (each item's own count, #275, and its own stand, #281: a bench out of
+        if any(n >= REFUSED and sb.get(i, stand) == stand for i, n in tries_by(e).items() if items is None or i in items) \
+                or (e.get("held") and (items is None or e.get("item") in items) and sb.get(e.get("item"), stand) == stand):   # range is no
+            return True                                 #  stand of the bed refused there)
     return False
 
 
@@ -282,6 +293,12 @@ def tries_by(e: dict) -> dict:
     """A refusal's tries, item by item (#275): one count per item at a cell, so a bench and a bed refused there in turn
     each reach REFUSED, where one count for the cell started anew at each. (An entry kept from before: its one item's.)"""
     return dict(e["tries_by"]) if "tries_by" in e else {e.get("item"): e.get("tries", 0)} if e else {}
+
+
+def stand_by(e: dict) -> dict:
+    """The stand each item was refused out of range from (#281): its refusal counts from that stand only. (An entry kept
+    from before: its one item's stand.)"""
+    return dict(e["stand_by"]) if "stand_by" in e else {e.get("item"): e["stand"]} if "stand" in e else {}
 
 
 def shut(social, X, Y, z=None) -> bool:
