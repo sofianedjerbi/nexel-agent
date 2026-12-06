@@ -15,13 +15,16 @@ import argparse
 import functools
 import json
 import math
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import srcpath                                  # noqa: E402  (tools/: the script's own folder is sys.path[0])
+srcpath.put_src(str(Path(__file__).resolve().parents[1] / "src"))
+srcpath.say_where()
 
 from nexel_worlds.sim.constants import sec                 # noqa: E402
 from nexel_agent.rl.core import SimEnv                       # noqa: E402
