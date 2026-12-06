@@ -202,6 +202,14 @@ def test_a_refusal_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_sh
     assert places and all(t[-1] == (stand["x"], stand["y"]) for t in places), told
 
 
+def live_game():
+    """The game a live body acts in, as far as its done() reads it: the view its page keeps (rl/stream.py)."""
+    from types import SimpleNamespace
+    from nexel_worlds.server import RULES_TABLE
+    from nexel_agent.rl.stream import View
+    return SimpleNamespace(view=View(RULES_TABLE))
+
+
 def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     """The same in rl/live.py: a place refused after a walk that fell short is kept by the stand planned, not by
     self.me (where the body stood before the walk)."""
@@ -211,6 +219,7 @@ def test_the_live_body_keeps_a_refusal_by_the_planned_stand_too():
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
     b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    b.game = live_game()
     args = {"x": 23, "y": -4, "item": "plank", "z": 1, "_stand": (20, -4)}
     for _ in range(REFUSED):
         b.done("place", args, {"ok": False, "error": "out_of_range", "detail": "(23,-4) is out of reach"})
@@ -431,12 +440,14 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     refused in that pick is not sent, nor what rests on it (a wall three high: the bottom refused "someone is
     standing there")."""
     import asyncio
+    import io
     from nexel_agent.rl.achieve import Ledger
     from nexel_agent.rl.live import LiveBody
     b = LiveBody.__new__(LiveBody)
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
-    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, io.StringIO(), False   # (a log: what is held is listed)
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
+    b.game = live_game()
 
     class Game:
         def __init__(self):
