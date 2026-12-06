@@ -142,7 +142,10 @@ def out(obs, social, dirs=None):
     again, the mine is let go."""
     st = social.__dict__ if social is not None else {}
     if st.get("mine_from") is None:
-        return None
+        if not (obs["self"].get("in_cave") and st.get("sky_at") and obs["self"].get("z", 0) < st["sky_at"][2]):
+            return None                                                           # (under a roof on the level is no descent)
+        st["mine_from"], st["mine_top"] = st["sky_at"][:2], st["sky_at"][2]   # (down a cave of no mine of its own - a fall, a lake's
+        #   bottom, a hole: the last spot it stood under the sky is the way out, seed 2013 sank to -16 with none)
     me, (fx, fy), tick = obs["self"], st["mine_from"], obs.get("tick", 0)
     h = me.get("z", 0)
     if not me.get("in_cave") and (h >= st.get("mine_top", 0) or me.get("swimming")):   # (out, as high as it began: the mask asks too,
