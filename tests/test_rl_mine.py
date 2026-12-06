@@ -488,3 +488,40 @@ def test_in_a_cave_with_every_way_a_hop_the_way_up_is_a_step_not_a_jump_again():
             s.achieved("jump", {"dir": d}, True, 1, 0.0, code="hopped", stand=stand)
     r = out(obs, s)
     assert r is not None and r[0] != "jump", r
+
+
+def test_down_a_cave_it_fell_into_the_last_spot_under_the_sky_is_the_way_out():
+    """#267 (seed 2013): swimming, then sunk to a cave at -16 with no mine of its own, out() had no way up. The last
+    spot it stood on dry land under the sky is remembered (seen) and out() walks back to it; under the sky, none."""
+    from nexel_agent.rl.mine import out
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    s.see(obs)
+    assert s.sky_at == (me["x"], me["y"], me.get("z", 0))
+    me.update(in_cave=True, over_head=False, swimming=False, z=-16, x=me["x"] + 5)
+    s.see(obs)
+    assert s.sky_at[2] != -16 and s.__dict__.get("mine_from") is None            # (a cave is not a spot under the sky)
+    r = out(obs, s)
+    assert r == ("move_to", {"x": s.sky_at[0], "y": s.sky_at[1]}), r
+    me.update(in_cave=False, z=s.sky_at[2])
+    s.mine_from = None
+    assert out(obs, s) is None                                                    # (under the sky: no way out wanted)
+
+
+def test_out_of_a_cave_it_fell_into_onto_lower_land_the_way_out_is_let_go_and_the_planner_is_told_a_cave():
+    """#284 review: out() took the sky spot as mine_top, so coming out under the sky on land lower than it (fell from a
+    hill top, respawned lower) left 'as high as it began' false: it walked back up. Out under the sky: let go."""
+    from nexel_agent.rl.mine import out, told
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    s.sky_at = (me["x"] + 3, me["y"], 5)
+    me.update(in_cave=True, over_head=False, swimming=False, z=-16)
+    assert out(obs, s) is not None and s.mine_sky
+    assert "down a cave" in told(obs, s) and "21 under where you last stood under the sky" in told(obs, s)
+    me.update(in_cave=False, z=2)                                                  # (out on land lower than the spot)
+    assert out(obs, s) is None
+    assert s.__dict__.get("mine_from") is None and "mine_sky" not in s.__dict__
