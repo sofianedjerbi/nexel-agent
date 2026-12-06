@@ -663,6 +663,14 @@ def test_where_to_build_and_a_new_home_are_the_planners_levers(tmp_path):
     assert m.social.site == 2                                         # (another goal leaves it be)
 
 
+def live_game():
+    """The game a live body acts in, as far as its done() reads it: the view its page keeps (rl/stream.py)."""
+    from nexel_worlds.server import RULES_TABLE
+    from nexel_agent.rl.stream import View
+    from types import SimpleNamespace
+    return SimpleNamespace(view=View(RULES_TABLE))
+
+
 def test_an_act_the_game_refuses_is_logged_with_its_words():
     """#198: live, the log keeps each refused act and the game's own words for it, not only a count by code."""
     from collections import Counter
@@ -671,7 +679,7 @@ def test_an_act_the_game_refuses_is_logged_with_its_words():
     body = SimpleNamespace(results=[], refused=[], log=True, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
                            crafts=set(), obs_entities=[], tick=0, social_done=set(),
                            ledger=SimpleNamespace(result=lambda *a: None),
-                           social=SimpleNamespace(achieved=lambda *a: ()))
+                           social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
     LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"}, 42)
     LiveBody.done(body, "step", {"dir": "N"}, {"ok": True, "result": {}})
     assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall", 42]]
