@@ -20,6 +20,7 @@ from nexel_worlds.sim.hearing import LAND
 
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 from nexel_worlds.sim.bodies import reach_of
+from nexel_worlds.sim.entities import ActionError
 
 from . import chars
 
@@ -223,6 +224,23 @@ class View:
                   if self.block(i, j) != "none" and self.land.land_between(me, i, j, w.stands(i, j))]
         return stands, behind
 
+    def beds(self, x, y, z) -> list:
+        """The beds a sleep from (x, y, z) lies in, [[dx, dy, dz]]: each tile in use reach asked of the game's own choice
+        (sleeping.py bed_at: in reach, not behind the land, a bed upstairs at its floor's height, the land's where it
+        stands) over the land sent (stream_land.py). A bed upstairs is no char of the grid, the land's: #278. None
+        on a game without it (before nexel-worlds#674)."""
+        if self.land is None or not hasattr(self.land, "bed_at"):
+            return []
+        me, n, out = StreamLand.body(x, y, z), int(reach_of("use") + .5), []
+        for j in range(y - n, y + n + 1):
+            for i in range(x - n, x + n + 1):
+                try:
+                    bx, by, bz = self.land.bed_at(me, {"x": i, "y": j})
+                except ActionError:
+                    continue
+                out.append([bx - x, by - y, bz - z])
+        return out
+
     # ------------------------------------------------------------ the view
     def view(self, me_id, self_obs: dict, events=()) -> dict:
         t, R = self.tick, self.r
@@ -273,6 +291,7 @@ class View:
         roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
         built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else chars.height_char(lo) for x in xs) for y in ys]
         stands, behind = self.reached(mx, my, mz, xs, ys)
+        beds = self.beds(mx, my, mz)
         if not t.get("night", True):                     # (a body lies in a bed while the night lasts, and gets up at its end
             self.abed = {k: v for k, v in self.abed.items() if v[2] > t["tick"]}   # with no word: sim/sleeping.py. Not one told
         #                                                  after this tick: the night's first "down" may come before its tick)
@@ -299,6 +318,7 @@ class View:
             **({"built": built} if any(set(b) - {"-"} for b in built) else {}),
             **({"stands": stands} if stands and stands != heights else {}),     # (read where they differ: dz_of)
             **({"behind": behind} if behind else {}),
+            **({"beds": beds} if beds else {}),                  # (where its sleep lies, the game's choice: bed_at)
             **({"beds_taken": taken} if taken else {}),      # (someone else lies in it: the game's sleep is refused, bed_taken)
             "legend": {c: chars.LEGEND[c] for c in sorted(used) if c in chars.LEGEND},
             "entities": ents[:20], "items": items[:15], "signs": signs[:10],
