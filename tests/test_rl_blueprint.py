@@ -300,3 +300,23 @@ def test_a_build_named_no_more_drops_the_drawing_ready_and_its_line(tmp_path):
     assert s.ready == "a round house"
     d.holds(s, False, env.obs, {}, None)
     assert d.ready is None and s.ready is None
+
+
+def test_the_old_words_named_again_before_their_void_drawing_is_back_make_it_the_home_again(tmp_path):
+    """#279's review: words A drawn over the hut, a new home with B (A's drawing void), then A again before it was back:
+    A stayed void, was thrown away at full marks, and A, tried, was never drawn again - the body sited the default hut."""
+    import threading
+    env, s = _hut_begun()
+    go = threading.Event()
+    d = architect.Drafting(lambda msgs: go.wait(60) and f"```{GOOD}```", tmp_path / "plan.json")
+    try:
+        assert not d.holds(s, True, env.obs, {}, "a round house")      # (over the hut)
+        s.home = None
+        d.holds(s, True, env.obs, {}, "a stone tower")
+        assert d.want[0] == "void"
+        assert d.holds(s, True, env.obs, {}, "a round house") and d.want[0] == "first"   # (A again: the home's)
+    finally:
+        go.set()
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and (tmp_path / "plan.json").exists()
