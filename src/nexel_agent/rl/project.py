@@ -33,17 +33,20 @@ def body_mask(mask, struck: bool):
     return mask if mask is None or struck else mask & CALM
 
 
-def played(mask, goal, struck: bool, under: bool):
+def played(mask, goal, struck: bool, under: bool, drawing: bool = False):
     """What the body chooses among as it plays: body_mask, and while a gather or craft goal's skill has a step and
     nothing hits it, its own acts or that skill (live.py replaces any other choice by the skill; a drawn build on hold
     passes goal None). The sim trains on the same (SimEnv played, its goals looking further as the planner's do), so
     the policy PPO improves is the one that plays. It restates live's CALM and forced skill: no rule of its own."""
     m = body_mask(mask, struck)
+    if drawing and m is not None:                            # (a drawing out: no hut of its own, architect.py drawing)
+        m = m & ~BUILDS
     if m is None or under or goal is None or goal.kind not in ("gather", "craft") or not m[PURSUE]:
         return m
     return m & PLAYED
 
 
+BUILDS = np.array([a[0] == "build" for a in ACTIONS])
 OWN_KINDS = ("eat", "sleep", "wear", "pick_up")          # the body's own acts: its choice stands over a goal's skill (a
 OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTIONS])   # meal, sleep, armour, a pile
 #                                                          at its feet, a blow back; never a plain attack, a step, or a

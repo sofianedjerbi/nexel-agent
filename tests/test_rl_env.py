@@ -624,8 +624,10 @@ def test_night_is_what_the_game_says_when_it_says_it():
     assert env.obs.get("night") == sim.is_night(), {k: env.obs.get(k) for k in ("tick", "night")}
 
 
-@pytest.mark.parametrize("at,asleep,offered", [((5, 0), False, False), ((5, 0), True, True), ((9, 0), False, True), (None, False, True)])
-def test_sleep_is_not_offered_at_night_with_a_biter_prowling_in_the_bed_it_wakes_at(at, asleep, offered):
+@pytest.mark.parametrize("at,asleep,offered,up", [((5, 0), False, False, 0), ((5, 0), True, True, 0), ((9, 0), False, True, 0),
+                                                  (None, False, True, 0), ((8, 8), False, False, 0),     # (Chebyshev 8)
+                                                  ((5, 0), False, False, 4), ((5, 0), False, True, 5)])  # (SEES_HIGH, +1)
+def test_sleep_is_not_offered_at_night_with_a_biter_prowling_in_the_bed_it_wakes_at(at, asleep, offered, up):
     """#264: at night with a creature that bites awake within PROWL_R, the game's sleep only sets where you wake
     ("why": "prowl"), as by day: in the bed it wakes at already, nothing. Asleep, or further off, it lies down."""
     from nexel_worlds.sim.constants import DAY_TICKS
@@ -636,6 +638,8 @@ def test_sleep_is_not_offered_at_night_with_a_biter_prowling_in_the_bed_it_wakes
         c = Creature(10 ** 6, "tusker", a.x + at[0], a.y + at[1], CREATURES["tusker"]["hp"])
         if asleep:
             c.mode = "sleep"
+        if up:
+            c.flying = sim.height(a) + up                                         # (layers over it: wild.py level)
         sim.creatures[c.id] = c
     sim.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)                 # (night, the same day)
     a.spawn = [a.x + 1, a.y]                                                          # (it wakes at that bed already)

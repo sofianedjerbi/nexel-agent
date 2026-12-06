@@ -226,6 +226,13 @@ class Drafting:
         self.last = None                       # the last design: {"grade", "of", "history"} (logged by live.py)
         self.brief_for = brief
 
+    def drawing(self) -> bool:
+        """Is a home's first drawing out? Then the body lays no hut of its own (project.py played): live 12-05 (#270), the body laid
+        57 pieces of the hut while the planner's round house was drawn, then the drawing came back at full marks, the
+        home was sited anew for its shape, and the pack's wood was spent on a home given up. A part drawn beside a
+        home that stands keeps the home: it is no reason to wait."""
+        return self.task is not None and not self.task.done() and self.want is not None and self.want[0] == "first"
+
     def holds(self, social, building: bool, obs, stats=None, words=None) -> bool:
         """True while the body is to wait for a drawing; the plan set on social once it is decided (and the design
         told in `stats`, the run's, as "draft")."""
