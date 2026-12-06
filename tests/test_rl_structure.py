@@ -415,7 +415,7 @@ def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     assert not d.holds(social, False, obs)                                           # (the mind moved on: kept)
     assert social.home == home and social.ready == "a round house with a domed roof" and not (tmp_path / "plan.json").exists()
     social.home = None                                                               # (a new home: goal build, new_home)
-    d.holds(social, False, obs)
+    d.holds(social, False, obs, None, "a round house with a domed roof")
     assert json.loads((tmp_path / "plan.json").read_text())["spec"]["shape"] == "round" and social.plan is not None
 
 

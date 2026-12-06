@@ -209,3 +209,56 @@ def test_words_drawn_over_a_hut_begun_leave_it_standing_and_the_drawing_ready_fo
     d.holds(s, True, env.obs, stats, words)
     assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and not s.ready and d.ready is None
     assert json.loads((tmp_path / "plan.json").read_text())["grade"] == stats["draft"]["grade"]
+
+
+def _hut_begun():
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.core import SimEnv
+    from rl_kit import idx
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for _ in range(10):
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    return env, s
+
+
+def test_a_drawing_ready_is_taken_only_for_its_own_words_else_the_new_words_are_drawn(tmp_path):
+    """#273's review: a new home with other words (or none) took the drawing ready for the old ones, and the new words
+    were never drawn. Ready is for its own words; a new home with others drops it and draws them, as a first home."""
+    env, s = _hut_begun()
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    d.holds(s, True, env.obs, {}, "a round house")
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.ready == "a round house"
+    s.home = None                                                       # (new_home, with other words)
+    assert d.holds(s, True, env.obs, {}, "a stone tower") and d.drawing()   # (drawn as the first home: held, masked)
+    assert s.ready is None and d.ready is None and d.want[1] == "a stone tower"
+    d.task.result()
+
+
+def test_a_new_home_while_its_words_are_drawn_over_the_hut_makes_that_drawing_the_home(tmp_path):
+    """#273's review: new_home while the words were drawn over the hut: the body sited a hut at once and the drawing,
+    back, was only told again (its words spent). Now that drawing is the new home's: held and masked till it is back,
+    then the plan."""
+    import threading
+    env, s = _hut_begun()
+    go = threading.Event()
+    d = architect.Drafting(lambda msgs: go.wait() and f"```{GOOD}```", tmp_path / "plan.json")
+    assert not d.holds(s, True, env.obs, {}, "a round house") and not d.drawing()   # (over the hut: it goes on)
+    s.home = None                                                       # (new_home while it is drawn)
+    try:
+        assert d.holds(s, True, env.obs, {}, "a round house") and d.drawing()
+    finally:
+        go.set()
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and s.home is None and not getattr(s, "ready", None)

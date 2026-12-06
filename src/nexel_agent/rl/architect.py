@@ -239,10 +239,15 @@ class Drafting:
         """True while the body is to wait for a drawing; the plan set on social once it is decided (and the design
         told in `stats`, the run's, as "draft")."""
         import concurrent.futures
-        if self.ready and getattr(social, "home", None) is None:     # (a new home to site: the drawing ready is it)
-            self._keep(social, self.ready)
+        if self.ready and getattr(social, "home", None) is None:     # (a new home to site: the drawing ready is it,
+            if words == getattr(social, "ready", None):              # for the words it was drawn for; other words, or
+                self._keep(social, self.ready)                       # none: dropped, those are drawn)
+            else:
+                self.ready = social.ready = None
         if self.kept and getattr(social, "plan", None) is None:
             social.plan = plan_from(self.kept)
+        if self.task is not None and self.want[0] == "over" and getattr(social, "home", None) is None:
+            self.want = ("first", *self.want[1:])  # (a new home while its words are drawn: that drawing is the home)
         if self.task is not None:              # (a drawing comes back whether the mind still builds or not: kept
             if not self.task.done():           # for when it builds again; drawn over a hut begun, the hut goes on)
                 return building and self.want[0] != "over"
