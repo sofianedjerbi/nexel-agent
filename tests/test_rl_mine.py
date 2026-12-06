@@ -401,3 +401,90 @@ def test_a_bench_the_game_refused_in_front_is_masked_not_a_block():
         env.social.achieved("place", {"dir": facing, "item": "workbench"}, False, t, 0.0, code="bad_target", why="no ground", stand=stand)
     m = legal(obs, facing, env.social)
     assert not m[row["workbench"]] and m[row["dirt"]]
+
+
+def test_a_tunnel_cell_the_game_refused_is_not_dug_again():
+    """#263: a lake's bottom, 'as deep as it goes': the tunnel's dig, refused REFUSED times, was asked again 1100 times
+    (seed 2013). Every height of the cell refused, the tunnel does not dig it."""
+    from nexel_agent.rl.mine import SIDES, mine
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    obs["ores"] = []
+    s, me = env.social, obs["self"]
+    me["inventory"] = {**me.get("inventory", {}), "pickaxe": 1}
+    h = me.get("z", 0)
+    first = mine(obs, "copper_ore", s, SIDES)
+    assert first[0] == "dig", first
+    X, Y = first[1]["x"], first[1]["y"]
+    for z in (h, h + 1, h + 2):
+        s.__dict__.setdefault("refused", {})[(X, Y, z)] = {"item": "dig", "with": "pickaxe", "n": REFUSED, "tries": REFUSED, "why": "deepest", "at": 0}
+    again = mine(obs, "copper_ore", s, SIDES)
+    assert not (again[0] == "dig" and (again[1].get("x"), again[1].get("y")) == (X, Y)), again
+
+
+def test_a_dig_that_went_drops_its_refusal():
+    """#263: a cell the game would not dig ('enclosed') can open once a cell beside it is dug: a dig that went is no
+    longer refused."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    s = env.social
+    s.__dict__.setdefault("refused", {})[(3, 4, -2)] = {"item": "dig", "with": "pickaxe", "n": 3, "tries": 3, "why": "enclosed", "at": 0}
+    s.achieved("dig", {"dir": "E", "x": 3, "y": 4, "z": -2}, True, 1, 0.0, cell=[3, 4, -2])
+    assert (3, 4, -2) not in s.__dict__["refused"]
+
+
+def test_a_jump_that_only_hops_is_kept_by_its_tile_and_the_mine_is_let_go_under_the_sky_once_every_way_is():
+    """#267 (seed 2019): out of its mine on the level, no step to climb, the jump the way up hopped on the spot (the
+    game's `hopped`, ok, no move) 2500 times. A hop is kept by its tile and height (not a blocked step); every way a
+    hop, under the sky, the mine is let go; underground (a cave's walls) it is not: it digs up."""
+    from nexel_agent.rl.mine import SIDES, out
+    from nexel_agent.rl.social import REFUSED, hopped, shut
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    me["in_cave"], me["swimming"], me["over_head"] = True, False, False
+    h = me.get("z", 0)
+    s.mine_from, s.mine_top = (me["x"] + 100, me["y"]), h + 1     # (began on a rise, far: it is on the ground, below it)
+    stand = (me["x"], me["y"])
+    for _ in range(REFUSED):
+        for d in SIDES:
+            s.achieved("jump", {"dir": d}, True, 1, 0.0, code="hopped", stand=stand)
+    assert hopped(s, me["x"] + 1, me["y"], h) and not shut(s, me["x"] + 1, me["y"], h)
+    assert out(obs, s) is not None and s.__dict__.get("mine_from") is not None      # (underground: kept)
+    me["in_cave"] = False
+    assert out(obs, s) is None and s.__dict__.get("mine_from") is None
+
+
+def test_a_jump_that_hopped_reaches_the_social_memory_as_a_hop_from_the_sim():
+    """core.py turns the result's `hopped` into the code the memory keeps as a hop (live.py does as well)."""
+    from nexel_agent.rl.actions import ACTIONS, STEP
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    x, y = env.a.x, env.a.y
+    for d in STEP:
+        env.step(ACTIONS.index(("jump", d, None)))
+        if env.running[1].result.get("hopped"):
+            assert (x + STEP[d][0], y + STEP[d][1], "hop") in env.social.refused
+            return
+    raise AssertionError("no jump hopped on level ground")
+
+
+def test_in_a_cave_with_every_way_a_hop_the_way_up_is_a_step_not_a_jump_again():
+    """Review of #272: every way a hop, underground, out() fell back to a jump on the level, a loop; it steps."""
+    from nexel_agent.rl.mine import SIDES, out
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    s, me = env.social, obs["self"]
+    me["in_cave"], me["swimming"], me["over_head"] = True, False, False
+    s.mine_from, s.mine_top = (me["x"] + 100, me["y"]), me.get("z", 0) + 1
+    stand = (me["x"], me["y"])
+    for _ in range(REFUSED):
+        for d in SIDES:
+            s.achieved("jump", {"dir": d}, True, 1, 0.0, code="hopped", stand=stand)
+    r = out(obs, s)
+    assert r is not None and r[0] != "jump", r

@@ -198,22 +198,32 @@ class SocialMemory:
             stands = {**old.get("stands", {}), tuple(stand): old.get("stands", {}).get(tuple(stand), 0) + 1}   # site.let_go (TRIES)
             rf[k] = {"item": "dig up" if up else tool, "with": args.get("with"), "n": old.get("n", 0) + 1, "why": str(why)[:80], "at": tick, "stands": stands}   # and told by
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
-        if tool == "dig" and not ok and why and code == "cannot_dig" and {"x", "y", "z"} <= args.keys():   # (a cell the game will not
-            k, rf = (args["x"], args["y"], args["z"]), self.__dict__.setdefault("refused", {})            # dig - an ore under the
+        dug = (args["x"], args["y"], args["z"]) if {"x", "y", "z"} <= args.keys() else (          # (a dig by a direction at a
+            (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], args["z"]) if stand and "z" in args and args.get("dir") in STEP else None)   # height: that cell)
+        if tool == "dig" and not ok and why and code == "cannot_dig" and dug:   # (a cell the game will not
+            k, rf = dug, self.__dict__.setdefault("refused", {})            # dig - an ore under the
             old = rf.get(k, {}) if rf.get(k, {}).get("item") == "dig" else {}                              # water's bottom, seed 2003:
             rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": old.get("tries", 0) + 1,   # 3390 digs)
                      "why": str(why)[:80], "at": tick}                                                    # mine.py goes on to another
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
             if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
-        if tool in ("step", "jump") and stand and args.get("dir") in STEP and code == "blocked":   # (a step or jump the game says a
+        if tool == "jump" and stand and args.get("dir") in STEP and code == "hopped":   # (a jump that only hopped: no step ahead - level
+            k, rf = (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], "hop"), self.__dict__.setdefault("refused", {})
+            rf[k] = {"item": "jump", "n": rf.get(k, {}).get("n", 0) + 1, "tries": rf.get(k, {}).get("tries", 0) + 1,   # ground, water
+                     "why": "a hop on the spot", "at": tick, "z": self.__dict__.get("seen_z")}                          # or air: read by mine.out
+        elif tool in ("step", "jump") and stand and args.get("dir") in STEP and code == "blocked":   # (a step or jump the game says a
             k, rf = (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], "blocked"), self.__dict__.setdefault("refused", {})
             rf[k] = {"item": tool, "n": rf.get(k, {}).get("n", 0) + 1, "tries": rf.get(k, {}).get("tries", 0) + 1,   # tree or rock
                      "why": str(why)[:80], "at": tick, "code": code, "z": self.__dict__.get("seen_z")}   # is in the way: 3159 jumps at one tree, seed 2008; a way
             #   shut at one height is not at another (a bench on the land, a tunnel nine layers down)
         elif tool in ("step", "jump") and ok and stand and args.get("dir") in STEP:     # (it went: the way is open)
-            self.__dict__.setdefault("refused", {}).pop((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], "blocked"), None)
+            for w in ("blocked", "hop"):
+                self.__dict__.setdefault("refused", {}).pop((stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], w), None)
         elif tool == "dig" and ok and cell:                                             # (a cell dug: the way through it is open)
-            self.__dict__.setdefault("refused", {}).pop((cell[0], cell[1], "blocked"), None)
+            rf = self.__dict__.setdefault("refused", {})
+            rf.pop((cell[0], cell[1], "blocked"), None)
+            if len(cell) >= 3 and rf.get(k := tuple(cell[:3]), {}).get("item") == "dig":
+                del rf[k]                       # (a cell the game would not dig, 'enclosed', can open once one beside it is dug, #263)
         if tool == "place" and at:                          # (what the game refused where, and why, in its words: the
             k, rf = (*at, args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
@@ -265,6 +275,13 @@ def shut(social, X, Y, z=None) -> bool:
     """Has the game said REFUSED times that a step or jump onto this tile is blocked (a tree on it), at this height?
     Cleared once it went there, or dug it."""
     e = getattr(social, "refused", {}).get((X, Y, "blocked"), {})
+    return e.get("tries", 0) >= REFUSED and (z is None or e.get("z") in (None, z))
+
+
+def hopped(social, X, Y, z=None) -> bool:
+    """Has a jump toward this tile only hopped REFUSED times (no step there to climb), at this height? Cleared once a
+    jump or step went there."""
+    e = getattr(social, "refused", {}).get((X, Y, "hop"), {})
     return e.get("tries", 0) >= REFUSED and (z is None or e.get("z") in (None, z))
 
 

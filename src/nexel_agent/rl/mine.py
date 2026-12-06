@@ -13,7 +13,7 @@ What it knows of the cells it dug is the game's answer (social.up_laid "dug", rl
 from nexel_worlds.ores import ORE_OF, TOOLS
 from nexel_worlds.tiles import BLOCKS
 from . import chars
-from .social import refused
+from .social import hopped, refused, shut
 
 SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}   # (a tree, a rock on the tile's top: the game
 #   stops a body under it too, at any depth - nexel-worlds#450: the tunnel and the way up turn from it)
@@ -41,7 +41,6 @@ def _clear(obs, me, dirs, d, social=None, tunnel=False) -> str:
     stone it has not dug at its head's height before any it has (between two trees over its tunnel it went back and
     forth in it, 2861 decisions - seed 7)."""
     from .site import _at, level_at
-    from .social import shut
     ways = [d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]]]
     ways = [w for w in ways if not shut(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], me.get("z"))] or ways   # (not where the game said a step is blocked: a bench it set in its tunnel)
     clear = [w for w in ways if _at(obs, "grid", me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in SOLID_CH
@@ -126,8 +125,8 @@ def mine(obs, item, social, dirs, pick_step=None):
     down = h > (o["z"] if o is not None else max(min(ORE_OF[item].top, top) - UNDER - deeper, top - DEEPEST - 8 * (social.__dict__.get("mine_turns", 0) // 4),   # coal lay
                                                   ORE_OF[item].bottom))   # at -9 to -13; no deeper than DEEPEST under where it began)
     for z in (h + 2, h + 1, h) if down else (h + 2, h + 1):
-        if not _open(obs, social, X, Y, z, tick):
-            return "dig", {"dir": d, "z": z, "x": X, "y": Y, "with": pick}
+        if not _open(obs, social, X, Y, z, tick) and not refused(social, X, Y, z, 1):   # (nor what the game refused: a lake's
+            return "dig", {"dir": d, "z": z, "x": X, "y": Y, "with": pick}              # bottom, 'as deep as it goes', #263)
     return "step", {"dir": d}
 
 
@@ -152,6 +151,10 @@ def out(obs, social, dirs=None):
             st.pop(k, None)
         return None
     from .site import no_way
+    if not me.get("in_cave") and all(hopped(social, me["x"] + dx, me["y"] + dy, h) for dx, dy in (dirs or SIDES).values()):   # (the game refused every way
+        for k in ("mine_from", "mine_top", "mine_dir", "mine_turns", "mine_up"):                    # up from here - a hop on the
+            st.pop(k, None)                                                                          # level, seed 2019, 2500: it is let go)
+        return None
     if abs(me["x"] - fx) + abs(me["y"] - fy) <= WALK and (fx, fy) not in no_way(social):
         return "move_to", {"x": fx, "y": fy}
     dirs = dirs or SIDES
@@ -160,6 +163,8 @@ def out(obs, social, dirs=None):
     if not rise(d):                   # (a step cut where the stone is: along its own tunnel it only walked to and fro
         d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])  # under
                   if _clear(obs, me, dirs, w, social) == w and rise(w)), d)       # the trees over it, 27 down - copper)
+    d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])    # (not a way a jump only
+              if _clear(obs, me, dirs, w, social) == w and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), d)           # hopped on: no step there, 2019)
     st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
@@ -170,7 +175,7 @@ def out(obs, social, dirs=None):
         return None if (me["x"], me["y"]) in let_go(social, me) else ("dig", {"dir": "up", **w})   # times from here: none, no jump
     if not _open(obs, social, X, Y, h + 2, tick):
         return "dig", {"dir": d, "z": h + 2, "x": X, "y": Y, **w}
-    return ("step" if _known_open(obs, social, X, Y, h + 1) else "jump"), {"dir": d}   # (a step only where it is
+    return ("step" if _known_open(obs, social, X, Y, h + 1) or hopped(social, X, Y, h) else "jump"), {"dir": d}   # (a step only where it is
     #   known open: the tries are a dig's, and none is dug there - seed 306 stepped into the stone 300 times)
 
 

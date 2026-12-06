@@ -190,7 +190,7 @@ def shut_in(obs, social):
     from .build import CLEARABLE, DOOR_CH, own
     from .site import noted, way_out
     keep = own(social) if getattr(social, "home", None) else set()
-    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH))
+    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
 
 
 def built(obs, social):

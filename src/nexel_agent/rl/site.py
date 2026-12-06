@@ -297,12 +297,13 @@ def noted(social, out):
     return out
 
 
-def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passable=frozenset()):
+def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passable=frozenset(), social=None):
     """Walled in - its own wall, a rock, a bush round the open ground it stands on, the pocket closed inside its view
     (the T on seed 7: every walk "no path", 199 times; live trial 12: a hut's stone walls begun before the design came
     and the garden's fence laid across their open side, 50 minutes of walks to stands outside) - a dig through what
     is not the home's, the nearest way out, walked to inside the pocket; None when the ground it stands on goes on
     out of view. A door or a gate is a way through (`passable`)."""
+    from .social import refused
     me, grid = obs["self"], obs.get("grid") or []
     if not grid:
         return None
@@ -320,7 +321,8 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
                 pocket.add(q)
                 todo.append(q)
     rim = sorted(((p, q) for p in pocket for q in ((p[0] + dx, p[1] + dy) for dx, dy in dirs.values())
-                  if q not in pocket and (q not in keep or _at(obs, "grid", *q) in clearable)),   # (a tree on its own
+                  if q not in pocket and (q not in keep or _at(obs, "grid", *q) in clearable)   # (a tree on its own
+                  and not (social is not None and refused(social, *q, lv(q), 1))),   # (nor what the game refused to dig: water's bottom, #263)
                  key=lambda pq: (abs(pq[0][0] - here[0]) + abs(pq[0][1] - here[1]), pq))   # ground: cleared anyway -
     if not rim:                                              # the round home on seed 203: its walls, two trees round it)
         return None
@@ -328,7 +330,8 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
     if (sx, sy) != here:
         return "move_to", {"x": sx, "y": sy}
     d = next(k for k, v in dirs.items() if v == (qx - sx, qy - sy))
-    top = {"z": lv((qx, qy))} if lv((qx, qy)) > lv(here) + 1 else {}     # (a wall of blocks: its top one first)
+    top = {"z": lv((qx, qy))}                                # (a wall of blocks: its top one first; the height always, so the
+    #   game's refusal of the cell is kept by it, #263)
     return "dig", {"dir": d, **top, **({"with": w} if (w := tool_for(obs, d)) else {})}
 
 
