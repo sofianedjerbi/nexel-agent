@@ -69,17 +69,12 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
 
 
 def in_reach(obs) -> dict | None:
-    """Where the nearest bed the game reaches is, as its x, y: within its use reach as the game counts it, the height
-    between counted (actions.within; a bed on a cliff beside it, 7 layers up, was offered and refused: #244), and not
-    behind the land (actions.reached: one over a tunnel's roof, or in a cave under the land, was refused: #250), and no
-    one else lying in it (the view's beds_taken: the game refuses it, bed_taken, #278). Its sleep
-    takes a bed in reach that way (sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
-    from . import actions                        # (actions sends the sleep this finds: imported when asked)
-    me, vr, n = obs["self"], len(obs["grid"]) // 2, int(reach_of("use") + .5)
-    at = []
-    for dy in range(-n, n + 1):
-        for dx in range(-n, n + 1):
-            e = {"dx": dx, "dy": dy}
-            if obs["grid"][vr + dy][vr + dx] in BED_CH and actions.reached(obs, e, "use") and [dx, dy] not in obs.get("beds_taken", ()):
-                at.append((dx * dx + dy * dy + (actions.dz_of(obs, e) * LAYER) ** 2, dx, dy))
+    """Where the nearest bed its sleep lies in is, as its x, y: the view's beds, the game's own choice of each tile in
+    reach (sleeping.py bed_at over the land sent: in reach as the game counts it, the height between too, #244; not
+    behind the land, #250; a bed upstairs at its floor's height, which the grid, the land's, never shows, #278), and no
+    one else lying in it (the view's beds_taken: the game refuses it, bed_taken, #278). Its sleep takes a bed in reach
+    that way (sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
+    me = obs["self"]
+    at = [(dx * dx + dy * dy + (dz * LAYER) ** 2, dx, dy) for dx, dy, dz in obs.get("beds", ())
+          if [dx, dy] not in obs.get("beds_taken", ())]
     return {"x": me["x"] + min(at)[1], "y": me["y"] + min(at)[2]} if at else None
