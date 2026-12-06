@@ -22,8 +22,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-if not os.environ.get("PYTHONPATH"):   # (a PYTHONPATH the caller set wins: it is how another checkout's src is tried)
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import srcpath                                  # noqa: E402  (tools/: the script's own folder is sys.path[0])
+srcpath.put_src(str(Path(__file__).resolve().parents[1] / "src"))
+srcpath.say_where()
 
 from nexel_worlds.sim.constants import sec                 # noqa: E402
 from nexel_agent.rl.core import SimEnv                       # noqa: E402

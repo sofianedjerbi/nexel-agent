@@ -16,8 +16,9 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-if not os.environ.get("PYTHONPATH"):   # (a PYTHONPATH the caller set wins: it is how another checkout's src is tried)
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import srcpath                                  # noqa: E402  (tools/: the script's own folder is sys.path[0])
+srcpath.put_src(str(Path(__file__).resolve().parents[1] / "src"))
+srcpath.say_where()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 
 from nexel_agent.rl.build import laid_by, plan_of            # noqa: E402
