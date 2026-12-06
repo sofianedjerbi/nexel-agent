@@ -98,7 +98,7 @@ def mine(obs, item, social, dirs, pick_step=None):
         return pick_step() if callable(pick_step) else pick_step
     h = me.get("z", 0)
     o = next((o for o in obs.get("ores") or [] if o.get("ore") == item and o["z"] <= h + 2
-              and not refused(social, me["x"] + o["dx"], me["y"] + o["dy"], o["z"], 1)), None)   # (the nearest seen,
+              and not refused(social, me["x"] + o["dx"], me["y"] + o["dy"], o["z"], 1, items=("dig",))), None)   # (the nearest seen,
     #   the game's order, not over its head's height: no climb lands under it - seed 209 stepped to and fro under one)
     if o is not None:
         dx, dy, z = o["dx"], o["dy"], o["z"]
@@ -125,7 +125,7 @@ def mine(obs, item, social, dirs, pick_step=None):
     down = h > (o["z"] if o is not None else max(min(ORE_OF[item].top, top) - UNDER - deeper, top - DEEPEST - 8 * (social.__dict__.get("mine_turns", 0) // 4),   # coal lay
                                                   ORE_OF[item].bottom))   # at -9 to -13; no deeper than DEEPEST under where it began)
     for z in (h + 2, h + 1, h) if down else (h + 2, h + 1):
-        if not _open(obs, social, X, Y, z, tick) and not refused(social, X, Y, z, 1):   # (nor what the game refused: a lake's
+        if not _open(obs, social, X, Y, z, tick) and not refused(social, X, Y, z, 1, items=("dig",)):   # (nor what the game refused: a lake's
             return "dig", {"dir": d, "z": z, "x": X, "y": Y, "with": pick}              # bottom, 'as deep as it goes', #263)
     return "step", {"dir": d}
 
