@@ -244,7 +244,7 @@ def test_who_began_a_fight_is_a_block_after_every_input_r73_reads_and_r73_acts_a
     """#298: the body's input says, per nearest being, that they struck the incident's first blow (a blow back at them
     is defence, not a feud it began). A block after the 728 inputs models/rook.npz (r73) reads, its last actions where
     they were: the shipped policy sees none of it and chooses as before."""
-    from nexel_agent.rl.encode import ACTIONS_V4, ACTIONS_V5, BEGAN, ITEMS_V2, V4, V5, encode
+    from nexel_agent.rl.encode import ACTIONS_V4, ACTIONS_V5, BEGAN, V5, encode
     from nexel_agent.rl.npolicy import NumpyPolicy
     from pathlib import Path
     pol = NumpyPolicy(str(Path(__file__).resolve().parents[1] / "models" / "rook.npz"))
@@ -253,10 +253,14 @@ def test_who_began_a_fight_is_a_block_after_every_input_r73_reads_and_r73_acts_a
     obs = {"tick": 0, "grid": ["." * SIDE] * SIDE, "self": {"hp": 20, "hunger": 20, "inventory": {"wood": 1}}}
     for last in (ACTIONS_V4, ACTIONS_V5 - 1):
         a, b = encode(obs, last_action=last)["vec"], encode(obs, last_action=last, began=[1.0, 0.0, 1.0])["vec"]
-        assert np.array_equal(a[:V5], b[:V5]) and a[V4 + len(ITEMS_V2) + last - ACTIONS_V4] == 1
+        assert np.array_equal(a[:V5], b[:V5]) and a[{200: 688, 239: 727}[last]] == 1   # (r73's slots, pinned)
         assert list(b[V5:V5 + BEGAN]) == [1.0, 0.0, 1.0] and not a[V5:].any()
     enc = {**o, "vec": encode(obs, began=[1.0, 1.0, 1.0])["vec"]}
     assert np.allclose(pol.logits(enc), pol.logits({**o, "vec": encode(obs)["vec"]}))
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)   # (the sim's encoding carries the body's flags)
+    env.reset(5)
+    env.social.began_flags = lambda obs, n: [0.0, 1.0, 0.0]
+    assert list(env.encoded()["vec"][V5:V5 + BEGAN]) == [0.0, 1.0, 0.0]
 
 
 def test_the_home_is_dug_by_the_builder_only():

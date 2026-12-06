@@ -294,6 +294,14 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     assert theirs.people_flags(o, 3)[:2] == [1.0, 1.0] and theirs.began_flags(o, 3) == [1.0, 0.0, 0.0]
     o = seen(theirs, 110 + HIT_S + 1)                        # (the incident over: no one began one on now)
     assert theirs.began_flags(o, 3) == [0.0, 0.0, 0.0]
+    killed = SocialMemory("Rook", ())                        # she began it, it killed her; back, struck by it at once
+    seen(killed, 100, blow("Mira", "Rook", 100))
+    seen(killed, 106, blow("Rook", "Mira", 106), {"type": "death", "name": "Mira", "tick": 106})
+    assert killed.began_flags(seen(killed, 108), 3) == [0.0, 0.0, 0.0]
+    o = seen(killed, 110, blow("Rook", "Mira", 110))         # (a new incident: it began this one - live trial 8)
+    assert killed.began_flags(o, 3) == [0.0, 0.0, 0.0] and killed.began["Mira"] == "Rook"
+    o = seen(killed, 112, blow("Mira", "Rook", 112))
+    assert killed.began_flags(o, 3) == [0.0, 0.0, 0.0]
 
     now = Now("Rook")
     hit = lambda by, to, t: now.outcome(Attack(by, to, 1, by_kind="agent", target_kind="agent"), t)   # noqa: E731
@@ -306,3 +314,8 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     hit("Mira", "Rook", 60.0)                                # (a new incident, later: she began this one)
     assert rec.get("they struck first") == 1 and rec.get("you struck first") == 1, rec
     assert "you struck first" in now.person("Mira") and "they struck first" in now.person("Mira")
+    from nexel_agent.rl.facts import Death
+    hit("Rook", "Mira", 61.0)
+    now.outcome(Death("Mira"), 62.0)                         # (killed, back: its blow at once begins a new incident)
+    hit("Rook", "Mira", 63.0)
+    assert rec.get("you struck first") == 2, rec

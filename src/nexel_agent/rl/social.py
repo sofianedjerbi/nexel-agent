@@ -94,16 +94,18 @@ class SocialMemory:
                     if not self.words_tell and (it := next(iter(named(ev.text, self.items)), None)):
                         self.asked, self.asked_by, self.asked_at = it, who, t     # (the sim's neighbours: their lines are asks)
                 case Attack(by=by, target=tgt) if tgt == self.me and by:
-                    if not self.lately(by, t):                       # (a new incident: they began it)
+                    if not self.lately(by, t) or by not in self.began:   # (a new incident: they began it; in one tick,
+                    #   the game's order of the blows - the order it ran the two acts)
                         self.began[by] = by
                     self.hit_me[by] = t
                     self.last_hit = (by, ev.id, t)                  # (a creature's blow says its id)
                 case Attack(by=by, target=tgt) if by == self.me and tgt:
-                    if not self.lately(tgt, t):                      # (a new incident: it began it)
+                    if not self.lately(tgt, t) or tgt not in self.began:   # (a new incident: it began it)
                         self.began[tgt] = self.me
                     self.i_hit[tgt] = t
                 case Death(name=who) if who and who != self.me:      # (a hitter who fell is dealt with: no blow back
                     self.hit_me.pop(who, None)                       # at them when they come back - live trial 8: Rook
+                    self.began.pop(who, None)                        # (a blow on them come back: a new incident, #298)
                     if self.last_hit[0] == who:                      # killed Mira 5 times, each time she respawned)
                         self.last_hit = (None, None, -10 ** 9)
                 case Drop(name=who) if who and who != self.me:
