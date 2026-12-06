@@ -12,6 +12,7 @@ import argparse
 import math
 import re
 import statistics
+import os
 import sys
 import time
 from pathlib import Path
@@ -19,7 +20,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+import srcpath                                  # noqa: E402  (tools/: the script's own folder is sys.path[0])
+srcpath.put_src(str(ROOT / "src"))
+srcpath.say_where()
 # (torch and the trainer's modules are imported where a body is played: what judges the numbers is plain Python, tested
 # in the game's suite: tests/test_ship_gate.py)
 
