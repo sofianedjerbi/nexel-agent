@@ -264,3 +264,45 @@ def test_beside_a_person_a_level_apart_the_give_goal_walks_to_their_height():
     assert seen["dz"] == env.sim.height(f.a) - env.sim.height(env.a), seen     # (the game says it: nexel-worlds#620)
     cmd = to_command(PURSUE, env.obs, env.facing, env.social, g)
     assert cmd == ("move_to", {"x": x, "y": y, "z": env.sim.height(f.a)}), cmd
+
+
+def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
+    """#298, live: Rook struck Mira (a peaceful visitor) first, she hit back, and its 23 blows back killed her - the
+    body's flags (hit me lately, I hit them lately) are both on in any fight, whoever began it. The body is told, per
+    nearest being, that they struck the incident's first blow; the mind keeps who began each incident."""
+    from nexel_agent.rl.facts import Attack
+    from nexel_agent.rl.now import Now
+    from nexel_agent.rl.social import HIT_S, SocialMemory
+    mira = {"kind": "agent", "name": "Mira", "id": 27, "dx": 2, "dy": 0, "hp": 20}
+    me = {"x": 0, "y": 0, "hp": 20, "hunger": 20, "inventory": {}}
+
+    def blow(by, target, tick):
+        return {"type": "attack", "attacker": by, "target": target, "damage": 1, "tick": tick}
+
+    def seen(s, tick, *evs):
+        obs = {"tick": tick, "self": me, "entities": [mira], "events": list(evs)}
+        s.see(obs)
+        return obs
+
+    mine = SocialMemory("Rook", ())                            # it struck first; she hit back
+    seen(mine, 100, blow("Rook", "Mira", 100))
+    o = seen(mine, 110, blow("Mira", "Rook", 110))
+    assert mine.people_flags(o, 3)[:2] == [1.0, 1.0] and mine.began_flags(o, 3) == [0.0, 0.0, 0.0]
+    theirs = SocialMemory("Rook", ())                          # she struck first; it hit back
+    seen(theirs, 100, blow("Mira", "Rook", 100))
+    o = seen(theirs, 110, blow("Rook", "Mira", 110))
+    assert theirs.people_flags(o, 3)[:2] == [1.0, 1.0] and theirs.began_flags(o, 3) == [1.0, 0.0, 0.0]
+    o = seen(theirs, 110 + HIT_S + 1)                        # (the incident over: no one began one on now)
+    assert theirs.began_flags(o, 3) == [0.0, 0.0, 0.0]
+
+    now = Now("Rook")
+    hit = lambda by, to, t: now.outcome(Attack(by, to, 1, by_kind="agent", target_kind="agent"), t)   # noqa: E731
+    hit("Rook", "Mira", 0.0)
+    for t in (1.0, 2.0, 3.0):                                # (her blows back, its own: the same incident)
+        hit("Mira", "Rook", t)
+        hit("Rook", "Mira", t + 0.5)
+    rec = now.relations["Mira"]["record"]
+    assert rec.get("you struck first") == 1 and "they struck first" not in rec, rec
+    hit("Mira", "Rook", 60.0)                                # (a new incident, later: she began this one)
+    assert rec.get("they struck first") == 1 and rec.get("you struck first") == 1, rec
+    assert "you struck first" in now.person("Mira") and "they struck first" in now.person("Mira")

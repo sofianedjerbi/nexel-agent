@@ -137,6 +137,14 @@ class SocialMemory:
                     float(bool(name) and tick - self.i_hit.get(name, -10 ** 9) <= HIT_S)]
         return out + [0.0] * (2 * n - len(out))
 
+    def began_flags(self, obs: dict, n: int) -> list:
+        """For the n nearest beings: they struck the first blow of the incident still on with me (a person; a blow back
+        at them is defence, not a feud it began - #298)."""
+        tick = obs["tick"]
+        out = [float(e.get("kind") == "agent" and bool(e.get("name")) and self.they_began(e["name"], tick))
+               for e in obs.get("entities", [])[:n]]
+        return out + [0.0] * (n - len(out))
+
     def lately(self, name, tick) -> bool:
         """A blow between it and `name`, either way, HIT_S ago at most: an incident still on."""
         return tick - max(self.hit_me.get(name, -10 ** 9), self.i_hit.get(name, -10 ** 9)) <= HIT_S

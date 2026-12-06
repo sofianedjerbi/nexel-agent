@@ -253,7 +253,7 @@ class LiveBody:
                 hp, deaths = me["hp"], me["deaths"]
                 goal = self.mind.goal if self.mind else None
                 enc = encode(obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(obs), goal,
-                             self.social.people_flags(obs, N_NEAR), self.ledger.done)
+                             self.social.people_flags(obs, N_NEAR), self.ledger.done, self.social.began_flags(obs, N_NEAR))
                 mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
                 hitter = self.social.hitter(obs)
                 under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)

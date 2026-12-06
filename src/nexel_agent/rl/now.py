@@ -8,9 +8,11 @@ import time
 from collections import Counter, deque
 from itertools import groupby
 
+from nexel_worlds.sim.constants import sec
 from .chars import ITEMS
 
 from .bed import thing
+from .social import HIT_S
 from .facts import (HOSTILE, PILE_KINDS, Attack, Craft, Drop, Give, Say, Took, compass, counted, dist, events, ground,
                     handed, most, named, pack, people, plain, told)
 
@@ -81,6 +83,7 @@ class Now:
         self.acts: deque = deque(maxlen=6)
         self.words_tell = False              # live with a words model: it tells which lines are asks (rl/acts.py)
         self.drops: dict = {}                # name: [(t, items)] they let fall lately (a hand-over: facts.handed)
+        self.blows: dict = {}                # name: when a blow last passed between it and them, either way (an incident)
 
     def see(self, obs: dict):
         t, me = time.monotonic(), obs.get("self") or {}
@@ -127,15 +130,24 @@ class Now:
                or f"gave you {item}" in (rel.get("record") or {})]
         return sorted(had, key=self.trust, reverse=True)
 
+    def first_blow(self, name, t: float, words: str):
+        """A blow between it and `name` with none in the HIT_S before: a new incident, kept as who began it (a blow
+        back is defence, not a feud it began - #298)."""
+        if t - self.blows.get(name, -1e9) > HIT_S / sec(1):
+            self.remember(name, words)
+        self.blows[name] = t
+
     def outcome(self, ev, t: float):
         me = self.name
         match ev:
             case Attack(by=a, target=tgt) if tgt == me:
                 if ev.by_person:
+                    self.first_blow(a, t, "they struck first")
                     self.remember(a, "hit you", trust="hit")
                 self.fought = self.fought if ev.by_person else t
             case Attack(by=a, target=tgt) if a == me:
                 if ev.on_person:
+                    self.first_blow(tgt, t, "you struck first")
                     self.remember(tgt, "you hit them")
             case Attack(by=a) if ev.by_person and not ev.on_person and t - self.fought <= WINDOW_S:
                 self.remember(a, "fought a creature that was fighting you", trust="helped")
