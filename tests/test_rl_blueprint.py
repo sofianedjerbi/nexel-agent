@@ -166,3 +166,157 @@ def test_a_design_that_cannot_be_drawn_is_told_why_and_two_of_a_piece_go_down():
 def test_what_is_out_of_reach_is_named():
     j = blueprint.judged(blueprint.render({**DESIGN, "furniture": {**DESIGN["furniture"], "table": [1, 2]}}))
     assert "v2.reachable" in j["failed"] and "not reached on foot from the door" in j["told"]
+
+
+def test_words_drawn_over_a_hut_begun_leave_it_standing_and_the_drawing_ready_for_a_new_home(tmp_path):
+    """#273 (live 12-05, #270): the drawing of the planner's words came back at full marks over a hut the body had laid
+    (57 pieces) and sited the home anew: the hut and its wood were given up, the planner told it had no home. Now the
+    hut stands and goes on (no hold, no mask), the drawing is kept ready and the planner told; it takes it with a new
+    home (goal build, new_home: the home given up), and the drawing is the plan then."""
+    import time
+
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.build import HUT, laid_by, plan_of
+    from nexel_agent.rl.core import SimEnv
+    from nexel_agent.rl.mind import Mind
+    from rl_kit import idx
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for _ in range(10):                                                # (a few of its pieces laid)
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    assert plan_of(s) is HUT and any(laid_by(env.obs, s, HUT)(c) for c in HUT.cells)
+    home, stats, words = s.home, {}, "a round house of stone"
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    assert not d.holds(s, True, env.obs, stats, words) and not d.drawing()   # (drawn: the hut goes on meanwhile)
+    while d.task is not None and not d.task.done():
+        time.sleep(0.01)
+    d.holds(s, True, env.obs, stats, words)
+    assert stats["draft"]["grade"] == stats["draft"]["of"]
+    assert s.home == home and plan_of(s) is HUT and s.ready == words and not (tmp_path / "plan.json").exists()
+    m = Mind("Rook", "", "http://x", None, tmp_path / "memory.json")
+    m.social = s
+    facts = m.facts(env.obs)
+    assert f'The build you described ("{words}") is drawn and ready' in facts and '"new_home": true' in facts, facts
+    s.home = None                                                       # (its call: goal build, new_home - building.py)
+    d.holds(s, True, env.obs, stats, words)
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and not s.ready and d.ready is None
+    assert json.loads((tmp_path / "plan.json").read_text())["grade"] == stats["draft"]["grade"]
+
+
+def _hut_begun():
+    from nexel_agent.rl.actions import built
+    from nexel_agent.rl.core import SimEnv
+    from rl_kit import idx
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, s = env.a, env.social
+    a.inventory.update({"plank": 80, "door": 1, "campfire": 1, "roof": 40, "torch": 4, "chest": 1})
+    s.home = (a.x + 2, a.y + 2)
+    env.obs = look(env.sim, a)
+    for _ in range(10):
+        if built(env.obs, s) is None:
+            break
+        env.step(idx("build"))
+    return env, s
+
+
+def test_a_drawing_ready_is_taken_only_for_its_own_words_else_the_new_words_are_drawn(tmp_path):
+    """#273's review: a new home with other words (or none) took the drawing ready for the old ones, and the new words
+    were never drawn. Ready is for its own words; a new home with others drops it and draws them, as a first home."""
+    env, s = _hut_begun()
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    d.holds(s, True, env.obs, {}, "a round house")
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.ready == "a round house"
+    s.home = None                                                       # (new_home, with other words)
+    assert d.holds(s, True, env.obs, {}, "a stone tower") and d.drawing()   # (drawn as the first home: held, masked)
+    assert s.ready is None and d.ready is None and d.want[1] == "a stone tower"
+    d.task.result()
+
+
+def test_a_new_home_while_its_words_are_drawn_over_the_hut_makes_that_drawing_the_home(tmp_path):
+    """#273's review: new_home while the words were drawn over the hut: the body sited a hut at once and the drawing,
+    back, was only told again (its words spent). Now that drawing is the new home's: held and masked till it is back,
+    then the plan."""
+    import threading
+    env, s = _hut_begun()
+    go = threading.Event()
+    d = architect.Drafting(lambda msgs: go.wait() and f"```{GOOD}```", tmp_path / "plan.json")
+    try:
+        assert not d.holds(s, True, env.obs, {}, "a round house") and not d.drawing()   # (over the hut: it goes on)
+        s.home = None                                                   # (new_home while it is drawn)
+        assert d.holds(s, True, env.obs, {}, "a round house") and d.drawing()
+    finally:
+        go.set()
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and s.home is None and not getattr(s, "ready", None)
+
+
+def test_a_new_home_with_other_words_while_the_old_are_drawn_waits_it_out_then_draws_the_new(tmp_path):
+    """#279's review: new_home with other words (or none) while the old words were drawn over the hut made the old
+    drawing the home, and the new words were never drawn. Now it is for nothing ("void"): waited out (build masked, no
+    hut sited meanwhile), nothing kept, then the new words drawn as the first home."""
+    import threading
+    env, s = _hut_begun()
+    go, asked = threading.Event(), []
+
+    def ask(msgs):
+        asked.append(msgs)
+        return go.wait(60) and f"```{GOOD}```"
+    d = architect.Drafting(ask, tmp_path / "plan.json")
+    try:
+        assert not d.holds(s, True, env.obs, {}, "a round house")      # (over the hut)
+        s.home = None                                                   # (new_home, other words)
+        assert d.holds(s, True, env.obs, {}, "a stone tower") and d.drawing() and d.want[0] == "void"
+    finally:
+        go.set()
+    d.task.result()
+    stats = {}
+    assert not d.holds(s, True, env.obs, stats, "a stone tower")       # (back: logged, nothing kept)
+    assert d.kept is None and d.ready is None and not getattr(s, "ready", None) and stats["draft"]["grade"]
+    assert d.holds(s, True, env.obs, {}, "a stone tower") and d.want[:2] == ("first", "a stone tower") and d.drawing()
+    d.task.result()
+
+
+def test_a_build_named_no_more_drops_the_drawing_ready_and_its_line(tmp_path):
+    """#279's review: words gone ("none"), the facts still told a drawing ready for them."""
+    env, s = _hut_begun()
+    d = architect.Drafting(lambda msgs: f"```{GOOD}```", tmp_path / "plan.json")
+    d.holds(s, True, env.obs, {}, "a round house")
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.ready == "a round house"
+    d.holds(s, False, env.obs, {}, None)
+    assert d.ready is None and s.ready is None
+
+
+def test_the_old_words_named_again_before_their_void_drawing_is_back_make_it_the_home_again(tmp_path):
+    """#279's review: words A drawn over the hut, a new home with B (A's drawing void), then A again before it was back:
+    A stayed void, was thrown away at full marks, and A, tried, was never drawn again - the body sited the default hut."""
+    import threading
+    env, s = _hut_begun()
+    go = threading.Event()
+    d = architect.Drafting(lambda msgs: go.wait(60) and f"```{GOOD}```", tmp_path / "plan.json")
+    try:
+        assert not d.holds(s, True, env.obs, {}, "a round house")      # (over the hut)
+        s.home = None
+        d.holds(s, True, env.obs, {}, "a stone tower")
+        assert d.want[0] == "void"
+        assert d.holds(s, True, env.obs, {}, "a round house") and d.want[0] == "first"   # (A again: the home's)
+    finally:
+        go.set()
+    d.task.result()
+    d.holds(s, True, env.obs, {}, "a round house")
+    assert s.plan.pieces == blueprint.pieces(blueprint.parse(GOOD)) and (tmp_path / "plan.json").exists()
