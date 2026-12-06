@@ -227,8 +227,9 @@ class View:
     def beds(self, x, y, z) -> list:
         """The beds a sleep from (x, y, z) lies in, [[dx, dy, dz]]: each tile in use reach asked of the game's own choice
         (sleeping.py bed_at: in reach, not behind the land, a bed upstairs at its floor's height, the land's where it
-        stands) over the land sent (stream_land.py). A bed upstairs is no char of the grid, the land's: #278."""
-        if self.land is None:
+        stands) over the land sent (stream_land.py). A bed upstairs is no char of the grid, the land's: #278. None
+        on a game without it (before nexel-worlds#674)."""
+        if self.land is None or not hasattr(self.land, "bed_at"):
             return []
         me, n, out = StreamLand.body(x, y, z), int(reach_of("use") + .5), []
         for j in range(y - n, y + n + 1):

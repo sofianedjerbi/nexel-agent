@@ -701,24 +701,30 @@ def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
     assert "beds_taken" not in env.obs and take(), (env.obs.get("beds_taken"), sim.lying)
 
 
-@pytest.mark.parametrize("land_bed", [True, False])
-def test_a_bed_upstairs_is_offered_and_slept_in_where_it_lies(land_bed):
-    """#278: a bed laid on a built floor is no char of the grid (the land's), so the mask never offered it; over a bed
-    of the land it offered that one, under the floor. The view's beds are the game's own choice (sleeping.py bed_at, as
-    nexel-worlds#674 gives it to the land sent): the one upstairs, at its floor's height, and the sleep lies in it."""
+@pytest.mark.parametrize("scene", ["over a land bed", "alone", "beside a land bed under an empty floor"])
+def test_a_bed_upstairs_is_offered_and_slept_in_where_it_lies(scene):
+    """#278: a bed laid on a built floor is no char of the grid (the land's), so the mask never offered it; and a bed of
+    the land under a floor was offered, though the game reaches the floor there, not the bed under it (nexel-worlds#670).
+    The view's beds are the game's own choice (sleeping.py bed_at, as nexel-worlds#674 gives it to the land sent): the
+    one upstairs, at its floor's height, and the sleep lies in it. ("beside...": the land bed is nearer on the map, the
+    one upstairs a tile further: the grid's mask picked the land's, which the game refuses, no_bed.)"""
     from nexel_worlds.sim.constants import DAY_TICKS
     from nexel_agent.rl import bed
     env, sim, a = _beds_on_heights([])
-    x, y, z0 = a.x + 1, a.y, sim.height(a)
-    if land_bed:
+    z0 = sim.height(a)
+    x, y = (a.x + 2, a.y) if scene.startswith("beside") else (a.x + 1, a.y)
+    if scene == "over a land bed":
         sim.world.set(x, y, block="bed")                            # (the land's own bed, under the floor)
+    if scene.startswith("beside"):
+        sim.world.set(a.x + 1, a.y, block="bed")                    # (a land bed nearer, under an empty floor)
+        sim.set_block(a.x + 1, a.y, z0 + 5, "plank")
     sim.set_block(x, y, z0 + 5, "plank", "bed")                     # (a floor, a bed on it)
     sim.set_block(a.x, a.y, z0 + 5, "plank")                        # (and you up on a floor beside it)
     a.z = z0 + 5
     sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
     env.obs = look(sim, a)
-    state = f"beds {env.obs.get('beds')}, me {(a.x, a.y, sim.height(a))}, bed at {(x, y, z0 + 5)}"
-    assert env.obs.get("beds") == [[1, 0, 0]] and bool(env.encoded()["mask"][idx("sleep")]), state
+    state = f"beds {env.obs.get('beds')}, in_reach {bed.in_reach(env.obs)}, me {(a.x, a.y, sim.height(a))}, bed at {(x, y, z0 + 5)}"
+    assert bed.in_reach(env.obs) == {"x": x, "y": y} and bool(env.encoded()["mask"][idx("sleep")]), state
     act = sim.submit(a, "sleep", bed.in_reach(env.obs))
     for _ in range(10):
         if act.result is not None or sim.lying:
