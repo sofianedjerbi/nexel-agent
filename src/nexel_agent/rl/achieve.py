@@ -5,7 +5,6 @@ The ones that need a look at the world each step are in rl/milestones.py."""
 
 import math
 
-from nexel_worlds.sim.core import Simulation
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.tiles import ARMOR, BLOCKS, FOOD, RECIPES
 from .actions import PLACE

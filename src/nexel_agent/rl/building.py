@@ -3,7 +3,6 @@ planner set steered to its end (the body lays it: rl/build.py), how the home sta
 rl/mind.py's Mind (its state: home, social, building, build_end, home_read, tried, ended)."""
 
 from . import home
-from nexel_worlds.tiles import RECIPES
 
 from .facts import counted, needs
 

@@ -1,7 +1,6 @@
 {
   "long_functions": 11,
   "big_files": 3,
-  "unused_imports": 10,
   "dead_defs": 0,
-  "patch_comments": 27
+  "patch_comments": 4
 }

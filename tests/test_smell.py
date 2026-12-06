@@ -30,10 +30,10 @@ def test_the_count_does_not_grow(name):
 
 
 def test_the_counts_see_what_they_are_for():
-    assert smell.PATCH.search("# (it was drawn twice)") and not smell.PATCH.search("# (drawn once, at the feet)")
-    src = "import os, json\nfrom x import a, b\n\ndef f(n: 'Path'):\n    return json.dumps(a)\n"
+    assert not smell.PATCH.search("# (the policy it was trained with)") and smell.PATCH.search("# (no longer sent twice)")
     p = smell.SRC / "m.py"                               # (a module of the package, never written)
-    got = smell.unused_imports(p, ast.parse(src), taken=set())
-    assert [g.rsplit(" ", 1)[1] for g in got] == ["os", "b"], got
+    method = "class K:\n    def g(self):\n" + "        x = 1\n" * (smell.LONG_FN + 1)
+    assert [g.split(" ")[1] for g in smell.long_functions(p, method, ast.parse(method))] == ["K.g"]
+    short = "def f():\n    return 1\n"
     long = "def g():\n" + "    x = 1\n" * (smell.LONG_FN + 1)
-    assert smell.long_functions(p, long, ast.parse(long)) and not smell.long_functions(p, src, ast.parse(src))
+    assert smell.long_functions(p, long, ast.parse(long)) and not smell.long_functions(p, short, ast.parse(short))

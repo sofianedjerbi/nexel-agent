@@ -5,7 +5,6 @@ import asyncio
 import json
 
 from nexel_agent.rl import acts
-from nexel_agent.rl.goals import Goal
 from nexel_agent.rl.mind import PROMISE, Mind
 from nexel_agent.rl.now import Now
 from nexel_agent.rl.social import SocialMemory

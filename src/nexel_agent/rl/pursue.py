@@ -17,7 +17,6 @@ stay). Only numpy-free Python: it runs in the game's Python."""
 
 import math
 
-from nexel_worlds.sim.bodies import in_reach, reach_of
 from .chars import VIEW_R
 from .chars import WATER
 from nexel_worlds.ores import ORE_OF, TIERS
