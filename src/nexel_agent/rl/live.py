@@ -86,7 +86,7 @@ class LiveBody:
                 if args.get("target") in self.foes:
                     self.stats["won"] += 1
                     self.foes.pop(args["target"])
-        if getattr(self.game, "view", None) is not None:            # (a refusal it is told: who lies in that bed, rl/stream.py)
+        if getattr(getattr(self, "game", None), "view", None) is not None:          # (a refusal it is told: who lies in that bed, rl/stream.py)
             self.game.view.answered(tool, args, r, self.tick)
         near = min((dist(b) for b in self.obs_entities if b.get("kind") == "agent"), default=99)
         self.social_done |= set(self.social.achieved(tool, args, bool(r.get("ok")), self.tick, near,
