@@ -231,8 +231,9 @@ class SocialMemory:
             elif why:                                       # (an interrupted place is no refusal: no reason passed)
                 was = rf.get(k, {})
                 old = was if was.get("item") == args.get("item") else {}   # (another item's: counted anew, #268...
-                by = tries_by(was)                                       #  ...but each item's tries stay, #275:
-                same = code != "out_of_range" or old.get("stand") == stand      # two refused in turn reach REFUSED)  (out of range is of the stand: counted from it)
+                by = {i: n for i, n in tries_by(was).items() if i != "dig"}   #  ...but each item's tries stay, #275: two refused in turn
+                #                                                           reach REFUSED. A dig's refusal is mine.py's, dropped once dug: #263)
+                same = code != "out_of_range" or was.get("stand") == stand      # (out of range is of the stand: counted from it, whatever item)
                 by[args.get("item")] = by.get(args.get("item"), 0) * same + 1
                 rf[k] = {"item": args.get("item"), "n": old.get("n", 0) + 1, "tries": by[args.get("item")], "tries_by": by,
                          "why": str(why)[:80], "at": tick, **({"code": code} if code else {}), **({"held": old["held"]} if "held" in old and code == "occupied" else {}), **({"stand": stand} if code == "out_of_range" else {})}
@@ -280,7 +281,7 @@ def refused(social, X, Y, z, dz, stand=None, items=None) -> bool:
 def tries_by(e: dict) -> dict:
     """A refusal's tries, item by item (#275): one count per item at a cell, so a bench and a bed refused there in turn
     each reach REFUSED, where one count for the cell started anew at each. (An entry kept from before: its one item's.)"""
-    return dict(e["tries_by"]) if "tries_by" in e else {e["item"]: e.get("tries", 0)} if e.get("item") else {}
+    return dict(e["tries_by"]) if "tries_by" in e else {e.get("item"): e.get("tries", 0)} if e else {}
 
 
 def shut(social, X, Y, z=None) -> bool:
