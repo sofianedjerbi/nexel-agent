@@ -23,8 +23,9 @@ class Building:
         if not self.home_back:
             self.home_back = True
             if s.home is None and self.home:
-                s.home = self.home
+                s.home, s.home_at = self.home, getattr(self, "home_at", None)
         self.home = tuple(s.home) if s.home else None
+        self.home_at = getattr(s, "home_at", None) if s.home else None
 
     def steer(self, i: int, mask, hurt: float) -> int:
         """The body's action, or build while the mind is building its home (the planner's call: goal 'build'): the
@@ -77,6 +78,8 @@ class Building:
         elif fetch:                                          # (its call to try again: the ways found shut are tried anew)
             from .site import no_way
             no_way(self.social).clear()
+            from .social import reach_again
+            reach_again(self.social)
         if self.social is not None:
             self.social.rest, self.social.store, self.social.put, self.social.fetch = kind == "home", store, 0, fetch
             self.social.site = site if kind in ("build", "home") else getattr(self.social, "site", "nearest")   # (its number)
@@ -149,11 +152,11 @@ class Building:
         self.build_end = ""
 
     @staticmethod
-    def aim_needs(item: str, obs: dict, known=()) -> str:
+    def aim_needs(item: str, obs: dict, known=(), social=None) -> str:
         """An aim it owns already reads as owned, and its recipe's inputs are no longer lacks (live trial 4: two beds
         carried, 'bed: you lack 3 fiber' read for an hour, 15 fiber gathers, no build)."""
         have = ((obs.get("self") or {}).get("inventory") or {}).get(item, 0)
-        return f"you have {have}: it is yours already" if have else needs(item, obs, known)
+        return f"you have {have}: it is yours already" if have else needs(item, obs, known, social)
 
     def home_needs(self, obs: dict) -> str:
         """What its home still takes, for the aim "home": its lacks beyond the pack, or that it has not chosen one."""

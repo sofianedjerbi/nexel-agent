@@ -3,9 +3,11 @@
 # commit's subject within commitlint's 100 (a squash adds " (#NN)": merge.sh refuses past 100).
 while read -r _ local_sha _ remote_sha; do
   [ "$local_sha" = 0000000000000000000000000000000000000000 ] && continue
-  range=$([ "$remote_sha" = 0000000000000000000000000000000000000000 ] && echo "$local_sha" -1 || echo "$remote_sha..$local_sha")
+  # the new commits: not on main already (a rebase onto it brings main's own), nor on the branch pushed before
+  known=origin/main
+  [ "$remote_sha" = 0000000000000000000000000000000000000000 ] || known="$known $remote_sha"
   # shellcheck disable=SC2086
-  long=$(git log --format=%s $range | awk 'length > 94')
+  long=$(git log --format=%s "$local_sha" --not $known | awk 'length > 94')
   if [ -n "$long" ]; then
     echo "pre-push: subject over 94 chars (100 with a squash's ' (#NN)'):"; echo "$long"; exit 1
   fi

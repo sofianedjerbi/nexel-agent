@@ -6,6 +6,7 @@ from test_rl_project import HOUSE, run
 
 from nexel_agent.rl.actions import built
 from nexel_agent.rl.project import BUILD
+from nexel_agent.rl.stream import look
 
 
 def _store(env, item, keep):
@@ -51,7 +52,7 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     env.a.inventory.pop("plank", None)
     env.a.inventory.pop("stone_block", None)
     env.a.inventory["wood"] = 0                                         # (and nothing left to make one of on its back)
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     env.social.see(env.obs)                                             # (the look, as the env takes each: it hears it)
     p, picks = Project(), []
     for _ in range(400):

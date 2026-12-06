@@ -9,12 +9,12 @@ on flat open ground near where it stands. None: no step to take now (nowhere fla
 The hut is the default plan; a home the architect drew (rl/blueprint.py, #66) is another, kept in social.plan."""
 
 
-from nexel_worlds.sim.constants import VIEW_R
-from nexel_worlds.sim.observe import ITEMS, WATER, YOU
+from .chars import VIEW_R
+from .chars import ITEMS, WATER, YOU
 from nexel_worlds.sim.storeys import EARTH, STOREY
 from nexel_worlds.tiles import BLOCKS, GROUNDS, TILL_TOOL
 
-from .bed import to_bed
+from .bed import BED_CH, to_bed
 from .chest import from_chest, to_chest
 from .mine import out as mine_out
 from .pile import to_pile
@@ -27,18 +27,19 @@ from .siting import choose, left
 from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
+from . import chars
 
 W, H, DOOR = 3, 3, (1, 3)                                   # the inside; the door in the south wall's middle
 FURNITURE = ((0, 0, "campfire"), (W - 1, 0, "bed"))         # a corner each
 FAR = 240                   # a home further off is given up (fallen, back at spawn); a trip for wood or stone goes 100+
-_SOLID, CH = {b.name: b.solid for b in BLOCKS}, {b.name: b.char for b in BLOCKS}
+_SOLID, CH = {b.name: b.solid for b in BLOCKS}, {b.name: chars.ch(b.name) for b in BLOCKS}
 WALLS, DOORS = tuple(k for k in ENCLOSE if _SOLID[k]), tuple(k for k in ENCLOSE if not _SOLID[k])
 WALL_CH, DOOR_CH = {CH[k] for k in WALLS if k in CH}, {CH[k] for k in DOORS if k in CH}   # (the game's old walls: gone, #457)
 DIRS4 = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 TIER = {"wood_pickaxe": 1, "pickaxe": 2, "iron_pickaxe": 3, "titanium_pickaxe": 4}      # (the best digs fastest)
-TILLED_CH = {g.char for g in GROUNDS if g.name in ("tilled", "wet_tilled")}
+TILLED_CH = {chars.ch(g.name) for g in GROUNDS if g.name in ("tilled", "wet_tilled")}
 SOWN_CH = {CH[k] for k in ("sprout", "crop", "ripe_crop")}
-PATH_CH = next(g.char for g in GROUNDS if g.name == "cobble")                           # (what the path item lays)
+PATH_CH = next(chars.ch(g.name) for g in GROUNDS if g.name == "cobble")                           # (what the path item lays)
 NATURAL = ("tree", "fruit_tree", "bare_fruit_tree", "stump", "bush", "berry_bush", "bare_bush", "thicket", "rock",
            "mushroom", "flower")                     # (what grows or lies on the land: cleared off a site, as a player
 CLEARABLE = frozenset(CH[k] for k in NATURAL if k in CH)    # clears it; never what someone made - a chest, a bed, crops)
@@ -62,7 +63,7 @@ def plan_of(social) -> Plan:
     return getattr(social, "plan", None) or HUT
 
 
-GROUND_OF = {g.name: g.char for g in GROUNDS}
+GROUND_OF = {g.name: chars.ch(g.name) for g in GROUNDS}
 
 
 def _ch(obs, X, Y):
@@ -83,10 +84,10 @@ def laid(obs, X, Y, piece) -> bool:
         return ch == PATH_CH
     if piece == "floor":
         return ch == GROUND_OF["floor"]
-    if piece == "till":                                     # (tilled, or sown already)
-        return ch in TILLED_CH or ch in SOWN_CH
-    if piece == "seed":
-        return ch in SOWN_CH
+    if piece in ("till", "seed"):                           # (sown; tilled, or sown already)
+        return ch in SOWN_CH or piece == "till" and ch in TILLED_CH
+    if piece == "bed":                                      # (whichever way its head points: tiles.BEDS)
+        return ch in BED_CH
     return ch in WALL_CH if piece == "wall" else ch in DOOR_CH if piece == "door" else ch in TORCH_CH if piece == "torch" else ch == CH.get(piece)
 
 
@@ -108,7 +109,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     again = lambda: next_step(obs, social, ground_ch=ground_ch, tool_for=tool_for, dirs=dirs)    # noqa: E731
     hx, hy = social.home
     me, inv = obs["self"], obs["self"].get("inventory", {})
-    if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH)) is not None:
+    if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH, social)) is not None:
         return out
     cx, cy, d = plan.away(me, hx, hy, lambda X, Y: _at(obs, "grid", X, Y))
     if d is not None:                                        # (none of it in view: walk home, a view at a time, to its
@@ -117,9 +118,10 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             return left(social, "far", again)
         return toward(obs, dx, dy, ground_ch, no_way(social)) or climb_out(obs, social, dx, dy, dirs, tool_for, ground_ch)
     is_laid = laid_by(obs, social, plan)
-    fresh(social, sum(map(is_laid, plan.cells)))
-    if not flat(obs, hx, hy, plan):                          # (dug into since: the game refuses a wall by a pit)
-        pit = _pit(obs, hx, hy, plan)
+    lv = home_level(obs, social, plan)
+    fresh(social, {(hx + dx, hy + dy, lv + dz) for dx, dy, dz, p in plan.cells if is_laid((dx, dy, dz, p))})
+    if not flat(obs, hx, hy, plan, kept_level(social, plan)):                          # (dug into since: the game refuses a wall by a pit)
+        pit = _pit(obs, hx, hy, plan, kept_level(social, plan))
         earth = next((k for k in EARTH if inv.get(k)), None)
         if not any(is_laid(c) for c in plan.cells):          # (nothing laid on it yet: another spot - the planner's call;
             return left(social, "dug", lambda: again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan))
@@ -128,7 +130,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             if (me["x"], me["y"]) != (hx + sx, hy + sy):     # the pack; without earth it goes on with what still goes
                 return "move_to", {"x": hx + sx, "y": hy + sy}       # down - r63 left a closed room for a pit 4 tiles off)
             return "place", {"item": earth, "x": px, "y": py}
-        if (bump := _bump(obs, hx, hy, plan, ground_ch, getattr(social, "up_laid", ()))) is not None and not tried(
+        if (bump := _bump(obs, hx, hy, plan, ground_ch, getattr(social, "up_laid", ()), kept_level(social, plan))) is not None and not tried(
                 social, *bump[0][:2], bump[1], count=(me["x"], me["y"]) == bump[1] and not me.get("action"), at=obs.get("tick")):
             (bx, by, h), (sx, sy), d = bump                  # (a bump on it, met once begun - seed 708, a hill under
             pick = max((k for k in inv if "pickaxe" in k and inv[k]), key=lambda k: TIER.get(k, 0), default=None)
@@ -139,7 +141,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for dx, dy in sorted(plan.clear, key=near_me):          # (the ground cleared first, the nearest first, as a player clears
         X, Y = hx + dx, hy + dy                                           # it: a tree, a stump, a flower grown since)
         ch, piece = _at(obs, "grid", X, Y), on_land.get((dx, dy))
-        if ch == ITEMS:                                      # (a pile on it - what was dug there dropped: taken up)
+        if ch == ITEMS:    # (a pile on it, dropped: taken up)
             return "move_to", {"x": X, "y": Y}
         if ch == YOU and any(i.get("dx") == 0 and i.get("dy") == 0 for i in obs.get("items") or []):
             return "pick_up", {}
@@ -166,7 +168,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     for cell in plan.cells:
         dx, dy, dz, piece = cell
         X, Y = hx + dx, hy + dy
-        if is_laid(cell) or not plan.held(cell, is_laid) or refused(social, X, Y, land + dz, dz):
+        if is_laid(cell) or not plan.held(cell, is_laid) or refused(social, X, Y, land + dz, dz, items=laid_with(piece)):
             continue                                         # (refused there REFUSED times: the planner is told why)
         if dz <= 0 and (me["x"], me["y"]) == (X, Y) and piece not in CELL_BLOCKS:
             underfoot = underfoot or cell                    # (under its feet: the tile shows it, not what is laid)
@@ -176,16 +178,17 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if piece != "dig" and (_item(piece, inv) is None or inv.get(piece, 0) < getattr(plan, "flights", {}).get((dx, dy), 0)):
             if (step := from_chest(obs, social, hx, hy, land, plan, is_laid, open_)) is not None:
                 return step                                  # (what it stored at home: taken back first)
-            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social)):
+            if piece == "till" and (step := craft(obs, TILL_TOOL, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True)):
                 return step                                  # (no hoe: one made)
-            step = next((s for w in (WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social))), None)
+            step = next((s for w in laid_with(piece) if (s := craft(obs, w, ground_ch, tool_for, dirs, blocked=no_way(social), keep=own(social), social=social, by_home=True))), None)
             if step is not None:
                 return step
             continue
         stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social))
         if stand is None:
             continue
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c: refused(social, hx + c[0], hy + c[1], land + c[2], c[2]))
+        at = (hx + stand[0], hy + stand[1])
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at, laid_with(c[3])))
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one
@@ -203,18 +206,37 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     #  path", 30 minutes; rl/pursue.py. All laid: its bed lain in when the planner sent it home - social.rest)
 
 
-def home_level(obs, social, plan) -> int:
-    """The land's level at the home: read where it is in view, and kept (out of view it is not 0; what is laid up there
-    is known by its height)."""
+def kept_level(social, plan):
+    """The home's land level last read off its own footprint, or None."""
     hx, hy = social.home
-    X, Y, kept = hx + plan.ground[0][0], hy + plan.ground[0][1], getattr(social, "home_at", None)
+    kept = getattr(social, "home_at", None)
+    return kept[1] if kept and kept[0] == (hx + plan.ground[0][0], hy + plan.ground[0][1]) else None
+
+
+def home_level(obs, social, plan) -> int:
+    """The land's level at the home: read off its own footprint where it is in view, and kept (out of view it is not
+    0; what is laid up there is known by its height). Its path's tiles only when nothing else is read, never kept: a
+    path up a slope is not the home's level (#213)."""
+    hx, hy = social.home
+    X, Y, base = hx + plan.ground[0][0], hy + plan.ground[0][1], kept_level(social, plan)
     if not obs.get("heights"):
         return 0
-    lv = next((h for p in (*plan.ground, *sorted(plan.clear)) if (h := _land(obs, hx, hy, plan, *p)) is not None), None)
-    if lv is None:                                   # (its land in view, not a stone roof laid over it: site.py _land)
-        return kept[1] if kept and kept[0] == (X, Y) else 0
-    social.home_at = ((X, Y), lv)
-    return lv
+    from .site import footprint_first, inside_walls
+    tiles, inside = footprint_first(plan), inside_walls(plan)
+    from .site import _built_over
+    over = _built_over(plan)
+    if base is not None:
+        return base                  # (kept: the level the site was flat at, read once as it was chosen; a pit dug on the
+        #                              first stand since is not the home's land, #215)
+
+    def covered(p):                                                                   # (no level kept: its own roof may be
+        return p in over and _at(obs, "roofs", hx + p[0], hy + p[1]) == "1"
+    lv = next((h for p in inside if not covered(p) and (h := _land(obs, hx, hy, plan, *p, base)) is not None), None)
+    if lv is not None:                                                             # laid - a memory from before #213)
+        social.home_at = ((X, Y), lv)
+        return lv
+    return next((h for p in sorted(tiles, key=covered) if (h := _land(obs, hx, hy, plan, *p, base)) is not None), 0)
+    #   (not kept: what is uncovered first, its path; its own roof's top last)
 
 
 def own(social) -> set:
@@ -222,6 +244,9 @@ def own(social) -> set:
     if getattr(social, "home", None) is None:
         return set()
     return {(social.home[0] + x, social.home[1] + y) for x, y in plan_of(social).clear | {c[:2] for c in plan_of(social).cells}}
+
+
+HIDDEN = {None, *chars.DRAWN_OVER}                           # (a tile drawn as who stands on it, or none)
 
 
 def laid_by(obs, social, plan):
@@ -241,7 +266,9 @@ def laid_by(obs, social, plan):
         if p == "dig":                                       # (dug: as the game said, or the floor seen lower)
             return (X, Y, land + dz, "dug") in up or (obs.get("heights") is not None and level_at(obs, X, Y) < land + dz)
         if dz <= 0:                                          # (out of view now: as it was when last seen)
-            if _ch(obs, X, Y) in (None, YOU):                # (out of view, or someone on it: as last seen)
+            if _ch(obs, X, Y) in HIDDEN:                     # (out of view, or someone on it - itself, a person, a
+                #                                              creature: as last seen; a chicken on its floor read the
+                #                                              floor unlaid, the build ended a cell short - #254)
                 return (X, Y, dz, p) in seen
             if laid(obs, X, Y, p):
                 seen.add((X, Y, dz, p))
@@ -252,6 +279,14 @@ def laid_by(obs, social, plan):
             return True
         return (X, Y, land + dz, laid_as(p)) in up
     return is_laid
+
+
+def laid_with(piece) -> tuple:
+    """What the pack may lay the piece with (_item's choices): what a refusal of it was of. (A bench refused by a direction
+    is kept as the floor's, height-less: no refusal of the home's floor on that tile, #268.)"""
+    if piece == "till":
+        return (TILL_TOOL,)
+    return WALL_BLOCKS if piece == "wall" else (FLOORS.get(piece, piece),)
 
 
 def _item(piece, inv):
@@ -295,6 +330,10 @@ def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda 
         if item is None or left.get(item, 0) < getattr(plan, "flights", {}).get((dx, dy), 0):   # (a flight: a step each)
             continue
         left[item] -= 1
+        on = [] if plan.held(cell, is_laid) else [       # (held only by pieces of this pick: named, so a piece whose
+            (hx + c[0], hy + c[1], land + c[2] if c[2] > 0 else None)   # support the game refused is not sent - #197)
+            for c in going if not plan.held(cell, lambda d, c=c: now(d) and d != c)]
         going.add(cell)
-        out.append(placed(plan, cell, X, Y, item, land))   # (a torch hung on the wall beside it: rl/hearth.py)
+        p = placed(plan, cell, X, Y, item, land)          # (a torch hung on the wall beside it: rl/hearth.py)
+        out.append((*p[:3], p[3] if len(p) > 3 else None, {**(p[4] if len(p) > 4 else {}), "_on": on}) if on else p)
     return out

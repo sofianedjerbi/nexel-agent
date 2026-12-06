@@ -9,6 +9,7 @@ from nexel_agent.rl.core import HURT, SimEnv
 from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
 from nexel_agent.rl import folk
+from nexel_agent.rl.stream import look
 
 
 def test_legal_mask_follows_the_rules():
@@ -18,11 +19,11 @@ def test_legal_mask_follows_the_rules():
     assert o["mask"].shape == (N_ACTIONS,) and o["mask"][0]           # noop is always there
     env.a.inventory.update({"wood": 4, "stone": 3, "fiber": 1, "berries": 1})
     env.a.hunger = 10                                                 # (hungry: food can be eaten)
-    m = legal(env.sim.observe(env.a))
+    m = legal(env.look())
     assert m[idx("craft_workbench")] and m[idx("eat_berries")] and not m[idx("eat_meat")]
     assert not m[idx("craft_axe")]                                    # (no workbench within reach)
     assert not m[idx("dig_N_axe")] and m[idx("dig_N")]
-    if not env.sim.observe(env.a).get("heights"):                     # (flat all round: nothing in front that high)
+    if not env.look().get("heights"):                     # (flat all round: nothing in front that high)
         assert not m[idx("dig_at_N_1")] and not m[idx("dig_at_N_2")]
 
 
@@ -77,11 +78,11 @@ def test_refusals_the_obs_shows_are_masked():
     env.sim.set_tile(a.x + 1, a.y, block="none")
     a.inventory.update({"hoe": 1, "berries": 1})
     a.hunger = 20
-    m = legal(env.sim.observe(a), "E")
+    m = legal(look(env.sim, a), "E")
     assert not m[idx("dig_E")] and not m[idx("dig_E_axe")] and m[idx("dig_E_hoe")]    # (bare level ground: tilling)
     assert not m[idx("eat_berries")]                                                   # (full)
     env.sim.set_tile(a.x + 1, a.y, block="tree")
-    m = legal(env.sim.observe(a), "E")
+    m = legal(look(env.sim, a), "E")
     assert m[idx("dig_E")] and not m[idx("dig_E_hoe")] and not m[idx("step_E")]
 
 
@@ -168,7 +169,7 @@ def test_ask_goal_and_a_neighbour_who_says_yes(monkeypatch):
     f.rng.random = lambda: 0.0                        # (it says yes)
     f.a.inventory["wood"] = 2
     env.goals.goal = Goal("ask", "wood", f.a.name, sim.tick, until=10 ** 9)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert env.encoded()["mask"][idx("ask")]
     env.step(idx("ask"))
     for _ in range(30):
@@ -202,7 +203,7 @@ def test_every_dig_swings_the_right_tool_from_the_pack_and_it_is_faster():
         env.reset(3)
         if tool:
             env.a.inventory[tool] = 1
-        obs = env.sim.observe(env.a)
+        obs = env.look()
         cmd = to_command(idx("dig_down"), obs, "S")
         assert cmd == ("dig_down", {"with": "pickaxe"} if tool else {})
         act, t0 = env.sim.submit(env.a, *cmd), env.sim.tick
@@ -249,7 +250,7 @@ def test_the_home_is_dug_by_the_builder_only():
     a = env.a
     env.sim.set_tile(a.x + 1, a.y, block="tree")
     social, wood = SocialMemory("Rook", ("wood",)), Goal("gather", "wood")
-    obs = env.sim.observe(a)
+    obs = look(env.sim, a)
     m = legal(obs, "E", social)
     assert m[idx("dig_E")] and m[idx("dig_down")] and pursued(obs, wood, social) == ("dig", {"dir": "E"})
     social.home = (a.x, a.y)                                       # (the hut's tiles, from here)
@@ -269,7 +270,7 @@ def test_what_the_aims_are_made_of_is_kept_from_the_bodys_own_crafts():
     env = SimEnv(ep_ticks=10 ** 6, roam=0)
     env.reset(5)
     env.a.inventory.update({"wood": 9, "stone": 3, "fiber": 4})
-    obs = env.sim.observe(env.a)
+    obs = env.look()
     free = legal(obs)
     crafts = [i for i in range(len(free)) if ACTIONS[i][0] == "craft"]
     assert free[idx("craft_campfire")]                                # (the game allows it: wood a bed takes)

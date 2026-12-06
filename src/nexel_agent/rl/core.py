@@ -10,8 +10,10 @@ import random
 from pathlib import Path
 
 from nexel_worlds.sim import Simulation
-from nexel_worlds.sim.constants import DAY_TICKS, FOOD_MAX, VIEW_R
+from nexel_worlds.sim.constants import DAY_TICKS, FOOD_MAX
+from .chars import VIEW_R
 from . import facts, judge, starts
+from .stream import SimSight
 from .achieve import HOSTILE, Ledger
 from nexel_worlds.tiles import DIRS
 from .actions import RING_I
@@ -22,7 +24,7 @@ from .goals import Goals
 from .progress import GAMMA
 from .rival import Rival
 from .social import HIT_S, SOCIAL, SocialMemory
-from .verbs import split  # noqa: F401 (rl/live.py imports split from here)
+from .verbs import cell_of, on_refused, sent, split  # noqa: F401 (rl/live.py imports split from here)
 
 
 DECIDE = 5                          # ticks: an idle noop waits this long
@@ -65,6 +67,7 @@ class SimEnv:
         world = self.live_seed if self.live_seed >= 0 and rng.random() * 100 < self.live_pct else seed
         self.sim = Simulation(Path(":memory:"), seed=world)
         self.a = self.sim.login("Learner", "rl-token")
+        self.sight = SimSight(self.sim, self.a)         # (what it sees: what a page of its would be told, rl/stream.py)
         self.a.hunger, self.a.sat = rng.randint(FOOD_START, FOOD_MAX), 0.0     # (rarely full, as a player found mid-game)
         if self.roam:
             starts.somewhere(self.sim, self.a, rng)
@@ -102,8 +105,12 @@ class SimEnv:
         self.marks = Milestones(self.sim, self.a)
         self.just_hit = False
         self.reactions = {}
-        self.obs = self.sim.observe(self.a)
+        self.obs = self.look()
         return self.encoded()
+
+    def look(self) -> dict:
+        """Its view now, made by it from what a player's page is told (rl/stream.py): the game draws none (#236)."""
+        return self.sight.observe()
 
     def encoded(self):
         goal = self.goals.goal if self.goals else None
@@ -140,6 +147,7 @@ class SimEnv:
             L.counts["idle"] += a.action is None
         else:
             first, *then = split(cmd)
+            self.batch_refused = set()                 # (pieces of this pick the game refused: what rests on them waits)
             act = self.submit(cmd, *first, then=then)
         # (When the next decision comes, only: being hurt or someone coming into view never chooses what to do; the
         # policy does, and it may well go on with the same action.)
@@ -160,15 +168,25 @@ class SimEnv:
                 break                                   # hurt: decide now (a swing waiting for its cooldown: on)
             busy = a.action is not None or a.aside is not None
             if self.then and self.running[1].result is not None:
-                act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
-                continue
+                if self.step_sent[0] == "place" and not self.running[1].result.get("ok"):
+                    self.batch_refused.add(cell_of(self.step_sent))
+                kept = []                              # (what rests on a piece held back is held back too: a roof's
+                for s in self.then:                    #  layers, a wall three high)
+                    if on_refused(s, self.batch_refused):
+                        self.batch_refused.add(cell_of(s))
+                    else:
+                        kept.append(s)
+                self.then = kept
+                if self.then:
+                    act = self.submit(self.running[0], *self.then[0], then=self.then[1:])   # (climb: the next step)
+                    continue
             if t + 1 >= MIN_TICKS and (act.result is not None if act is not None else not busy and t + 1 >= self.decide):
                 break                                   # what it was doing is done (or, idle, 0.5 s went by)
             if t % 5 == 4 and not self.then and self.in_view() - seen:
                 break                                   # someone came into view
         r, made = 0.0, {}
         self.last_ok = 0.0
-        self.obs = sim.observe(a)
+        self.obs = self.look()
         self.social.see(self.obs)
         made.update(self.social.got_now)                 # (given: not collected)
         for k, n in self.taken.items():                  # (taken from a fallen person's pack: not collected either)
@@ -197,9 +215,12 @@ class SimEnv:
                 L.counts["multi_place"] = L.counts.get("multi_place", 0) or int(own >= 2)    # (2+ in one decision)
             if p[1] == "say" and res.get("ok"):
                 L.counts["said"] = L.counts.get("said", 0) + 1
+            self.sight.view.answered(p[1], p[2], res, sim.tick)
             r += self.ach * L.result(p[1], p[2], res, p[3], a.hp, a.count)
             for k in self.social.achieved(p[1], p[2], bool(res.get("ok")), sim.tick, near, res.get("to"), res.get("cell"),
-                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error")):
+                                          None if res.get("status") == "interrupted" else res.get("detail") or res.get("error"), res.get("works"),
+                                          res.get("error") or ("hopped" if p[1] == "jump" and res.get("hopped") and p[2].get("dir") else None),
+                                          p[2].get("_stand") or (a.x, a.y)):     # (a jump that only hopped: the way is no step)
                 r += self.ach * L.unlock(k)
             if p[1] == "craft" and res.get("ok"):
                 for k, n in (res.get("made") or {}).items():  # noqa: B007
@@ -253,9 +274,12 @@ class SimEnv:
         target = self.sim.creatures.get(args.get("target")) if tool == "attack" else None      # (a creature: its kind, for defeat_*)
         d = DIRS.get(str(args.get("dir", "")).upper())
         at = None if tool != "place" else (args["x"], args["y"]) if "x" in args else (self.a.x + d[0], self.a.y + d[1]) if d else None
-        act = self.sim.submit(self.a, tool, args)
+        act = self.sim.submit(self.a, tool, sent(args))
+        self.step_sent = (tool, args)
         if tool == "place":                                 # (where its own piece went: the fill steps count only those)
             args = {**args, "_at": at}
+        if tool in ("step", "jump"):                        # (where it stood: the result comes after the move, social.achieved
+            args = {**args, "_stand": (self.a.x, self.a.y)}   # reads the tile it went onto from there, as live does)
         self.running = (cmd, act)
         self.then = then
         self.pending.append((act, tool, args, target.kind if target else ""))

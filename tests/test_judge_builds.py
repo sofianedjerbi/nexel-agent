@@ -80,3 +80,46 @@ def test_its_own_home_is_judged_where_memory_json_has_it(tmp_path):
     assert f"| Rook | 1, 1 | {h['v1']}/6 | {h['v2']}/{h['of'][1]} | {h['v3']}/{h['of'][2]} |" in card and "| 2 of 4 (50%) |" in card
     (logs / "memory.json").write_text(json.dumps({"aims": []}))
     assert "| none chosen | - | - | - | - | - | 2 of 4 (50%) |" in J.home_table(J.its_home(tmp_path, "Rook"), "Rook")
+
+
+def test_a_home_of_stacked_pieces_is_closed_where_the_game_has_it_solid(tmp_path):
+    """Walls laid as blocks over the floor (the game's set_block, two high) are no tile of the flat block layer: the
+    judge reads them from the game's solid cells at the home's level (memory.json home_at), as its walls (#219)."""
+    qa, logs = tmp_path / "saves" / "qa", tmp_path / "Rook"
+    qa.mkdir(parents=True)
+    logs.mkdir()
+    sim = Simulation(qa / "world.sqlite", seed=12, event_log=tmp_path / "sim.jsonl")
+    for i in range(-1, 4):
+        for j in range(-1, 4):
+            sim.world.set(i, j, ground="grass", block="none")
+    lv = sim.world.level(1, 1)
+    for i in range(-1, 4):                                  # 3 by 3 inside, a door in the north wall
+        for j in range(-1, 4):
+            if (i, j) == (1, -1):
+                sim.world.set(i, j, block="door")
+            elif i in (-1, 3) or j in (-1, 3):
+                for h in (1, 2):
+                    sim.set_block(i, j, lv + h, "plank")
+    sim.flush()
+    sim.close()
+    (logs / "memory.json").write_text(json.dumps({"home": [1, 1], "home_at": [[1, 1], lv]}))
+    h = J.its_home(tmp_path, "Rook")
+    assert "closed" not in h["v1_failed"] and "door" not in h["v1_failed"], h
+
+
+def test_the_land_s_own_hollow_is_no_home(tmp_path):
+    """A pit in the land, its sides the land's own: no wall was laid, so nothing closes it (#219)."""
+    qa, logs = tmp_path / "saves" / "qa", tmp_path / "Rook"
+    qa.mkdir(parents=True)
+    logs.mkdir()
+    sim = Simulation(qa / "world.sqlite", seed=12, event_log=tmp_path / "sim.jsonl")
+    lv = sim.world.level(1, 1)
+    for i in range(-1, 4):
+        for j in range(-1, 4):
+            sim.world.set(i, j, ground="grass", block="none")
+            for h in (1, 2):
+                sim.world.set_cell(i, j, lv + h, not (0 <= i <= 2 and 0 <= j <= 2))   # (land around, a hollow inside)
+    sim.flush()
+    sim.close()
+    (logs / "memory.json").write_text(json.dumps({"home": [1, 1], "home_at": [[1, 1], lv]}))
+    assert "closed" in J.its_home(tmp_path, "Rook")["v1_failed"]

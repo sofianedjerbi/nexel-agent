@@ -10,7 +10,7 @@ def test_a_note_is_kept_shown_and_forgotten_by_its_number():
     n.write("coal in the cliff east of home")
     n.write("coal in the cliff east of home")                    # (the same again: kept once)
     line = n.line()
-    assert "1. Mira gave me wood at the river" in line and "2. coal in the cliff east of home" in line
+    assert "note 1: Mira gave me wood at the river" in line and "note 2: coal in the cliff east of home" in line
     n.write("", forget=[1])
     assert [e["text"] for e in n.saved()] == ["coal in the cliff east of home"]
 

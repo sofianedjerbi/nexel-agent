@@ -9,6 +9,7 @@ from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
 from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
+from nexel_agent.rl.stream import look
 
 
 def test_obs_shape():
@@ -161,7 +162,8 @@ def test_a_pit_is_not_a_trap():
     assert env.encoded()["mask"][idx("dig_at_N_2")]                  # (legal in a pit: land in front, that high)
     for _ in range(3):
         until_done("dig_at_N_2")
-        until_done("jump_N")
+        can = bool(env.encoded()["mask"][idx("jump_N")])              # (the notch cut: the jump into it legal, #217)
+        assert can == bool(until_done("jump_N")["ok"])                # (the mask is the game's answer, each time)
     assert sim.height(a) > low
 
 
@@ -171,7 +173,7 @@ def test_farming_and_depth_milestones():
     a = env.a
     env.sim.set_tile(a.x + 1, a.y, block="none")
     a.inventory.update({"hoe": 1, "seed": 2, "watering_can": 1})
-    env.obs = env.sim.observe(a)
+    env.obs = look(env.sim, a)
     for name in ("dig_E_hoe", "place_seed", "water"):
         assert env.encoded()["mask"][idx(name)]
         env.step(idx(name))
@@ -232,7 +234,7 @@ def test_each_swing_is_the_bodys_choice_and_swung_on_it_wins():
     rv.a.x, rv.a.y, rv.a.z = a.x + 1, a.y, 99          # (right beside: in reach)
     env.social.hit_me[rv.a.name] = sim.tick            # (it has just hit the player)
     env.social.began[rv.a.name] = rv.a.name            # (it began it: a fight back)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     hp0, t0 = rv.a.hp, sim.tick
     env.step(idx("attack"))                            # one decision: one swing
     assert rv.a.hp < hp0 and "defeat_player" not in env.ledger.done, (rv.a.hp, hp0)
@@ -283,7 +285,7 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
             if i or j:
                 sim.set_tile(a.x + i, a.y + j, block="none")
     sim.set_tile(a.x + dx, a.y + dy, block="bed")
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     assert env.encoded()["mask"][idx("sleep")]
     tool, args = to_command(idx("sleep"), env.obs, "S", env.social, None)
     assert (args.get("x"), args.get("y")) == (a.x + dx, a.y + dy), args
@@ -291,6 +293,103 @@ def test_a_bed_in_reach_is_slept_in_wherever_it_stands(dx, dy):
     assert "sleep_bed" in env.ledger.done, (dx, dy, env.ledger.done)
 
 
+def _beds_on_heights(beds):
+    """A cleared patch round the body, a bed on each (dx, dy, layers above or below its land)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    for dx, dy, up in beds:
+        sim.world.set(a.x + dx, a.y + dy, level=z0 + up)
+        sim.set_tile(a.x + dx, a.y + dy, block="bed")
+    env.obs = look(sim, a)
+    return env, sim, a
+
+
+@pytest.mark.parametrize("dx,dy", [(1, 0), (2, 2), (3, 1)])
+@pytest.mark.parametrize("up", [-7, -5, -3, 0, 3, 4, 5, 6, 7])
+def test_a_bed_is_offered_only_when_the_game_takes_it_at_its_height(dx, dy, up):
+    """#244: the mask offered a bed by its place on the map alone, so one 2.5+ tiles above or below (beside: from 7
+    layers; at the corner (2, 2): from 5) was offered, then refused "out of reach"; and (3, 1), in the game's reach with
+    its lead, was never offered. The mask is the game's verdict."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a = _beds_on_heights([(dx, dy, up)])
+    x, y = a.x + dx, a.y + dy
+    takes = sim.within(a, "use", x, y, sim.world.stands(x, y)) and not sim.land_between(a, x, y, sim.world.stands(x, y))
+    state = f"bed ({dx},{dy}) {up:+} layers, me z {sim.height(a)}, bed at {sim.world.stands(x, y)}, game takes {takes}"
+    assert bool(env.encoded()["mask"][idx("sleep")]) == takes, state
+    if takes:
+        assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": x, "y": y}, state
+        env.step(idx("sleep"))
+        assert "sleep_bed" in env.ledger.done, (state, env.ledger.done)
+
+
+def test_the_bed_slept_in_is_the_nearest_the_game_takes():
+    """#244: the nearest bed on the map, 7 layers up beside it, is out of reach; the one two tiles off on its own land
+    is the one the sleep goes to."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a = _beds_on_heights([(1, 0, 7), (-2, 0, 0)])
+    assert env.encoded()["mask"][idx("sleep")]
+    assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": a.x - 2, "y": a.y}
+    env.step(idx("sleep"))
+    assert "sleep_bed" in env.ledger.done, env.ledger.done
+
+
+
+
+def _bed_by_the_land(kind):
+    """A cleared patch round the body and a bed beside it (#250), as the scene `kind` lays the land round them."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    w, z0, x, y = sim.world, sim.height(a), a.x + 1, a.y
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            if i or j:
+                sim.set_tile(a.x + i, a.y + j, block="none")
+    if kind == "up, a roof over me":                  # its own column shut on the way up
+        w.set(x, y, level=z0 + 2)
+        w.set_cell(a.x, a.y, z0 + 2, True)
+    elif kind == "down, under the land":              # the bed's own column shut over it: a cave
+        w.set(x, y, level=z0 - 3)
+        w.set_cell(x, y, z0, True)
+    elif kind == "down, open":
+        w.set(x, y, level=z0 - 3)
+    elif kind.startswith("stood"):                    # up where it stood, a tunnel dug under it to my floor
+        up = 7 if kind == "stood 7 up, a roof high over me" else 2
+        if up == 7:                                   # (a roof over me reads the land by its floors)
+            w.set_cell(a.x, a.y, z0 + 11, True)
+        w.set(x, y, level=z0 + up)
+        sim.set_tile(x, y, block="bed")
+        for c in range(z0 + up - 1, z0, -1):
+            w.set_cell(x, y, c, False)
+    if w.block(x, y) != "bed":
+        sim.set_tile(x, y, block="bed")
+    env.obs = look(sim, a)
+    return env, sim, a, x, y
+
+
+@pytest.mark.parametrize("kind", ["up, a roof over me", "down, under the land", "down, open", "stood 2 up",
+                                  "stood 7 up, a roof high over me"])
+def test_a_bed_behind_the_land_or_up_where_it_stood_is_offered_as_the_game_takes_it(kind):
+    """#250: the mask asked the game's in_reach but not its land_between, and read a bed's height off the land's level
+    (heights), not where it stands (world.stands): a bed beside it over a tunnel's roof, or in a cave under the land,
+    was offered and refused "behind the land"; one left up 7 layers over a tunnel, from under a roof, read as on the
+    floor. The view says both from the land sent (stream.py reached): the mask is the game's verdict."""
+    from nexel_agent.rl.encode import to_command
+    env, sim, a, x, y = _bed_by_the_land(kind)
+    z = sim.world.stands(x, y)
+    takes = sim.within(a, "use", x, y, z) and not sim.land_between(a, x, y, z)
+    state = f"{kind}: me z {sim.height(a)}, bed at {z} (level {sim.world.level(x, y)}), game takes {takes}"
+    assert bool(env.encoded()["mask"][idx("sleep")]) == takes, state
+    if takes:
+        assert to_command(idx("sleep"), env.obs, "S", env.social, None)[1] == {"x": x, "y": y}, state
+        env.step(idx("sleep"))
+        assert "sleep_bed" in env.ledger.done, (state, env.ledger.done)
 
 
 def _lay(env, x, y, z, item):
@@ -318,7 +417,7 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
         sim.set_tile(x, ty, block="none")                            # (its flower picked: nothing in the way)
         for z in range(z0 + 1, z0 + high + 1):
             _lay(env, x, ty, z, item)
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     env.social.see(env.obs)                                          # (as each step of the env sees)
     assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (item, high, env.social.built)
     fails = env.ledger.counts["fails"]
@@ -332,13 +431,13 @@ def test_a_wall_it_built_is_climbed_unless_a_built_cell_is_under_another(item, h
 def _do(env, tool, args):
     """A tool sent as the env sends it: from its last look, the result told (achieved), then the next look."""
     sim, a = env.sim, env.a
-    env.social.see(sim.observe(a))
+    env.social.see(look(sim, a))
     act = sim.submit(a, tool, dict(args))
     while act.result is None:
         sim.step()
     res = act.result
     env.social.achieved(tool, args, bool(res.get("ok")), sim.tick, 99.0, res.get("to"), res.get("cell"), res.get("error"))
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     env.social.see(env.obs)
     return res
 
@@ -386,3 +485,286 @@ def test_with_ach_0_the_achievements_are_counted_not_paid():
         assert not over, over
     assert runs[1][0] == runs[0][0] and runs[1][0], runs                # (the same unlocked, counted)
     assert runs[1][1] > runs[0][1] + 1.0, runs                          # (paid only with ach=1)
+
+
+@pytest.mark.parametrize("land, planks, climbs", [(0, 3, False), (0, 2, True), (3, 0, True), (2, 1, True), (1, 2, False)])
+def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, climbs):
+    """#198: live, 416 climb parts were refused at a plank wall of an earlier session, unknown to its memory of what
+    it laid. What is seen says it now (observe's built layer, nexel-worlds#622): a built cell under another at head
+    height is masked; land, and a plank over land, are climbed."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    for ty in (y, y - 1):
+        sim.set_tile(x, ty, block="none")
+        if land:
+            sim.world.set(x, ty, level=z0 + land)
+        for z in range(z0 + land + 1, z0 + land + planks + 1):
+            sim.set_block(x, ty, z, "plank")                             # (not laid by it: nothing in its memory)
+    env.obs = look(sim, a)
+    assert not planks or "built" in env.obs, env.obs.keys()               # (the game shows it: nexel-worlds#623)
+    env.social.see(env.obs)
+    assert bool(env.encoded()["mask"][idx("climb_N")]) == climbs, (land, planks, env.obs.get("built"))
+    a.inventory["pickaxe"], env.facing = 1, "N"                          # (the plain dig, a pickaxe: head height first)
+    env.obs = look(sim, a)
+    assert bool(env.encoded()["mask"][idx("dig_N_pickaxe")]) == climbs, env.obs.get("built")
+    fails = env.ledger.counts["fails"]
+    env.step(idx("climb_N"))                                             # (asked anyway: what the game does)
+    assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
+    if not climbs:                                                       # (the wall stands: the plain dig asked too)
+        act = sim.submit(a, "dig", {"dir": "N", "with": "pickaxe"})
+        while act.result is None:
+            sim.step()
+        assert act.result.get("error") == "bad_target", act.result
+
+
+@pytest.mark.parametrize("roofed", [False, True])
+def test_a_climb_digs_over_its_head_only_when_a_block_is_there(roofed):
+    """#198: live, outside a cave under a built roof the climb jumped with a block over its head (168 refused, 'no room
+    over your head') and dug up into nothing in a tall cave (15): the game says it now (self.over_head, nexel-worlds#629)."""
+    from nexel_agent.rl.core import split
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory["pickaxe"] = 1
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)                           # (a step up, N)
+    if roofed:
+        sim.set_block(a.x, a.y, z0 + 2, "plank")                       # (a plank over its head: a roof, not a cave's land)
+    env.obs = look(sim, a)
+    assert "over_head" in env.obs["self"], env.obs["self"]               # (the game says it: nexel-worlds#629)
+    assert not env.obs["self"].get("in_cave"), env.obs["self"]          # (outside a cave: in_cave told it nothing)
+    cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
+    assert [s[1].get("dir") for s in split(cmd) if s[0] == "dig"][:1] == (["up"] if roofed else []), cmd
+    env.step(idx("climb_N"))
+    assert sim.height(a) == z0 + 1, (sim.height(a), z0, cmd)
+
+
+def test_in_a_tall_cave_a_climb_does_not_dig_up_into_nothing():
+    """in_cave is land at any height over it: in a cave whose roof is high, nothing is over its head (15 refused)."""
+    from nexel_agent.rl.core import split
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)
+    sim.world.set_cell(a.x, a.y, z0 + 6, True)                          # (the cave's roof, high over its head)
+    env.obs = look(sim, a)
+    assert env.obs["self"].get("in_cave") and env.obs["self"]["over_head"] is False, env.obs["self"]
+    cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
+    assert "up" not in [s[1].get("dir") for s in split(cmd) if s[0] == "dig"], cmd
+
+
+def test_under_its_own_home_roof_the_climb_is_masked():
+    """Its dig up would take its own roof's plank (the review of #198's fix): the home guard holds for it too."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)
+    sim.set_block(a.x, a.y, z0 + 2, "plank")
+    env.obs = look(sim, a)
+    assert env.encoded()["mask"][idx("climb_N")]                        # (another's roof, or none of its own here)
+    env.social.built.add((a.x, a.y, z0 + 2))                            # (it laid that plank: its own roof)
+    assert not env.encoded()["mask"][idx("climb_N")]
+
+
+@pytest.mark.parametrize("up, roofed, can", [(0, False, True), (1, False, True), (1, True, False), (2, False, False)])
+def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
+    """#208: the plain jump had no mask: onto a step two layers high, or one with a block over its head, the game
+    refuses it ('too high to jump', 'no room over your head'): 14 and more refused live."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + up)
+    if roofed:
+        sim.set_block(a.x, a.y, z0 + 2, "plank")
+    env.obs = look(sim, a)
+    assert bool(env.encoded()["mask"][idx("jump_N")]) == can, (up, roofed, env.obs["self"].get("over_head"))
+    act = sim.submit(a, "jump", {"dir": "N"})
+    while act.result is None:
+        sim.step()
+    assert bool(act.result.get("ok")) == can, act.result
+
+
+def test_up_a_notch_cut_and_up_a_ladder_the_masks_say_what_the_game_lands():
+    """#217's review: the heights show a column's top, not a notch cut at head height nor a ladder's reach; the masks
+    read the game's own landing (self.step_up, jump_up: nexel-worlds#630)."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, h = a.x, a.y, sim.height(a)
+    sim.set_tile(x, y - 1, block="none")
+    sim.world.set(x, y - 1, level=h + 3)                                 # (a cliff N...)
+    sim.world.set_cell(x, y - 1, h + 2, False)                           # (...a notch cut at head height)
+    env.obs = look(sim, a)
+    assert "jump_up" in env.obs["self"], env.obs["self"]
+    assert env.encoded()["mask"][idx("jump_N")]
+    env.step(idx("jump_N"))
+    assert sim.height(a) == h + 1
+    env2 = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env2.reset(5)
+    sim, a = env2.sim, env2.a
+    x, y = a.x, a.y
+    for i in (-1, 0, 1):
+        sim.world.set(x + i, y - 2, level=6)
+    sim.set_tile(x, y - 1, block="ladder")
+    a.x, a.y = x, y - 1                                                  # (on the ladder)
+    env2.obs = look(sim, a)
+    assert env2.encoded()["mask"][idx("step_N")], env2.obs["self"].get("step_up")
+    env2.step(idx("step_N"))
+    assert sim.height(a) == 6
+
+
+def test_a_climb_under_a_block_the_game_refuses_to_dig_is_masked_from_that_stand_and_asked_again_after():
+    """#257: a climb starts with the dig up; the game refused it (need_tool) TRIES times from this stand: the climb is
+    not offered from there, until a new try (the refusal is recorded from the climb's own dig up, as any dig)."""
+    from nexel_agent.rl.site import TRIES
+    from nexel_agent.rl.social import reach_again
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x, y, z0 = a.x, a.y - 1, sim.height(a)
+    sim.set_tile(x, y, block="none")
+    sim.world.set(x, y, level=z0 + 1)
+    env.obs = look(sim, a)
+    env.obs["self"]["over_head"] = True
+    env.social.see(env.obs)
+    ok = lambda: bool(env.encoded()["mask"][idx("climb_N")])           # noqa: E731
+    assert ok()
+    for i in range(TRIES):
+        env.social.achieved("dig", {"dir": "up"}, False, i, 99, why="needs a better tool", code="need_tool", stand=(a.x, a.y))
+    assert not ok()
+    reach_again(env.social)
+    assert ok()
+
+
+@pytest.mark.parametrize("phase,wakes_there,offered", [(.3, True, False), (.3, False, True), (.8, True, True), (.8, False, True)])
+def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
+    """#260: live, by day, the body slept 1297 of 1506 decisions in the bed it already woke at; the game's sleep by
+    day only sets where you wake ("why": "day"), so there it did nothing and the home stood unbuilt. Sleep is offered
+    at night, or by day while it does not yet wake at that bed."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    sim.tick = sim.tick - sim.tick % DAY_TICKS + int(phase * DAY_TICKS)      # (that time of the same day)
+    a.spawn = [a.x + 1, a.y] if wakes_there else None
+    env.obs = look(sim, a)
+    state = f"tick {sim.tick} (phase {phase}), spawn {env.obs['self'].get('spawn')}, bed at {(a.x + 1, a.y)}"
+    assert bool(env.encoded()["mask"][idx("sleep")]) == offered, state
+    if offered and phase < .75:                          # (by day, what it does: it wakes at that bed now; at night
+        env.step(idx("sleep"))                           #  it lies down till dawn, a long act)
+        assert (env.obs["self"].get("spawn") or [])[:2] == [a.x + 1, a.y], (state, env.obs["self"].get("spawn"))
+
+
+def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
+    """#278: another player lying in the bed (sim/sleeping.py lying) and the game refuses the sleep, bed_taken; the mask
+    offered it. The view knows who lies where from the game's "sleep" events, told to every page as the browser hears
+    them (views.py, state.js sleepSaid): down, up, the night passed; and nobody lies in a bed by day."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
+    b = sim.login("Bea", "tok-bea")
+    b.x, b.y = a.x + 2, a.y                                         # (beside the bed, east of it)
+    lie = sim.submit(b, "sleep", {"x": a.x + 1, "y": a.y})
+    for _ in range(10):
+        if sim.lying:
+            break
+        sim.step()
+    assert sim.lying, lie.result
+    sight = env.sight
+    take = lambda: bool(env.encoded()["mask"][idx("sleep")])        # noqa: E731
+    env.obs = sight.observe()
+    assert env.obs.get("beds_taken") == [[1, 0]] and not take(), (env.obs.get("beds_taken"), sim.lying)
+    mine = sim.submit(a, "sleep", {"x": a.x + 1, "y": a.y})         # (the game says so too)
+    while mine.result is None:
+        sim.step()
+    assert mine.result.get("error") == "bed_taken", mine.result
+    from nexel_agent.rl.stream import SimSight
+    late = SimSight(sim, a)                                         # (a view made after she lay down: no "down" heard)
+    assert "beds_taken" not in late.observe()
+    late.view.answered("sleep", {"x": a.x + 1, "y": a.y}, mine.result, sim.tick)   # (the refusal names her: she lies there)
+    assert late.observe().get("beds_taken") == [[1, 0]], mine.result
+    sim.logout(b)                                                   # (gone: out of its bed, and "up" told)
+    for _ in range(10):
+        if not sim.lying:
+            break
+        sim.step()
+    env.obs = sight.observe()
+    assert "beds_taken" not in env.obs and take(), (env.obs.get("beds_taken"), sim.lying)
+
+
+@pytest.mark.parametrize("scene", ["over a land bed", "alone", "beside a land bed under an empty floor"])
+def test_a_bed_upstairs_is_offered_and_slept_in_where_it_lies(scene):
+    """#278: a bed laid on a built floor is no char of the grid (the land's), so the mask never offered it; and a bed of
+    the land under a floor was offered, though the game reaches the floor there, not the bed under it (nexel-worlds#670).
+    The view's beds are the game's own choice (sleeping.py bed_at, as nexel-worlds#674 gives it to the land sent): the
+    one upstairs, at its floor's height, and the sleep lies in it. ("beside...": the land bed is nearer on the map, the
+    one upstairs a tile further: the grid's mask picked the land's, which the game refuses, no_bed.)"""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    from nexel_agent.rl import bed
+    env, sim, a = _beds_on_heights([])
+    z0 = sim.height(a)
+    x, y = (a.x + 2, a.y) if scene.startswith("beside") else (a.x + 1, a.y)
+    if scene == "over a land bed":
+        sim.world.set(x, y, block="bed")                            # (the land's own bed, under the floor)
+    if scene.startswith("beside"):
+        sim.world.set(a.x + 1, a.y, block="bed")                    # (a land bed nearer, under an empty floor)
+        sim.set_block(a.x + 1, a.y, z0 + 5, "plank")
+    sim.set_block(x, y, z0 + 5, "plank", "bed")                     # (a floor, a bed on it)
+    sim.set_block(a.x, a.y, z0 + 5, "plank")                        # (and you up on a floor beside it)
+    a.z = z0 + 5
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
+    env.obs = look(sim, a)
+    state = f"beds {env.obs.get('beds')}, in_reach {bed.in_reach(env.obs)}, me {(a.x, a.y, sim.height(a))}, bed at {(x, y, z0 + 5)}"
+    assert bed.in_reach(env.obs) == {"x": x, "y": y} and bool(env.encoded()["mask"][idx("sleep")]), state
+    act = sim.submit(a, "sleep", bed.in_reach(env.obs))
+    for _ in range(10):
+        if act.result is not None or sim.lying:
+            break
+        sim.step()
+    assert sim.lying.get(a.id) == (x, y, z0 + 5), (state, act.result, sim.lying)
+
+
+def test_night_is_what_the_game_says_when_it_says_it():
+    """#260's review: the game's tick says "night" (sim.is_night); the agent reads that, not a sum from its own
+    DAY_TICKS (an installed game older or newer than the server's would drift). The obs carries the game's word."""
+    from nexel_agent.rl import bed
+    from nexel_worlds.sim.constants import DAY_TICKS
+    assert bed.night({"tick": int(.3 * DAY_TICKS), "night": True})
+    assert not bed.night({"tick": int(.8 * DAY_TICKS), "night": False})
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    assert env.obs.get("night") == sim.is_night(), {k: env.obs.get(k) for k in ("tick", "night")}
+
+
+@pytest.mark.parametrize("at,asleep,offered,up", [((5, 0), False, False, 0), ((5, 0), True, True, 0), ((9, 0), False, True, 0),
+                                                  (None, False, True, 0), ((8, 8), False, False, 0),     # (Chebyshev 8)
+                                                  ((5, 0), False, False, 4), ((5, 0), False, True, 5)])  # (SEES_HIGH, +1)
+def test_sleep_is_not_offered_at_night_with_a_biter_prowling_in_the_bed_it_wakes_at(at, asleep, offered, up):
+    """#264: at night with a creature that bites awake within PROWL_R, the game's sleep only sets where you wake
+    ("why": "prowl"), as by day: in the bed it wakes at already, nothing. Asleep, or further off, it lies down."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    from nexel_worlds.sim.entities import CREATURES, Creature
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    sim.creatures.clear()
+    if at is not None:
+        c = Creature(10 ** 6, "tusker", a.x + at[0], a.y + at[1], CREATURES["tusker"]["hp"])
+        if asleep:
+            c.mode = "sleep"
+        if up:
+            c.flying = sim.height(a) + up                                         # (layers over it: wild.py level)
+        sim.creatures[c.id] = c
+    sim.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)                 # (night, the same day)
+    a.spawn = [a.x + 1, a.y]                                                          # (it wakes at that bed already)
+    env.obs = look(sim, a)
+    beasts = [(e["kind"], e["dx"], e["dy"], e.get("act")) for e in env.obs.get("entities", []) if e.get("kind") != "agent"]
+    state = f"night {env.obs.get('night')}, prowls (game) {sim.prowls(a)}, beasts {beasts}"
+    assert sim.prowls(a) == (not offered), state                                    # (the game's own verdict)
+    assert bool(env.encoded()["mask"][idx("sleep")]) == offered, state

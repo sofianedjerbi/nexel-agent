@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from nexel_worlds.sim.constants import sec
-from nexel_worlds.tiles import FOOD, RECIPES
+from nexel_worlds.tiles import FOOD
 from .facts import Attack, Give, Say, counted, dist, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
@@ -22,7 +22,8 @@ from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
-from . import home, mine, pile, siting, social as memory
+from .works import FUEL, MAKES
+from . import home, mine, pile, site, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -30,7 +31,7 @@ PROMISE = sec(120)         # a promise to hand something over is kept within thi
 THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
-GOALS_DOC = ("Goals: gather (an item; an ore is dug where you stand), craft (an item; once you have a home, the ore it takes is mined by it), give (an item, to a person), ask (a person, for an item), "
+GOALS_DOC = (f"Goals: gather (an item; an ore is dug where you stand), craft (an item; once you have a home, the ore it takes is mined by it; an ingot or cooked food is smelted or cooked over time: the ore or the food, and {' or '.join(FUEL)} to burn, put in a furnace or a campfire and taken out once made), give (an item, to a person), ask (a person, for an item), "
              "stay (with a person), help (a person, in a fight), avoid (a person), build (what you describe in "
              "\"build\": a home, a tower of up to 3 storeys, a round house or a walled yard, a home dug underground, a "
              "garden; its roof flat, gabled or domed, of shingles, planks, stone or earth; once your home stands, "
@@ -57,8 +58,10 @@ class Mind(Building):
         self.told = dict(mem.get("told", {}))                  # item: what a person told it that takes, in their words
         self.now = now or Now(name)       # (what is happening to it: fed by the live body; it keeps the records)
         self.relations = self.now.relations                  # name: {ally, record}
-        self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home")}))
+        self.relations.update(mem.get("people", {k: v for k, v in mem.items() if k not in ("aims", "told", "home", "home_at")}))
         self.home = tuple(mem["home"]) if mem.get("home") else None   # where its home is (the body chose it: rl/home.py)
+        at = mem.get("home_at")                                  # (its land's level, read off its own footprint: #213 -
+        self.home_at = ((tuple(at[0]), at[1]) if at else None)   # a stone roof laid reads as land after a restart)
         self.social, self.home_back, self.home_read = None, False, None   # (the body's memory, live.py hands it: its home handed back once)
         self.goal, self.goal_at, self.think_s, self.starving = Goal(), time.monotonic(), THINK_S, False
         self.tick, self.pack, self.ended = 0, {}, ""     # (the game's tick and the pack, last seen; how the last goal went)
@@ -151,10 +154,10 @@ class Mind(Building):
         have, known = me.get("inventory", {}), self.now.items
         self.home_read = home.reading(obs, self.home, self.social) if self.home else None    # (what it is told of its home: the brain view shows it)
         self.built()
-        close = sorted((sum(short(r, have).values()), name) for name, r in RECIPES.items() if name not in have)
-        close = [f"{name} ({needs(name, obs)})" for miss, name in close if 0 < miss <= 2][:5]
+        close = sorted((sum(short(r, have).values()), name) for name, r in MAKES.items() if name not in have)
+        close = [f"{name} ({needs(name, obs, social=self.social)})" for miss, name in close if 0 < miss <= 2][:5]
         lines = [self.now.text(),
-                 ("Your aims: " + "; ".join(f"{a} ({self.home_needs(obs) if a == HOME else self.aim_needs(a, obs, known)})" for a in self.aims) + "."
+                 ("Your aims: " + "; ".join(f"{a} ({self.home_needs(obs) if a == HOME else self.aim_needs(a, obs, known, self.social)})" for a in self.aims) + "."
                   if self.aims
                   else "You have set yourself no aims yet."),
                  (f"Your goal now: {self.doing()}" + (f": {self.stands()[0]}." if self.doing() == BUILD else ".") if self.building else
@@ -171,7 +174,11 @@ class Mind(Building):
             lines.append(f"Your last goal: {self.ended}.")
         lines += [x for x in (self.agenda.line(), self.notes.line()) if x]     # (goals set aside; its own notes)
         lines += ["Your drawn build waits: it is laid only while your goal is build."] if self.waits() else []
-        lines += [x for x in (siting.told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; the mine)
+        if getattr(self.social, "ready", None):          # (#273: drawn over the home it began; its call which to keep)
+            lines.append(f"The build you described (\"{self.social.ready}\") is drawn and ready; your home stands as begun. "
+                         "To build the drawing instead, your goal build with \"new_home\": true (this home is left), keeping \"build\" "
+                         "as it is, or empty: other words are drawn anew.")
+        lines += [x for x in (siting.told(obs, self.social), site.reach_told(obs, self.social), mine.told(obs, self.social, self.goal.item, self.goal.kind)) if x]   # (siting; what is out of reach; the mine)
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")
@@ -195,8 +202,8 @@ class Mind(Building):
         with it or gave it some), how far it trusts each and who owes whom, who of them is here, and what in sight gives
         it (the game's drops: a tree, wood). Facts only: whether to ask, trade or go and get it is the model's call."""
         out, seen = [], set("".join((obs or {}).get("grid") or []))
-        aims = [a for a in self.aims if a in RECIPES and not have.get(a)]
-        for item, n in {k: n for a in aims for k, n in short(RECIPES[a], have).items()}.items():
+        aims = [a for a in self.aims if a in MAKES and not have.get(a)]
+        for item, n in {k: n for a in aims for k, n in short(MAKES[a], have).items()}.items():
             had = [", ".join([p + (" (here)" if p in here else "")] + self.now.standing(p)) for p in self.now.who_has(item)[:2]]
             src = sorted({BLOCK_NAME[c].replace("_", " ") for c in set(DROPS.get(item, ())) & seen})   # (rope: no drop)
             land = sorted({BLOCK_NAME[c].replace("_", " ") for c in DROPS.get(item, ())})
@@ -216,8 +223,9 @@ class Mind(Building):
                 '{"why": "one sentence first: what you want most now, and the quickest way to it from these facts", '
                 '"aims": ["1 to 3 items you want to own or build, from your character (kept: repeat them, or change them)"], '
                 '"goal": "gather|craft|give|ask|stay|help|avoid|build|home|fetch|store|free", "with": "a name you see, or empty", "item": "a game item name, or empty", "site": "with build or home and no home yet: the number of a place to build you were told", "new_home": true|false (true with build: leave your home and build a new one), "build": "the build you want, in your own words (what, how big, its roof, of what): drawn when you name it; your body lays it to the end, gathering what it takes, only while your goal is build; kept till you name another, or none to give it up; or empty", "say": "a short chat line or empty", "n": "gather only: how many more, 1 to 10000, counted from when you set it; empty keeps what runs; on a new goal, empty: no count", "minutes": "how long you give a gather, craft, give, ask, stay, help or avoid goal, 1 to 600, from now; empty keeps what runs; on a new goal, empty: until done or changed", "think_in": "seconds till you think again, 5 to 600 (empty: 20); you are woken anyway when spoken to, hit or given something", '
-                '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, a few words, or empty", "forget": [numbers of your notes no longer true], '
-                '"learned": {"ITEM": {"by": "who told you", "what": "what they said it takes or where it is found, short"}}}. '
+                '"relation_update": {"PERSON": {"ally": true|false}}, "note": "something worth remembering later, at most 8 words, or empty", "forget": [numbers of your notes no longer true], '
+                '"learned": {"ITEM": {"by": "the other player who said it, by name", "what": "what they said it takes or where it is found, short"}} '
+                '(only what another player said in these facts; what you know yourself is not learned: else {})}. '
                 "The line you say, if any: " + CHAT_STYLE)
         return [{"role": "system", "content": sys_}, {"role": "user", "content": self.facts(obs) + "\n/no_think"}]
 
@@ -247,9 +255,12 @@ class Mind(Building):
         kind = str(d.get("goal", "free")).split()[0].lower() if d.get("goal") else "free"
         if self.building and kind not in ("build", "home", "store", "fetch"):
             self.stop_building("you set another goal")
+        new_home = str(d.get("new_home")).lower() in ("true", "yes")
+        fresh = (not self.building and kind in ("build", "home")) or (new_home and kind == "build")   # (a build chosen
+        #   anew: after another goal, or a new home - not a store or fetch, not the same build reworded: #212)
         self.building = memory.building_again(self.social, self.body_goal(kind, item_name(d.get("item")) or None,
                                                                           whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
-                                                                          str(d.get("new_home")).lower() in ("true", "yes")))   # (steer)
+                                                                          new_home), fresh)   # (steer)
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"
@@ -261,6 +272,7 @@ class Mind(Building):
         g.mins = mins
         g.seen = self.where.get(who) if who else None
         g.look = kind in ("gather", "craft")                   # (its skill looks further when none is in view: rl/pursue.py)
+        g.by_home = kind == "craft"                           # (the ore a thing made takes is mined by its home; a gather's, where it stands: mine.told)
         if (g.kind, g.item, g.person) != (self.goal.kind, self.goal.item, self.goal.person):
             if self.goal.promise:                               # (the planner's call: it may break its word)
                 self.end(self.goal, "broken: you set another goal")
@@ -294,4 +306,5 @@ class Mind(Building):
                 self.told[item_name(item)] = f'{by}: "{str(t["what"]).strip()[:80]}"'
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"aims": self.aims, "agenda": self.agenda.saved(), "people": self.relations, "told": self.told, "notes": self.notes.saved(),
-                                         **({"home": list(self.home)} if self.home else {})}, indent=1))
+                                         **({"home": list(self.home)} if self.home else {}),
+                                         **({"home_at": [list(self.home_at[0]), self.home_at[1]]} if self.home and self.home_at else {})}, indent=1))

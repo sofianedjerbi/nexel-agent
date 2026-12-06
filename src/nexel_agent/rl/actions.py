@@ -8,12 +8,14 @@ names what the goal needs - the "how" of one action. Only numpy (it runs in the 
 import numpy as np
 
 from nexel_worlds.sim.bodies import in_reach, reach_of
-from nexel_worlds.sim.constants import FOOD_MAX, VIEW_R
+from nexel_worlds.sim.constants import FOOD_MAX
+from .chars import VIEW_R
 from nexel_worlds.sim.entities import CREATURES
-from nexel_worlds.sim.observe import HIGH, ITEMS, LOW, WATER, YOU, height_char
-from . import bed, ring, vocab
+from .chars import HIGH, ITEMS, LOW, WATER, YOU, height_char
+from . import bed, ring, vocab, works
 from .facts import short
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
+from . import chars
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
 
 DIRS = ("N", "E", "S", "W")
@@ -23,9 +25,9 @@ CRAFT = tuple(RECIPES)
 EAT = tuple(FOOD)
 FARM = ("chicken", "cow", "chick", "calf")
 WEAR_ORDER = tuple(sorted(WEAR, key=lambda w: (-ARMOR.get(w, 0), w)))
-GROUND_CH = {g.char for g in GROUNDS} | {WATER, ITEMS, YOU}       # (a tile with nothing standing on it)
-SOLID_CH = {b.char for b in BLOCKS if b.solid and b.name != "none"}
-BLOCK_NAME = {b.char: b.name for b in BLOCKS}
+GROUND_CH = {chars.ch(g.name) for g in GROUNDS} | {WATER, ITEMS, YOU}       # (a tile with nothing standing on it)
+SOLID_CH = {chars.ch(b.name) for b in BLOCKS if b.solid and b.name != "none"}
+BLOCK_NAME = {chars.ch(b.name): b.name for b in BLOCKS}
 
 
 def _actions():
@@ -91,8 +93,8 @@ def wanted(obs, goal) -> str | None:
         return None
     if goal.kind in ("gather", "ask"):
         return goal.item
-    if goal.kind == "craft" and goal.item in RECIPES:
-        return next(iter(short(RECIPES[goal.item], obs["self"].get("inventory", {}))), None)
+    if goal.kind == "craft" and goal.item in works.MAKES:      # (made by a recipe or a work)
+        return next(iter(short(works.MAKES[goal.item], obs["self"].get("inventory", {}))), None)
     return None
 
 
@@ -118,7 +120,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind in ("dig", "dig_at", "climb", "dig_down"):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
-        shut = {"up": bool(me.get("in_cave")), "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}
+        up = me["over_head"] if me.get("over_head") is not None else bool(me.get("in_cave"))   # (the game says it,
+        shut = {"up": up, "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}   # nexel-worlds#629)
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
                                                        **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
@@ -133,7 +136,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "water":
         return "water", {"dir": facing, "with": "watering_can"}
     if kind == "sleep":                                     # (the bed in reach the mask saw, by where it is: rl/bed.py)
-        return "sleep", bed.in_reach(obs, _STATION_CH["bed"], USE_R) or {"dir": facing}
+        return "sleep", bed.in_reach(obs) or {"dir": facing}
     if kind in ("feed", "milk"):
         near = _near(obs, FARM if kind == "feed" else ("cow",))
         food = next((f for f in FEED if inv.get(f)), None)
@@ -151,11 +154,11 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "ask":
         return "say", {"text": f"could you spare some {wanted(obs, goal) or 'help'}?", "ask": wanted(obs, goal)}
     if kind == "give":
-        p = next((e for e in _people(obs, USE_R) if handed(obs, goal, social, e.get("name"))), None)
+        p = next((e for e in _people(obs, VIEW_R) if handed(obs, goal, social, e.get("name")) and within(obs, e, "give")), None)
         return "give", {"target": p["id"] if p else -1, "item": (handed(obs, goal, social, p.get("name")) if p else "") or "", "n": 1}
     if kind == "approach":
         p = person(obs, goal)
-        return "move_to", {"x": me["x"] + (p["dx"] if p else 0), "y": me["y"] + (p["dy"] if p else 0)}
+        return "move_to", to_person(obs, p) if p else {"x": me["x"], "y": me["y"]}
     if kind == "craft":
         return "craft", {"recipe": vocab.now(arg)}      # (a learned row, as the game names its recipe now: rl/vocab.py)
     if kind == "pursue":
@@ -187,7 +190,7 @@ def shut_in(obs, social):
     from .build import CLEARABLE, DOOR_CH, own
     from .site import noted, way_out
     keep = own(social) if getattr(social, "home", None) else set()
-    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH))
+    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
 
 
 def built(obs, social):
@@ -197,11 +200,47 @@ def built(obs, social):
 
 
 LEVEL = {height_char(lv): lv for lv in range(LOW, HIGH + 1)}     # (a height char of the grid: the game's height_char, read back)
-_STATION_CH = {b.name: b.char for b in BLOCKS}
 
 
-_TOOL_OF = {b.char: b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
-_NEEDS = {b.char: b.needs_tool for b in BLOCKS if b.needs_tool}
+def dz_of(obs, e) -> int:
+    """How far above me `e` stands, in layers: the game says it (nexel-worlds#619); else where its tile's block stands
+    (the view's `stands`: world.stands over the land sent, where it differs from the heights: a block left up over a
+    tunnel, #250); else the heights' char at its tile less my own height. Once `stands` is sent it is read for every
+    tile: right for a block (a bed), where the game reaches it; not for an empty tile, which the game reaches at its
+    ground nearest you (bodies.ground_near), so a tile with nothing on it is no question for it (#278)."""
+    if e.get("dz") is not None:
+        return e["dz"]
+    hs = obs.get("stands") or obs.get("heights")
+    dx, dy = round(e["dx"]), round(e["dy"])
+    if not hs or abs(dx) > VIEW_R or abs(dy) > VIEW_R:
+        return 0
+    me = obs.get("self", {}).get("z")
+    return LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], 0) - (LEVEL.get(hs[VIEW_R][VIEW_R], 0) if me is None else me)
+
+
+def reached(obs, e, kind, *how) -> bool:
+    """The block on `e`'s tile reached as the game reaches it (bodies.target): within my `kind` reach with the height,
+    and not behind the land from here (the view's `behind`: bodies.land_between, #250)."""
+    return within(obs, e, kind, *how) and [round(e["dx"]), round(e["dy"])] not in obs.get("behind", ())
+
+
+def to_person(obs, p) -> dict:
+    """move_to where the person stands: their tile, and their height when the game says it (a level apart, beside
+    them on the map, a walk to the tile alone goes nowhere: the path finder takes any height there)."""
+    me = obs["self"]
+    out = {"x": me["x"] + p["dx"], "y": me["y"] + p["dy"]}
+    if p.get("dz") and me.get("z") is not None:
+        out["z"] = me["z"] + p["dz"]
+    return out
+
+
+def within(obs, e, kind, *how) -> bool:
+    """`e` within my `kind` reach as the game counts it: the crow's distance with the height (bodies.in_reach)."""
+    return in_reach(e["dx"], e["dy"], dz_of(obs, e), reach_of(kind, *how))
+
+
+_TOOL_OF = {chars.ch(b.name): b.tool or b.needs_tool for b in BLOCKS if b.tool or b.needs_tool}
+_NEEDS = {chars.ch(b.name): b.needs_tool for b in BLOCKS if b.needs_tool}
 
 
 def tool_for(obs, d=None) -> str | None:
@@ -209,6 +248,18 @@ def tool_for(obs, d=None) -> str | None:
     block table: an axe for wood, a pickaxe for stone); the land itself (dug down, or in front at a height), a pickaxe."""
     want = _TOOL_OF.get(_front(obs, d)[0]) if d else "pickaxe"
     return want if want and obs["self"].get("inventory", {}).get(want) else None
+
+
+def _under_built(obs, d, h) -> bool:
+    """The game digs no built cell under another (storeys.py "take the block on top of it first"): is the cell at
+    height h in front one, as the game shows it - its ground column built from `built` up (observe's built layer,
+    nexel-worlds#622) and solid over h (its top, heights)."""
+    b, hs = obs.get("built"), obs.get("heights")
+    if not b or not hs:
+        return False
+    dx, dy = STEP[d]
+    lo = b[VIEW_R + dy][VIEW_R + dx]
+    return lo != "-" and lo in LEVEL and LEVEL[lo] <= h < LEVEL.get(hs[VIEW_R + dy][VIEW_R + dx], h)
 
 
 def _front(obs, d):
@@ -230,7 +281,6 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     hoe tills and only a pickaxe cuts into, a hill's rim where nothing is built, a tile already taken), a full belly."""
     me = obs["self"]
     inv = me.get("inventory", {})
-    near = {ch for row in obs["grid"][VIEW_R - USE_R:VIEW_R + USE_R + 1] for ch in row[VIEW_R - USE_R:VIEW_R + USE_R + 1]}
     m = np.ones(N_ACTIONS, bool)
     worn = set((me.get("wearing") or {}).values())
     fronts = {d: _front(obs, d) for d in DIRS}
@@ -238,6 +288,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     weapon = max((w for w in WEAPONS if inv.get(w)), key=lambda w: WEAPONS[w], default=None)
     hs = obs.get("heights")
     from .build import own
+    from .social import refused
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))
     for i, (kind, d, arg) in enumerate(ACTIONS):
         if kind in ("dig", "dig_at", "dig_down") and mine:     # (an unconditional guard on its own laid home, sim and live:
@@ -246,27 +297,39 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
                 m[i] = False
                 continue
         ch, rel, rim = fronts[d] if d else (fch, frel, frim)
-        if kind == "step":
-            m[i] = rel <= 0 and ch not in SOLID_CH
+        if kind in ("step", "jump"):      # (on the level or down; up where the game's own landing says, nexel-worlds#630:
+            ups = me.get(f"{kind}_up")    #  a stair, a ladder, a step with room, a notch cut - the heights show the top)
+            if ups is None:               # (an older server: the heights' reading, #208)
+                ups = [d] if kind == "jump" and rel == 1 and not me.get("over_head") else []
+            m[i] = (rel <= 0 and ch not in SOLID_CH) or d in ups
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
-            m[i] = rel >= arg
+            m[i] = rel >= arg and not _under_built(obs, d, me.get("z", 0) + arg)
         elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
-            m[i] = rel >= 1 and ch not in SOLID_CH and not (at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
+            m[i] = rel >= 1 and ch not in SOLID_CH and not _under_built(obs, d, me.get("z", 0) + 2) and not (
+                at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
+            #   (what is seen, nexel-worlds#622, and what it laid itself: a wall of an earlier session was climbed 416 times)
+            over = (at[0], at[1], me.get("z", 0) + 2)
+            m[i] = m[i] and not (me.get("over_head") and social is not None and (      # (its dig up would take a block of
+                over in getattr(social, "built", ()) or (*over, "block") in getattr(social, "up_laid", ())))   # its own roof:
+            #   what it laid, as the home guard above - #198 review)
+            if m[i] and me.get("over_head") and social is not None and at[0] is not None:     # (its dig up the game refused
+                from .site import let_go                                                      # TRIES times from here: no climb
+                m[i] = (at[0], at[1]) not in let_go(social, me)                                # starts with it - #257)
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
                 m[i] = False
-                m[i] = False
             elif bare:                    # (no block there: a hoe tills it on the level, a pickaxe cuts into land)
-                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0)
+                m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0
+                                                        and not _under_built(obs, d or facing, me.get("z", 0) + 2))
+                #   (the game's dig takes the cell at head height first: under a built one, refused - #207 review)
             else:
                 m[i] = arg != "hoe" and _NEEDS.get(ch, arg) == arg      # (ore: a pickaxe in hand, the game's needs_tool)
         elif kind == "attack":
             ents = obs.get("entities", [])
             e = (social.hitter(obs) if social else None) if arg == "back" else (ents[arg or 0] if len(ents) > (arg or 0) else None)
             if e is not None and not CREATURES.get(e.get("kind"), {}).get("untouchable"):
-                dz = (LEVEL.get(hs[VIEW_R + e["dy"]][VIEW_R + e["dx"]], 0) - LEVEL.get(hs[VIEW_R][VIEW_R], 0)) if hs and abs(e["dx"]) <= VIEW_R and abs(e["dy"]) <= VIEW_R else 0
-                m[i] = in_reach(e["dx"], e["dy"], dz, reach_of("melee", weapon, e.get("kind")))   # (the server's own rule)
+                m[i] = within(obs, e, "melee", weapon, e.get("kind"))   # (the server's own rule)
             else:
                 m[i] = False
         elif kind == "pick_up":
@@ -275,6 +338,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = False                      # player closed a 1-tile box, the cheap room r64 kept building instead)
         elif kind == "place":
             m[i] = bool(inv.get(arg)) and not frim and (fch in GROUND_CH or BLOCK_NAME.get(fch) == "flower")
+            if m[i] and social is not None and at[0] is not None:        # (not where the game refused this very thing, REFUSED
+                m[i] = not refused(social, at[0] + STEP[facing][0], at[1] + STEP[facing][1], None, 0, items=(arg,))   # times: a
+                #   bench on water, 284 times - seed 2004)
             if arg in ("stairs", "ladder"):
                 m[i] = bool(inv.get(arg)) and frel >= 2
         elif kind == "eat":
@@ -285,7 +351,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":
-            m[i] = _STATION_CH["bed"] in near
+            m[i] = bed.does(obs, bed.in_reach(obs))          # (a bed in reach, and a sleep there does something)
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":
@@ -297,10 +363,10 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "ask":
             m[i] = bool(_people(obs, VIEW_R)) and wanted(obs, goal) is not None and (social is None or social.can_talk(obs["tick"]))
         elif kind == "give":
-            m[i] = any(handed(obs, goal, social, e.get("name")) for e in _people(obs, USE_R))
+            m[i] = any(handed(obs, goal, social, e.get("name")) and within(obs, e, "give") for e in _people(obs, VIEW_R))
         elif kind == "approach":
             p = person(obs, goal)
-            m[i] = p is not None and max(abs(p["dx"]), abs(p["dy"])) > 1
+            m[i] = p is not None and (max(abs(p["dx"]), abs(p["dy"])) > 1 or not within(obs, p, "use"))   # (a level apart: not beside)
         elif kind == "pursue":
             m[i] = pursued(obs, goal, social) is not None
         elif kind == "build":

@@ -8,6 +8,9 @@ import time
 from collections import Counter, deque
 from itertools import groupby
 
+from .chars import ITEMS
+
+from .bed import thing
 from .facts import (HOSTILE, PILE_KINDS, Attack, Craft, Drop, Give, Say, Took, compass, counted, dist, events, ground,
                     handed, most, named, pack, people, plain, told)
 
@@ -31,7 +34,8 @@ def places(obs: dict, signs: dict) -> str:
     if sp and math.hypot(sp[0] - x, sp[1] - y) > 3:
         out.append(f"your spawn point {compass(sp[0] - x, sp[1] - y)}")
     legend = obs.get("legend") or {}
-    seen = {legend.get(ch, "") for row in obs.get("grid") or [] for ch in row}
+    grid = obs.get("grid") or []
+    seen = {thing(legend.get(ch, "")) for row in grid for ch in row if ch != ITEMS}      # (items lying there: no thing in sight)
     sights = [s.replace("_", " ") for s in SIGHTS if s in seen]
     sights += dict.fromkeys(o["ore"].replace("_", " ") for o in obs.get("ores") or [])    # (the ore in the rock that shows, nearest first: observe's ores)
     if sights:
@@ -41,9 +45,24 @@ def places(obs: dict, signs: dict) -> str:
     return "; ".join(out) or "none"
 
 
+def times(n) -> str:
+    """How often a thing in the facts happened: ' (twice)', ' (3 times)', or nothing once. Not ' x2': the planner read
+    'you asked them for fiber x2' as an amount and asked for the item fiber_x3, which the game has none of (#222)."""
+    return "" if n == 1 else " (twice)" if n == 2 else f" ({n:g} times)"
+
+
+def gift(what: str, n) -> str | None:
+    """A gift on the record with its amount where the item is told: 'gave you 7 fiber' (remember's n of a gift is the
+    items given, not the times)."""
+    for verb in ("gave you ", "you gave them "):
+        if what.startswith(verb):
+            return f"{verb}{n:g} {what[len(verb):].replace('_', ' ')}"
+    return None
+
+
 def runs(words) -> str:
-    """'a, a, b' -> 'a x2, b' (in order)."""
-    return ", ".join(w + (f" x{n}" if (n := len(list(g))) > 1 else "") for w, g in groupby(words))
+    """'a, a, b' -> 'a (twice), b' (in order)."""
+    return ", ".join(w + times(len(list(g))) for w, g in groupby(words))
 
 
 class Now:
@@ -144,7 +163,7 @@ class Now:
     def person(self, name) -> str:
         """What happened between it and `name` so far, whether it calls them an ally, how far it trusts them, who owes."""
         rel = self.relations.get(name) or {}
-        rec = [f"{w} x{n:g}" if n != 1 else w for w, n in (rel.get("record") or {}).items()]
+        rec = [gift(w, n) or w + times(n) for w, n in (rel.get("record") or {}).items()]
         if rel.get("record") and not any(w.startswith("gave you") for w in rel["record"]):
             rec.append("they have given you nothing yet")       # (live: 'Mira already agreed to help', 28 asks, nothing given)
         if not any(w.startswith("you gave them") for w in (rel.get("record") or {})):
@@ -200,7 +219,7 @@ class Now:
         out.append("Near you: " + ("; ".join(near) if near else "nobody, no creature, nothing on the ground") + ".")
         seen = Counter(p for _, e in self.past if (p := self.event(e)))
         if seen:
-            out.append(f"In the last {WINDOW_S:.0f} s: " + "; ".join(p + (f" x{n}" if n > 1 else "") for p, n in seen.items()) + ".")
+            out.append(f"In the last {WINDOW_S:.0f} s: " + "; ".join(p + times(n) for p, n in seen.items()) + ".")
         if self.acts:
             out.append("Your body's last actions: " + runs(self.acts) + ".")
         inv = me.get("inventory") or {}

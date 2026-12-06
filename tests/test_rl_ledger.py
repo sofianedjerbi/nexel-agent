@@ -64,7 +64,18 @@ def test_what_someone_drops_by_it_and_it_picks_up_is_their_gift():
     for _ in range(7):
         n.outcome(Drop("doben00", {"fiber": 1}), 1.0)
     n.outcome(Took("Rook", {"fiber": 7}), 2.0)
-    assert "gave you fiber x7" in n.person("doben00") and n.trust("doben00") > 0
+    assert "gave you 7 fiber" in n.person("doben00") and n.trust("doben00") > 0
     assert ("Rook", "doben00") not in n.asks
     n.outcome(Took("Rook", {"wood": 3}), 3.0)                       # (nobody dropped wood: found, not given)
     assert "gave you wood" not in n.person("doben00")
+
+
+def test_an_ask_made_twice_is_told_as_twice_not_as_an_amount():
+    """Live (#222): 'you asked them for fiber x2' was read by the planner as an amount: it asked for the item
+    fiber_x3, which the game has none of, 23 times. Repeats are told as times, gifts with their amount first."""
+    from nexel_agent.rl.now import Now
+    n = Now("Rook", ("fiber", "wood"))
+    n.ask("Rook", "Mira", "fiber", t=0.0)
+    n.ask("Rook", "Mira", "fiber", t=1.0)
+    told = n.person("Mira")
+    assert "you asked them for fiber (twice)" in told and " x2" not in told, told

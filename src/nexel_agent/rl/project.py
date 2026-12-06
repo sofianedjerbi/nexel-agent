@@ -10,12 +10,14 @@ from collections import Counter
 import numpy as np
 from nexel_worlds.ores import ORE_OF
 
-from nexel_worlds.tiles import BLOCKS, PLACEABLE, RECIPES, TORCHES
+from nexel_worlds.tiles import BED_BLOCKS, BLOCKS, PLACEABLE, TORCHES
 
 from .actions import ACTIONS
 from .goals import Goal
 from .walls import WALL_OF
+from .works import MAKES
 from .pursue import DROPS
+from . import chars
 
 BUILD = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
 UNASKED = ("craft", "place", "dig", "dig_at", "dig_down", "water", "ring")
@@ -31,17 +33,20 @@ def body_mask(mask, struck: bool):
     return mask if mask is None or struck else mask & CALM
 
 
-def played(mask, goal, struck: bool, under: bool):
+def played(mask, goal, struck: bool, under: bool, drawing: bool = False):
     """What the body chooses among as it plays: body_mask, and while a gather or craft goal's skill has a step and
     nothing hits it, its own acts or that skill (live.py replaces any other choice by the skill; a drawn build on hold
     passes goal None). The sim trains on the same (SimEnv played, its goals looking further as the planner's do), so
     the policy PPO improves is the one that plays. It restates live's CALM and forced skill: no rule of its own."""
     m = body_mask(mask, struck)
+    if drawing and m is not None:                            # (a drawing out: no hut of its own, architect.py drawing)
+        m = m & ~BUILDS
     if m is None or under or goal is None or goal.kind not in ("gather", "craft") or not m[PURSUE]:
         return m
     return m & PLAYED
 
 
+BUILDS = np.array([a[0] == "build" for a in ACTIONS])
 OWN_KINDS = ("eat", "sleep", "wear", "pick_up")          # the body's own acts: its choice stands over a goal's skill (a
 OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTIONS])   # meal, sleep, armour, a pile
 #                                                          at its feet, a blow back; never a plain attack, a step, or a
@@ -50,8 +55,9 @@ PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
 PLAYED = OWN | (np.arange(len(ACTIONS)) == PURSUE)   # (a gather or craft goal's moment: its own acts, or the skill)
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
-_BUILT = {b.char for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *WALL_OF.values()}}   # (a torch
-#   hung on a wall, a wall from an old save: not the land's - a house went looking for torches, planks growing)
+_BUILT = {chars.ch(b.name) for b in BLOCKS if b.name in {*PLACEABLE.values(), *TORCHES.values(), *BED_BLOCKS, *WALL_OF.values()}}
+#   (a torch hung on a wall, a bed laid any of its four ways, a wall from an old save: not the land's - a house went
+#   looking for torches, planks growing; a bed read as the land's, the build waits on one no land gives: #193)
 LAND = {k for k, chars in DROPS.items() if chars - _BUILT}      # (what the land gives: a tree wood, a rock stone - not
                                                                 # a wall dug back up)
 
@@ -68,7 +74,7 @@ def bill(demand: Counter, inv: dict) -> Counter:
         if k in seen:
             return
         seen.add(k)
-        r = RECIPES.get(k)
+        r = MAKES.get(k)
         if r is not None and k not in LAND:
             for c in [*r.inputs, *([r.station] if r.station else [])]:
                 visit(c)
@@ -78,7 +84,7 @@ def bill(demand: Counter, inv: dict) -> Counter:
     need, have, out, stations = Counter(demand), Counter(inv), Counter(), set()
     for k in reversed(order):                         # (consumers first: an item's whole demand is known)
         n = need[k] - have[k]
-        r = RECIPES.get(k)
+        r = MAKES.get(k)
         if n <= 0:
             continue
         if k in LAND or r is None:
@@ -143,7 +149,7 @@ class Project:
         shut in a pocket, the build verb, which digs its way out first (rl/site.py way_out - live trial 12)."""
         from .actions import pursued, shut_in
         g = Goal("gather", self.item, None, obs.get("tick", 0), obs["self"].get("inventory", {}).get(self.item, 0))
-        g.look = "build"                      # (none in view: it walks further; ore for the build: mined by its home)
+        g.look, g.by_home = True, True        # (none in view: it walks further; ore for the build: mined by its home)
         if pursued(obs, g, social) is None:
             if build_ok and shut_in(obs, social):
                 self.item = None

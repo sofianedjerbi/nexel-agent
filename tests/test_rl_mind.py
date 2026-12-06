@@ -38,7 +38,7 @@ def test_facts_in_goal_aims_and_allies_out(tmp_path):
     assert m.due()
     asyncio.run(m.think(OBS))
     facts = http.sent[0]["messages"][1]["content"]
-    assert "Mira" in facts and "want to team up?" in facts and "gave you berries" in facts and "food 9/20" in facts
+    assert "Mira" in facts and "want to team up?" in facts and "gave you 1 berries" in facts and "food 9/20" in facts
     assert "no aims yet" in facts
     assert (m.goal.kind, m.goal.person) == ("stay", "Mira") and m.to_say == "sure, lets go"
     again = Mind("Rook", "a quiet player", "http://x", FakeHTTP("{}"), tmp_path / "memory.json")
@@ -124,7 +124,7 @@ def test_the_words_and_the_planner_see_the_same_fight(tmp_path):
     fight(now)
     s = now.text()
     for bit in ("health 17/20 (was 20", "3 sporeling (foe) 1 tiles away", "Mira right here, health 20, holding axe",
-                "Mira hit you", "a sporeling hit you x2", "you hit a sporeling", "climb north, attack back",
+                "Mira hit you", "a sporeling hit you (twice)", "you hit a sporeling", "climb north, attack back",
                 "you got 1 stone", 'Mira: "lol"'):
         assert bit in s, (bit, s)
     vh, mh = FakeHTTP("ow"), FakeHTTP("{}")
@@ -187,14 +187,17 @@ def test_what_lies_about_and_the_pack_are_facts():
 
 def test_what_a_thing_takes_is_the_games_own_recipe():
     from nexel_worlds.tiles import RECIPES
+    from nexel_worlds.works import FUEL
     from nexel_agent.rl.facts import counted, needs
+    from nexel_agent.rl.works import MAKES
     sword = RECIPES["iron_sword"]
-    made = next(k for k in sword.inputs if k in RECIPES)          # (the bar it takes, whatever the game calls it)
-    ingot = RECIPES[made]
+    made = next(k for k in sword.inputs if k in MAKES)            # (the bar it takes, whatever the game calls it)
+    ingot = MAKES[made]                                           # (smelted, nexel-worlds#547: the game's works table)
     obs = {"self": {"inventory": {"wood": 5}, "stations": []}}
     s = needs("iron_sword", obs)
     assert s.startswith(f"you have 0; made from {counted(sword.inputs)} at a {sword.station}; you lack ")
-    assert f"({made} is made from {counted(ingot.inputs)} at a {ingot.station})" in s
+    assert f"({made} is made from {counted(ingot.inputs)} in a {ingot.station}, over time, with " in s, s
+    assert all(f in s for f in FUEL), s
     have = {k: 9 for k in sword.inputs}
     assert needs("iron_sword", {"self": {"inventory": have, "stations": []}}).endswith(f"no {sword.station} in reach")
     assert needs("iron_sword", {"self": {"inventory": have, "stations": [sword.station]}}).endswith("you can make it now")
@@ -388,7 +391,7 @@ def test_its_own_note_is_kept_across_sessions_and_shown_when_it_thinks(tmp_path)
     again.now.see(OBS)
     again.see(OBS)
     asyncio.run(again.think(OBS))
-    assert "1. coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
+    assert "note 1: coal in the cliff east of home" in again.http.sent[0]["messages"][1]["content"]
     assert json.loads((tmp_path / "memory.json").read_text())["notes"] == []      # (forgotten by its number)
 
 
@@ -658,3 +661,30 @@ def test_where_to_build_and_a_new_home_are_the_planners_levers(tmp_path):
     assert m.social.site == 2 and m.social.home is None              # (a new home here, at the place it chose)
     m.apply({"goal": "gather", "item": "wood"})
     assert m.social.site == 2                                         # (another goal leaves it be)
+
+
+def live_game():
+    """The game a live body acts in, as far as its done() reads it: the view its page keeps (rl/stream.py)."""
+    from nexel_worlds.server import RULES_TABLE
+    from nexel_agent.rl.stream import View
+    from types import SimpleNamespace
+    return SimpleNamespace(view=View(RULES_TABLE))
+
+
+def test_an_act_the_game_refuses_is_logged_with_its_words():
+    """#198: live, the log keeps each refused act and the game's own words for it, not only a count by code."""
+    from collections import Counter
+    from types import SimpleNamespace
+    from nexel_agent.rl.live import LiveBody
+    body = SimpleNamespace(results=[], refused=[], log=True, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
+                           crafts=set(), obs_entities=[], tick=0, social_done=set(),
+                           ledger=SimpleNamespace(result=lambda *a: None),
+                           social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
+    LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"}, 42)
+    LiveBody.done(body, "step", {"dir": "N"}, {"ok": True, "result": {}})
+    assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall", 42]]
+    assert json.loads(json.dumps(body.refused)) == body.refused
+    assert body.fails_by == {"blocked": 1} and body.stats["fails"] == 1 and body.stats["acts"] == 2
+    body.log, body.refused = None, []                                    # (no log: nothing kept)
+    LiveBody.done(body, "give", {"to": "Mira"}, {"ok": False, "error": "out_of_range", "detail": "Mira is too far"})
+    assert body.refused == []

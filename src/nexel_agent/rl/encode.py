@@ -1,18 +1,21 @@
 """What a learning player sees: the agent API's observation dict made into arrays (the actions: rl/actions.py).
 
-Both the training env (sim in-process) and the live body (the server's observe) go through here, so the policy
+Both the training env (sim in-process) and the live body (its own view from the stream: rl/stream.py) go through here, so the policy
 sees the same thing in both. Only numpy (it runs in the game's Python, which has no torch or gymnasium)."""
 
 import math
 
 import numpy as np
 
-from nexel_worlds.sim.constants import DAY_TICKS, VIEW_R
+from nexel_worlds.sim.constants import DAY_TICKS
+from .chars import VIEW_R
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.tiles import BLOCKS, FOOD, RECIPES
 from .actions import ACTIONS, DIRS, LEVEL, N_ACTIONS, action_name, legal, person, to_command  # noqa: F401 (one place to import from)
 from . import vocab
+from .bed import BED, BED_CH
 from .goals import KINDS as GOAL_KINDS
+from . import chars
 
 SIDE = 2 * VIEW_R + 1
 CHARS = vocab.CHARS                                             # (the body's own, frozen: rl/vocab.py)
@@ -55,6 +58,8 @@ VEC = V4 + len(ITEMS_V2) + (N_ACTIONS - ACTIONS_V4)
 _GRID_LUT = np.zeros(128, np.uint8)
 for _ch, _i in CHAR_ID.items():
     _GRID_LUT[ord(_ch)] = _i
+for _ch in BED_CH - set(CHARS):          # (a bed set down another way, its own char: the bed it learned, "B")
+    _GRID_LUT[ord(_ch)] = CHAR_ID[next(chars.ch(b.name) for b in BLOCKS if b.name == BED)]
 _LEVEL_LUT = np.zeros(128, np.float32)
 for _ch, _v in LEVEL.items():
     _LEVEL_LUT[ord(_ch)] = _v

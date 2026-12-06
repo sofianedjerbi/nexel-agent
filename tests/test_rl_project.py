@@ -10,6 +10,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.dug import design_of
 from nexel_agent.rl.plan import of_structure
 from nexel_agent.rl.project import BUILD, Project, lacking
+from nexel_agent.rl.stream import look
 
 HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable", "eaves": "plank"},
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
@@ -346,7 +347,7 @@ def test_it_trains_on_the_choices_it_plays_with():
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
     env.reset(5)
     env.a.inventory.update({"wood": 9, "fiber": 4, "berries": 3})
-    env.obs = env.sim.observe(env.a)
+    env.obs = env.look()
     g = Goal("gather", "wood", None, 0, 0)
     g.look = True                                                   # (as the planner sets it: rl/mind.py)
     env.played = 0
@@ -421,3 +422,31 @@ def test_a_person_goal_done_after_four_skill_goals_is_still_paid(monkeypatch):
         pays.append(g.paid_now([], {}, None))
     assert pays == [goals.REWARD] * goals.MAX_PER_EPISODE + [0.0, goals.REWARD], pays   # (a 5th skill goal: unpaid)
     assert g.paid == {"skill": goals.MAX_PER_EPISODE, "person": 1}, g.paid
+
+
+def test_while_a_drawing_is_out_the_body_lays_no_hut_of_its_own():
+    """#270, live 12-05: the planner's round house was being drawn; the body, unsteered, laid 57 pieces of the hut
+    meanwhile (build is its own act, CALM), and the drawing at full marks sited the home anew: the wood was spent on a
+    home given up. A drawing out, build is not among what it chooses; drawn (or none asked), it is again."""
+    import concurrent.futures
+    import threading
+
+    import numpy as np
+    from nexel_agent.rl.actions import ACTIONS
+    from nexel_agent.rl.architect import Drafting
+    from nexel_agent.rl.project import BUILDS, played
+    b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
+    mask = np.ones(len(ACTIONS), dtype=bool)
+    d, go = Drafting(None, None), threading.Event()
+    assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]
+    d.want, d.task = ("part", "a garden beside it", 0), concurrent.futures.ThreadPoolExecutor(1).submit(go.wait)
+    assert not d.drawing()                                       # (a part beside a home that stands: the home is kept)
+    d.want = ("first", "a round house", 0)
+    try:
+        assert d.drawing() and not played(mask, None, False, False, d.drawing())[b]
+        calm = played(mask, None, False, False)
+        assert (played(mask, None, False, False, d.drawing()) ^ calm).nonzero()[0].tolist() == BUILDS.nonzero()[0].tolist()   # (build alone)
+    finally:
+        go.set()
+    d.task.result()
+    assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]

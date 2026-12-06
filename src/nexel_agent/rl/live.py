@@ -16,15 +16,16 @@ from pathlib import Path
 
 import numpy as np
 
-from nexel_worlds.client import Client
 from . import architect
 from .achieve import Ledger, from_wire
 from .args import parser
 from .brain import Brain
 from .core import split
+from .stream import RegionRefused
 from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
 from .facts import HOSTILE, Join, Say, dist, events
 from .social import SocialMemory
+from .verbs import cell_of, on_refused, sent
 from .mind import goal_text
 from .now import Now
 from .project import OWN, PURSUE, Project, played
@@ -45,6 +46,8 @@ class LiveBody:
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
         self.results: list = []                                 # (the actions that came back since the last look)
+        self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
+        self.held: list = []                                    # (the pieces held back since: they rest on one refused)
         self.ledger, self.made, self.pack = Ledger(), {}, None      # what it has done this life, as in the sim (rl/achieve.py)
         self.social, self.social_done, self.http, self.game = SocialMemory(a.name, PACK), set(), None, None
         self.tick, self.me, self.obs_entities, self.fighting = 0, {}, [], False
@@ -54,7 +57,7 @@ class LiveBody:
         self.log = open(a.log, "a") if a.log else None
         self.brain = Brain(a.brain, a.log and Path(a.log).with_name("brain.jsonl"), a.name, a.persona) if getattr(a, "brain", 0) else None
 
-    def done(self, tool, args, r):
+    def done(self, tool, args, r, tick=None):
         res = from_wire(r)
         self.results.append((tool, args, res))                 # (for the goal's judge, rl/goals.py: what came back)
         self.ledger.result(tool, args, res, self.foes.get(args.get("target"), ""), self.me.get("hp", 20))
@@ -67,6 +70,8 @@ class LiveBody:
         if not r.get("ok"):
             self.stats["fails"] += 1
             self.fails_by[r.get("error")] = self.fails_by.get(r.get("error"), 0) + 1
+            if self.log:
+                self.refused.append([tool, args, r.get("error"), r.get("detail"), tick])    # (the game's own words, #198)
         elif tool == "craft":
             self.stats["crafted"] += 1
             self.crafts.add(args["recipe"])
@@ -81,27 +86,49 @@ class LiveBody:
                 if args.get("target") in self.foes:
                     self.stats["won"] += 1
                     self.foes.pop(args["target"])
+        self.game.view.answered(tool, args, r, self.tick)        # (a refusal it is told: who lies in that bed, rl/stream.py)
         near = min((dist(b) for b in self.obs_entities if b.get("kind") == "agent"), default=99)
         self.social_done |= set(self.social.achieved(tool, args, bool(r.get("ok")), self.tick, near,
-                                                     (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error")))
+                                                     (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error"), (r.get("result") or {}).get("works"),
+                                                     r.get("error") or ("hopped" if tool == "jump" and args.get("dir") and (r.get("result") or r).get("hopped") else None),
+                                                     args.get("_stand") or (self.me.get("x"), self.me.get("y"))))     # (a jump that only hopped: no step)
         self.last_ok = 1.0 if r.get("ok") else -1.0
 
     async def call(self, game, cmd):
         """One action as in the env (core.split): a tool call, or a climb's digs then jump."""
-        r = None
+        r, tick = None, self.tick                     # (the deciding look's tick: a late refusal is traced to it)
         self.fighting = cmd[0] == "attack"
+        refused = set()                                # (pieces of this pick the game refused: what rests on them waits)
         for step in split(cmd):
+            if on_refused(step, refused):
+                refused.add(cell_of(step))             # (held back: what rests on it is held back too)
+                if self.log:
+                    self.held.append([step[0], sent(step[1]), tick])     # (logged: what was held back, #270)
+                continue
             if step[0] == "say":                       # the words: the LLM's (rl/voice.py), or the plain line
                 step = ("say", {**step[1], "text": await self.words(step[1].get("ask"), step[1]["text"])})
                 r = await (self.voice.speak(step[1]["text"], self.ask_to()) if self.voice else self.say(step[1]["text"]))
                 if r is None:
                     continue                           # (it chose to say nothing, or the speaker held it back)
-                self.done("say", step[1], r)
+                self.done("say", step[1], r, tick)
                 continue
-            r = await game.act(step[0], **step[1])
-            self.done(step[0], step[1], r)
+            r = await game.act(step[0], **sent(step[1]))       # (_stand, _on: ours alone)
+            self.done(step[0], step[1], r, tick)
+            if step[0] == "place" and not r.get("ok"):
+                refused.add(cell_of(step))
         self.fighting = False
         return r
+
+    async def observed(self, game, tries=3):
+        """game.observe(), asked again when the game refused a region read (the view asks it whole next time); the run
+        ends only when the game keeps refusing (#238)."""
+        for left in range(tries, 0, -1):
+            try:
+                return await game.observe()
+            except RegionRefused:
+                if left == 1:
+                    raise
+                await asyncio.sleep(POLL_S)
 
     async def wait(self, game, task, me, t0):
         """As in the env (rl/core.py): till the action ends (0.2 s at the soonest; idle, 0.5 s), or at once when hurt
@@ -111,7 +138,7 @@ class LiveBody:
         events = []
         await asyncio.sleep(MIN_S)
         while True:
-            obs = await game.observe()
+            obs = await self.observed(game)
             events += obs.get("events", [])
             self.listen(game, obs)
             s, dt = obs["self"], time.monotonic() - t0
@@ -139,6 +166,7 @@ class LiveBody:
         r = await self.game.act("say", text=line)
         self.social.my_last = self.tick
         self.stats["chat"] += 1
+        self.stats["said"] += 1                          # (said: every line it sent, the voice's and the policy's say; #209)
         return r
 
     def heard(self, who, kind, item):
@@ -179,13 +207,14 @@ class LiveBody:
             self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
             self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
         t_end = time.monotonic() + self.a.minutes * 60 if self.a.minutes else math.inf
-        async with Client(self.a.game) as game:
+        from .stream import StreamGame
+        async with StreamGame(self.a.game) as game:     # (its own view, from what a page is told: rl/stream.py, #236)
             self.game = game
             await game.hello(self.a.name, f"rl-{self.a.name}", self.a.persona)
             if self.a.teleport:                       # (a --dev server: put it somewhere first, for a demo or a test)
                 x, y, z = (int(v) for v in self.a.teleport.split(","))
                 await game.request("dev_teleport", x=x, y=y, z=z)
-            obs = await game.observe()
+            obs = await self.observed(game)
             self.obs_entities = obs.get("entities", [])
             self.listen(game, obs)                    # (later ones: each poll of wait)
             hp, deaths, task, running, t_report = obs["self"]["hp"], obs["self"]["deaths"], None, None, time.monotonic()
@@ -230,7 +259,9 @@ class LiveBody:
                 under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)
                 words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
                 held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
-                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under))
+                drawing = bool(self.draft and self.draft.drawing())    # (a drawing out: the hut waits for it, #270)
+                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under,
+                                                               drawing))
                 if self.mind and not held:
                     i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
                     if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
@@ -266,7 +297,10 @@ class LiveBody:
                     s = obs["self"]
                     self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
                                                "act": action_name(i), "hurt": self.hurt,
-                                               **({"steered": True} if steered else {})}) + "\n")
+                                               **({"steered": True} if steered else {}),
+                                               **({"refused": self.refused} if self.refused else {}),
+                                               **({"held": self.held} if self.held else {})}) + "\n")
+                    self.refused, self.held = [], []
                     if time.monotonic() - t_report > 60:
                         t_report = time.monotonic()
                         self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")
@@ -285,6 +319,8 @@ class LiveBody:
         if self.mind:
             s["mind"] = dict(self.mind.stats, goal=[self.mind.goal.kind, self.mind.goal.item, self.mind.goal.person],
                              allies=sorted(n for n, r in self.mind.relations.items() if r.get("ally")), aims=self.mind.aims)
+        if (g := getattr(self, "game", None)) is not None:     # (how its view was made: rl/stream.py)
+            s["view"] = {"observes": g.observes, "regions": g.regions, "late": g.late}
         s["fail_pct"] = round(100 * s["fails"] / max(1, s["acts"]), 1)
         s["idle_pct"] = round(100 * s["idle"] / max(1, s["decisions"]), 1)
         return {"t": time.time(), **s, "reactions": self.reactions, "fails_by": self.fails_by,

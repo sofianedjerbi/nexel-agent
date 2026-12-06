@@ -4,6 +4,7 @@ outside, "no path", the pieces tried from where it stood, "out of range"). Its w
 the home's, walked to inside the pocket, as a player breaks out of a pen."""
 
 from test_rl_project import HOUSE, run
+from nexel_agent.rl.stream import look
 
 
 def test_shut_in_a_pocket_of_walls_not_the_homes_it_digs_out_and_builds():
@@ -20,7 +21,7 @@ def test_shut_in_a_pocket_of_walls_not_the_homes_it_digs_out_and_builds():
             self.sim.set_tile(x + i, y, block="stone_wall")
         for i in range(-1, 3):
             self.sim.set_tile(x + i, y, block="none")
-        self.obs = self.sim.observe(self.a)
+        self.obs = look(self.sim, self.a)
         return out
 
     SimEnv.reset = walled

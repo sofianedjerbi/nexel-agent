@@ -41,7 +41,7 @@ def choose(obs, social, ground_ch, plan, clearable):
 
 def seen(obs, plan, x, y) -> bool:
     """Is all of the place's footprint where site() judges places: one ring inside the view's edge (rl/site.py)?"""
-    from nexel_worlds.sim.constants import VIEW_R
+    from .chars import VIEW_R
     me = obs["self"]
     return all(abs(x + dx - me["x"]) < VIEW_R - 1 and abs(y + dy - me["y"]) < VIEW_R - 1 for dx, dy in plan.clear)
 
@@ -82,11 +82,13 @@ def told(obs, social) -> str | None:
     why = getattr(social, "site_wait", None)
     if why and why not in ("far", "dug") and getattr(social, "site_options", None):
         me, (sx, sy) = obs["self"], plan_of(social).ground[0]      # (measured to its first floor tile, as ranked)
-        places = "; ".join(f"{k}. {compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "")
-                           for k, (x, y, n) in enumerate(social.site_options, 1))
+        places = "; ".join(f"place {k} ({compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "") + ")"
+                           for k, (x, y, n) in enumerate(social.site_options, 1))   # (not '1. 9 tiles E': the planner
+        #                                                       took the distance for the number, site 9 of 1, seven times: #222)
         head = "" if why == "choose" else why[0].upper() + why[1:] + ". "
         social.site_told = True                              # (shown: a number now counts against it)
-        return f"{head}Places to build: {places}; to build, your goal build (or home) with \"site\": its number."
+        return (f"{head}Places to build: {places}; to build, your goal build (or home) with \"site\": the place's number, "
+                f"1 to {len(social.site_options)}.")
     if why in ("far", "dug"):
         return ("Your home is far off" if why == "far" else "Your home's site was dug into before anything was laid") \
             + ": go home (goal home), or build a new home here (goal build with \"new_home\": true)."

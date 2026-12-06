@@ -16,7 +16,7 @@ import time
 from websockets.asyncio.client import connect
 
 from nexel_agent.rl.facts import Attack, read
-from nexel_worlds.client import Client
+from nexel_agent.rl.stream import StreamGame as Client     # (a player: its view from what a page is told, #236)
 
 ASKS = {2: "wood", 7: "stone", 12: "berries", 17: "dirt", 22: "wood", 27: "stone"}
 TALK = {1: "hey, i'm mira", 4: "want to team up?", 15: "how's it going?"}
@@ -32,6 +32,22 @@ async def agents(port):
                 return {a["name"]: a for a in m["agents"]}
 
 
+AROUND = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1), (2, 0), (-2, 0), (0, 2), (0, -2))
+
+
+async def put(c, solid: dict, x: int, y: int, z=None) -> list:
+    """dev_teleport to (x, y), or the nearest tile round it where a body can stand: the dev teleport does not check,
+    and a visitor put on a tree stood where no one can (#231). -> the events its observes read meanwhile (kept)."""
+    seen = []
+    for dx, dy in AROUND:
+        await c.request("dev_teleport", x=x + dx, y=y + dy, **({"z": z} if z is not None else {}))
+        obs = await c.observe()
+        seen += obs.get("events", [])
+        if not solid.get(obs["self"].get("standing_on", "").partition("+")[2]):
+            break
+    return seen
+
+
 async def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=7792)
@@ -42,19 +58,21 @@ async def main():
                                  "first_strikes": [], "blows_on_mira": 0, "mira_reactions": []}
     away_until, last_blow, mira_hit_it = 0.0, -1e9, -1e9
     async with Client(f"ws://127.0.0.1:{a.port}/agent") as mira, Client(f"ws://127.0.0.1:{a.port}/agent") as brute:
-        await mira.hello("Mira", "qa-mira")
+        hello = await mira.hello("Mira", "qa-mira")
+        solid = {t["name"]: bool(t.get("solid")) for t in (hello.get("rules") or {}).get("tiles", {}).values()}
         await brute.hello("Brute", "qa-brute")
         done = set()
         while time.monotonic() - t0 < a.minutes * 60:
             minute = int((time.monotonic() - t0) // 60)
             everyone = await agents(a.port)
             them = everyone.get(a.target)
+            heard = []
             if them and time.monotonic() >= away_until:
                 m = everyone.get("Mira", {})
                 if abs(m.get("x", 0) - them["x"]) + abs(m.get("y", 0) - them["y"]) > 3:
-                    await mira.request("dev_teleport", x=them["x"] + 2, y=them["y"], z=them["z"])
+                    heard = await put(mira, solid, them["x"] + 2, them["y"], them["z"])
             obs = await mira.observe()
-            for e in obs.get("events", []):
+            for e in heard + obs.get("events", []):
                 if e.get("from") == a.target and e.get("type") == "say":
                     text = str(e.get("text", ""))
                     log["lines"].append([round(time.monotonic() - t0), text])
@@ -81,7 +99,7 @@ async def main():
                             log["mira_reactions"].append("walked off")
                             await mira.act("say", text="ow. i'm out of here")
                             mm = everyone.get("Mira", {})
-                            await mira.request("dev_teleport", x=mm.get("x", 0) + 25, y=mm.get("y", 0) + 25)
+                            await put(mira, solid, mm.get("x", 0) + 25, mm.get("y", 0) + 25)
                             away_until = now + 120
                     last_blow = now
                 elif e.get("type") == "give" and e.get("from") == a.target and e.get("to") == "Mira":
@@ -99,7 +117,7 @@ async def main():
             if minute in BRUTE and ("brute", minute) not in done and them:
                 done.add(("brute", minute))
                 m = (await agents(a.port)).get("Mira", {})
-                await brute.request("dev_teleport", x=m.get("x", 0) - 1, y=m.get("y", 0), z=m.get("z", 99))
+                await put(brute, solid, m.get("x", 0) - 1, m.get("y", 0), m.get("z", 99))
                 b0 = (await agents(a.port)).get("Brute", {})
                 mid = next((e["id"] for e in (await brute.observe())["entities"] if e.get("name") == "Mira"), None)
                 for _ in range(6):
@@ -109,7 +127,7 @@ async def main():
                 b = (await agents(a.port)).get("Brute", {})
                 log["brute"].append({"t": minute, "brute_hp": [b0.get("hp"), b.get("hp")],
                                      "brute_killed": b.get("deaths", 0) > b0.get("deaths", 0)})
-                await brute.request("dev_teleport", x=m.get("x", 0) + 60, y=m.get("y", 0) + 60)
+                await put(brute, solid, m.get("x", 0) + 60, m.get("y", 0) + 60)
             await asyncio.sleep(1.0)
     print(json.dumps(log, indent=1))
 

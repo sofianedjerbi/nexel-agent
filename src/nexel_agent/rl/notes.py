@@ -30,4 +30,5 @@ class Notes:
             return None
         now = time.time()
         return "Your notes, yours to keep or forget by number: " + "; ".join(
-            f"{i}. {e['text']} ({(now - e['at']) / 60:.0f} min ago)" for i, e in enumerate(self.items, 1)) + "."
+            f"note {i}: {e['text']} ({(now - e['at']) / 60:.0f} min ago)" for i, e in enumerate(self.items, 1)) + "."   # (not
+        #   '1. 9 wood for the roof': '1. 9 tiles E' was read as place 9, #222)

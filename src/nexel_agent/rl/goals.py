@@ -64,7 +64,8 @@ def judge(g: Goal, tick: int, count, results, got_from: dict, d: float, pid=None
     if g.kind == "gather":
         return g.n is not None and count(g.item) >= g.base + g.n
     if g.kind == "craft":
-        return any(t == "craft" and r.get("ok") and args.get("recipe") == g.item for t, args, r in results)
+        return any(r.get("ok") and (t == "craft" and args.get("recipe") == g.item or t == "take" and (r.get("took") or {}).get(g.item))
+                   for t, args, r in results)          # (made by a recipe, or smelted or cooked and taken out: rl/works.py)
     if g.kind == "give":
         return any(t == "give" and r.get("ok") and r.get("to") == g.person for t, args, r in results)
     if g.kind == "ask":
@@ -136,6 +137,7 @@ class Goals:
         item = rng.choice(pool) if pool else (max(a.inventory, key=a.inventory.get, default=None) if kind == "give" else None)
         self.goal = Goal(kind, item, person, sim.tick, a.count(item) if item else 0)
         self.goal.look = self.look and kind in ("gather", "craft")    # (its skill looks further, as the planner's: mind.py)
+        self.goal.by_home = self.goal.look and kind == "craft"
         if kind == "craft":
             self.goal.until += STEP_S * int(left(item, a.inventory, lambda s: sim.near_block(a, s)))
         if person:

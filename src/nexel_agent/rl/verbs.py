@@ -13,7 +13,26 @@ def split(cmd) -> list:
         #   up, only the jump: the two digs were refused, 300 times in 3 episodes - "nothing overhead", "tilling")
     if tool == "ring":                   # (build's: a walk to where it lays them first, `go`)
         go = [("move_to", args["go"])] if args.get("go") else []
+        stand = {"_stand": (args["go"]["x"], args["go"]["y"])} if args.get("go") else {}   # (where it plans to lay them from:
+        #   a walk that stops short does not make the stand the refusal is kept by, #218)
         return go + [("dig", {"dir": p[4], "z": p[3], "x": p[0], "y": p[1], **({"with": p[5]} if p[5] else {})})
-                     if p[2] == "dig" else ("dig", {"x": p[0], "y": p[1], "with": p[3]}) if p[2] == "till" else ("place", {"x": p[0], "y": p[1], "item": p[2], **({"z": p[3]} if len(p) > 3 and p[3] is not None else {}), **(p[4] if len(p) > 4 else {})})
+                     if p[2] == "dig" else ("dig", {"x": p[0], "y": p[1], "with": p[3]}) if p[2] == "till" else ("place", {"x": p[0], "y": p[1], "item": p[2], **stand, **({"z": p[3]} if len(p) > 3 and p[3] is not None else {}), **(p[4] if len(p) > 4 else {})})
                      for p in args["pieces"]] or [("noop", {})]
     return [cmd]
+
+
+def cell_of(step) -> tuple:
+    """Where a place step lays its piece: (x, y, z), z None on the ground (as the batch's `_on` names it)."""
+    return step[1].get("x"), step[1].get("y"), step[1].get("z")
+
+
+def on_refused(step, refused) -> bool:
+    """A piece of one build pick that rests on a piece the game refused in the same pick (`_on`: the pieces of the
+    pick it is held by, rl/build.py _run): not sent - a plank over a wall block refused "someone is standing there"
+    was then refused "too low over the floor" (live 12-05, #197)."""
+    return step[0] == "place" and any(tuple(c) in refused for c in step[1].get("_on", ()))
+
+
+def sent(args) -> dict:
+    """The args the game gets: ours (_stand, _on) left out."""
+    return {k: v for k, v in args.items() if not k.startswith("_")}

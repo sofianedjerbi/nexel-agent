@@ -1,6 +1,7 @@
 """Helpers shared by the RL env tests."""
 
 from nexel_agent.rl.encode import N_ACTIONS, action_name
+from nexel_agent.rl.stream import look
 
 
 def idx(name):
@@ -24,7 +25,7 @@ def neighbour_beside(env):
     env.step(0)
     f.a.x, f.a.y, f.a.z = a.x + 1, a.y, 99
     f.act = 10 ** 9
-    env.obs = sim.observe(a)
+    env.obs = look(sim, a)
     return f
 
 
