@@ -3,7 +3,6 @@ rl_runs/score/20261128-140428: felled clearing the site, it grew back in the 3x3
 the tile beside it, behind it, found no way, 50 minutes). It is dug out from the doorway, as a player does it."""
 
 from test_rl_project import Project, plan_of, laid_by, BUILD, run
-from nexel_agent.rl.stream import look
 
 HUT11 = {"shape": "rect", "width": 3, "depth": 3, "storeys": 1, "door": "east",
          "roof": {"style": "flat", "material": "dirt", "eaves": "dirt", "ridge": "dirt"},

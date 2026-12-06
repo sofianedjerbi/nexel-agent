@@ -230,7 +230,6 @@ def test_a_dig_the_game_says_is_out_of_reach_is_let_go_from_that_stand_and_told(
     """#210 (seed 2000): from a cave under a tree on the land, the plain dig W was refused 'behind the land' 3400 times.
     Counted as a clear is (site.TRIES) from its stand: the gather looks past that cell from there only, the planner is
     told, and the build growing resets it."""
-    from nexel_agent.rl.home import refusals
     from nexel_agent.rl.site import TRIES, fresh, let_go, reach_told
     s = SocialMemory("Rook", ("plank",))
     me = {"x": 7, "y": 13}

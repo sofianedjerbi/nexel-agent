@@ -169,8 +169,6 @@ def test_each_thing_that_spoils_a_hut_is_named():
 
 
 def test_a_home_begun_pays_only_for_what_it_adds():
-    import random
-    from nexel_agent.rl import starts
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, home_pct=100)
     for seed in range(8):
         env.reset(seed)

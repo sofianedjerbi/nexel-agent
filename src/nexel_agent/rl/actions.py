@@ -286,7 +286,6 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     fronts = {d: _front(obs, d) for d in DIRS}
     fch, frel, frim = fronts.get(facing, fronts["S"])
     weapon = max((w for w in WEAPONS if inv.get(w)), key=lambda w: WEAPONS[w], default=None)
-    hs = obs.get("heights")
     from .build import own
     from .social import refused
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))

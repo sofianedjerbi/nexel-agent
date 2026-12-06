@@ -11,7 +11,6 @@ flight  Theorem 2: a flight laid with its door's column below standing, or with 
 
 import argparse
 import csv
-import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace

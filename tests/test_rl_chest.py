@@ -6,7 +6,6 @@ from test_rl_project import HOUSE, run
 
 from nexel_agent.rl.actions import built
 from nexel_agent.rl.project import BUILD
-from nexel_agent.rl.stream import look
 
 
 def _store(env, item, keep):
