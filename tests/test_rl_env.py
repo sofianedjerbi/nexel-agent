@@ -664,6 +664,75 @@ def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
         assert (env.obs["self"].get("spawn") or [])[:2] == [a.x + 1, a.y], (state, env.obs["self"].get("spawn"))
 
 
+def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
+    """#278: another player lying in the bed (sim/sleeping.py lying) and the game refuses the sleep, bed_taken; the mask
+    offered it. The view knows who lies where from the game's "sleep" events, told to every page as the browser hears
+    them (views.py, state.js sleepSaid): down, up, the night passed; and nobody lies in a bed by day."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    env, sim, a = _beds_on_heights([(1, 0, 0)])
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
+    b = sim.login("Bea", "tok-bea")
+    b.x, b.y = a.x + 2, a.y                                         # (beside the bed, east of it)
+    lie = sim.submit(b, "sleep", {"x": a.x + 1, "y": a.y})
+    for _ in range(10):
+        if sim.lying:
+            break
+        sim.step()
+    assert sim.lying, lie.result
+    sight = env.sight
+    take = lambda: bool(env.encoded()["mask"][idx("sleep")])        # noqa: E731
+    env.obs = sight.observe()
+    assert env.obs.get("beds_taken") == [[1, 0]] and not take(), (env.obs.get("beds_taken"), sim.lying)
+    mine = sim.submit(a, "sleep", {"x": a.x + 1, "y": a.y})         # (the game says so too)
+    while mine.result is None:
+        sim.step()
+    assert mine.result.get("error") == "bed_taken", mine.result
+    from nexel_agent.rl.stream import SimSight
+    late = SimSight(sim, a)                                         # (a view made after she lay down: no "down" heard)
+    assert "beds_taken" not in late.observe()
+    late.view.answered("sleep", {"x": a.x + 1, "y": a.y}, mine.result, sim.tick)   # (the refusal names her: she lies there)
+    assert late.observe().get("beds_taken") == [[1, 0]], mine.result
+    sim.logout(b)                                                   # (gone: out of its bed, and "up" told)
+    for _ in range(10):
+        if not sim.lying:
+            break
+        sim.step()
+    env.obs = sight.observe()
+    assert "beds_taken" not in env.obs and take(), (env.obs.get("beds_taken"), sim.lying)
+
+
+@pytest.mark.parametrize("scene", ["over a land bed", "alone", "beside a land bed under an empty floor"])
+def test_a_bed_upstairs_is_offered_and_slept_in_where_it_lies(scene):
+    """#278: a bed laid on a built floor is no char of the grid (the land's), so the mask never offered it; and a bed of
+    the land under a floor was offered, though the game reaches the floor there, not the bed under it (nexel-worlds#670).
+    The view's beds are the game's own choice (sleeping.py bed_at, as nexel-worlds#674 gives it to the land sent): the
+    one upstairs, at its floor's height, and the sleep lies in it. ("beside...": the land bed is nearer on the map, the
+    one upstairs a tile further: the grid's mask picked the land's, which the game refuses, no_bed.)"""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    from nexel_agent.rl import bed
+    env, sim, a = _beds_on_heights([])
+    z0 = sim.height(a)
+    x, y = (a.x + 2, a.y) if scene.startswith("beside") else (a.x + 1, a.y)
+    if scene == "over a land bed":
+        sim.world.set(x, y, block="bed")                            # (the land's own bed, under the floor)
+    if scene.startswith("beside"):
+        sim.world.set(a.x + 1, a.y, block="bed")                    # (a land bed nearer, under an empty floor)
+        sim.set_block(a.x + 1, a.y, z0 + 5, "plank")
+    sim.set_block(x, y, z0 + 5, "plank", "bed")                     # (a floor, a bed on it)
+    sim.set_block(a.x, a.y, z0 + 5, "plank")                        # (and you up on a floor beside it)
+    a.z = z0 + 5
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
+    env.obs = look(sim, a)
+    state = f"beds {env.obs.get('beds')}, in_reach {bed.in_reach(env.obs)}, me {(a.x, a.y, sim.height(a))}, bed at {(x, y, z0 + 5)}"
+    assert bed.in_reach(env.obs) == {"x": x, "y": y} and bool(env.encoded()["mask"][idx("sleep")]), state
+    act = sim.submit(a, "sleep", bed.in_reach(env.obs))
+    for _ in range(10):
+        if act.result is not None or sim.lying:
+            break
+        sim.step()
+    assert sim.lying.get(a.id) == (x, y, z0 + 5), (state, act.result, sim.lying)
+
+
 def test_night_is_what_the_game_says_when_it_says_it():
     """#260's review: the game's tick says "night" (sim.is_night); the agent reads that, not a sum from its own
     DAY_TICKS (an installed game older or newer than the server's would drift). The obs carries the game's word."""
