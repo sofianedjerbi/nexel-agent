@@ -203,10 +203,12 @@ class SocialMemory:
         if tool == "dig" and not ok and why and code == "cannot_dig" and dug:   # (a cell the game will not
             k, rf = dug, self.__dict__.setdefault("refused", {})            # dig - an ore under the
             was = rf.get(k, {})                                             # water's bottom, seed 2003:
-            old = was if was.get("item") == "dig" else {}                   # 3390 digs) mine.py goes on to another
-            by = {**tries_by(was), "dig": tries_by(was).get("dig", 0) + 1}  # (a place's tries there stay: a dig and a place
-            rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": by["dig"], "tries_by": by,   # refused in
-                     "why": str(why)[:80], "at": tick, **({"stand_by": was["stand_by"]} if was.get("stand_by") else {})}   # turn: each bounded, #281)
+            if was and was.get("item") != "dig":                            # 3390 digs) mine.py goes on to another
+                was["tries_by"] = {**tries_by(was), "dig": tries_by(was).get("dig", 0) + 1}   # (a place refused there: its
+            else:                                                           #  words, count and hold stay, the planner's; the
+                old = was                                                   #  dig's tries beside them - each bounded, #281)
+                rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": tries_by(old).get("dig", 0) + 1,
+                         "tries_by": {"dig": tries_by(old).get("dig", 0) + 1}, "why": str(why)[:80], "at": tick}
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
             if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
         if tool == "jump" and stand and args.get("dir") in STEP and code == "hopped":   # (a jump that only hopped: no step ahead - level
