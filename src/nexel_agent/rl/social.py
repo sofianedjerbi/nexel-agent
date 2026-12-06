@@ -72,6 +72,9 @@ class SocialMemory:
                 self.came_from = self.seen_at          # (the tile it stood on before this one)
             self.seen_at = (me["x"], me["y"])
             self.seen_z = me.get("z")                # (the height it stood at: a step shut here is not shut at another)
+            if not me.get("in_cave") and not me.get("swimming"):
+                self.sky_at = (me["x"], me["y"], me.get("z", 0))    # (the last spot it stood on dry land under the sky: the way out of a cave
+                #   it fell into, a lake's bottom, a hole - mine.out walks back to it, seed 2013 sank to -16 and had none)
             grid, rf = obs.get("grid") or [], self.__dict__.get("refused") or {}
             for k, e in rf.items():               # (refused "occupied": held while its tile shows someone on it, as
                 i, j = k[0] - me["x"] + VIEW_R, k[1] - me["y"] + VIEW_R           # last seen out of view; a thing in the
