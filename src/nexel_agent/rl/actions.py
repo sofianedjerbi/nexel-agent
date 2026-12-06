@@ -351,7 +351,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "water":                                   # (filled at water, or poured on a crop: its two uses)
             m[i] = bool(inv.get("watering_can")) and (fch == WATER or BLOCK_NAME.get(fch) in ("sprout", "crop"))
         elif kind == "sleep":
-            m[i] = bed.does(obs, bed.in_reach(obs))          # (a bed in reach, and a sleep there does something)
+            m[i] = bed.does(obs)          # (a bed in reach, and a sleep there does something)
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":

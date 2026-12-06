@@ -21,12 +21,14 @@ def night(obs) -> bool:
     return bool(obs.get("night"))
 
 
-def does(obs, at) -> bool:
+def does(obs) -> bool:
     """Does a sleep in the bed `at` do anything (sim/sleeping.py): at night it lies down; by day, or with a biter
     prowling near (prowled), the game only sets where it wakes ("why": "day", "prowl"), which a bed it wakes at
     already does not change. (Live 12-05: by day, waking at that bed, the body slept 1297 of 1506 decisions and the
-    home stood unbuilt: #260.)"""
-    return at is not None and (night(obs) and not prowled(obs) or not slept(obs, at["x"], at["y"]))
+    home stood unbuilt: #260.) The bed is the one its sleep lies in (nearest), told from another on its tile by its
+    height (#676)."""
+    b = nearest(obs)
+    return b is not None and (night(obs) and not prowled(obs) or not b[3])
 
 
 def prowled(obs) -> bool:
@@ -43,10 +45,24 @@ def thing(block):
     return BED if block in BED_BLOCKS else block
 
 
-def slept(obs, X: int, Y: int) -> bool:
-    """Does it wake at the bed on (X, Y)? (The game's spawn: [x, y], or [x, y, z] for a bed upstairs.)"""
-    spawn = obs["self"].get("spawn") or ()
+def slept(obs, X: int, Y: int, Z: int | None = None) -> bool:
+    """Does it wake at the bed on (X, Y), at height Z? A bed in reach the view says (its beds' `wakes`: the spawn the
+    game's sleep sets there, a land bed's or one upstairs on its tile, #676); else by the game's spawn: [x, y], or
+    [x, y, z] for a bed upstairs."""
+    me, spawn = obs["self"], obs["self"].get("spawn") or ()
+    if Z is not None:
+        for dx, dy, dz, wakes in obs.get("beds", ()):
+            if (dx, dy, dz) == (X - me["x"], Y - me["y"], Z - me.get("z", 0)):
+                return bool(wakes)
+        if len(spawn) == 3:
+            return tuple(spawn) == (X, Y, Z)
     return tuple(spawn[:2]) == (X, Y)
+
+
+def taken(obs, dx: int, dy: int, dz: int) -> bool:
+    """Does someone else lie in the bed (dx, dy, dz) off? (The view's beds_taken, by the game's sleep events: their z
+    the bed's height, or None when it was not said - a bed_taken answer - and then either bed of the tile.)"""
+    return any(t[:2] == [dx, dy] and (t[2] is None or t[2] == dz) for t in obs.get("beds_taken", ()))
 
 
 def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
@@ -55,8 +71,8 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
     me = obs["self"]
     for cell in plan.cells:
         dx, dy, dz, piece = cell
-        if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy) \
-                or [hx + dx - me["x"], hy + dy - me["y"]] in obs.get("beds_taken", ()):   # (someone lies in it: bed_taken, #278)
+        if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy, land + dz) \
+                or taken(obs, hx + dx - me["x"], hy + dy - me["y"], land + dz - me.get("z", 0)):   # (someone lies in it: bed_taken, #278)
             continue
         stand = plan.stand_for(cell, open_, is_laid)
         if stand is None:
@@ -68,13 +84,18 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
     return None
 
 
+def nearest(obs) -> list | None:
+    """The bed its sleep lies in, [dx, dy, dz, wakes]: the nearest of the view's beds no one else lies in."""
+    at = [(dx * dx + dy * dy + (dz * LAYER) ** 2, [dx, dy, dz, w]) for dx, dy, dz, w in obs.get("beds", ())
+          if not taken(obs, dx, dy, dz)]
+    return min(at)[1] if at else None
+
+
 def in_reach(obs) -> dict | None:
     """Where the nearest bed its sleep lies in is, as its x, y: the view's beds, the game's own choice of each tile in
     reach (sleeping.py bed_at over the land sent: in reach as the game counts it, the height between too, #244; not
     behind the land, #250; a bed upstairs at its floor's height, which the grid, the land's, never shows, #278), and no
     one else lying in it (the view's beds_taken: the game refuses it, bed_taken, #278). Its sleep takes a bed in reach
     that way (sent "the way it faces", one in reach elsewhere was "grass, not a bed": r68, 95 times)."""
-    me = obs["self"]
-    at = [(dx * dx + dy * dy + (dz * LAYER) ** 2, dx, dy) for dx, dy, dz in obs.get("beds", ())
-          if [dx, dy] not in obs.get("beds_taken", ())]
-    return {"x": me["x"] + min(at)[1], "y": me["y"] + min(at)[2]} if at else None
+    me, b = obs["self"], nearest(obs)
+    return {"x": me["x"] + b[0], "y": me["y"] + b[1]} if b else None
