@@ -370,6 +370,14 @@ def test_a_worker_out_of_reach_from_every_stand_is_given_up_told_so_and_another_
     step = pursued(o, goal, s)
     assert step[0] == "move_to" and max(abs(step[1]["x"] - other[0]), abs(step[1]["y"] - other[1])) <= 1, step
     assert "found no way" in reach_told(o, s), reach_told(o, s)
+    def only(**self_):                                     # (the given-up furnace the only one in view)
+        o = seen_from(*a, [at])
+        return {**o, "self": {**o["self"], **self_}}
+    inv = me["inventory"]
+    step = pursued(only(inventory={**inv, "furnace": 1}), goal, s)
+    assert step is not None and step[0] == "place" and step[1]["item"] == "furnace", step    # (one carried: put down)
+    step = pursued(only(inventory={**inv, "stone": 8}, stations=["workbench"]), goal, s)
+    assert step == ("craft", {"recipe": "furnace"}), step  # (none carried, a bench in reach: made)
 
 
 def _someone_on(sim, X, Y):
