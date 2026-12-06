@@ -109,7 +109,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     again = lambda: next_step(obs, social, ground_ch=ground_ch, tool_for=tool_for, dirs=dirs)    # noqa: E731
     hx, hy = social.home
     me, inv = obs["self"], obs["self"].get("inventory", {})
-    if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH)) is not None:
+    if (out := way_out(obs, ground_ch, own(social), dirs, tool_for, CLEARABLE, DOOR_CH, social)) is not None:
         return out
     cx, cy, d = plan.away(me, hx, hy, lambda X, Y: _at(obs, "grid", X, Y))
     if d is not None:                                        # (none of it in view: walk home, a view at a time, to its
