@@ -682,7 +682,7 @@ def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
     sight = env.sight
     take = lambda: bool(env.encoded()["mask"][idx("sleep")])        # noqa: E731
     env.obs = sight.observe()
-    assert env.obs.get("beds_taken") == [[1, 0]] and not take(), (env.obs.get("beds_taken"), sim.lying)
+    assert env.obs.get("beds_taken") == [[1, 0, 0]] and not take(), (env.obs.get("beds_taken"), sim.lying)
     mine = sim.submit(a, "sleep", {"x": a.x + 1, "y": a.y})         # (the game says so too)
     while mine.result is None:
         sim.step()
@@ -691,7 +691,7 @@ def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
     late = SimSight(sim, a)                                         # (a view made after she lay down: no "down" heard)
     assert "beds_taken" not in late.observe()
     late.view.answered("sleep", {"x": a.x + 1, "y": a.y}, mine.result, sim.tick)   # (the refusal names her: she lies there)
-    assert late.observe().get("beds_taken") == [[1, 0]], mine.result
+    assert late.observe().get("beds_taken") == [[1, 0, 0]], mine.result   # (the bed it aimed at, as it saw it)
     sim.logout(b)                                                   # (gone: out of its bed, and "up" told)
     for _ in range(10):
         if not sim.lying:
@@ -731,6 +731,85 @@ def test_a_bed_upstairs_is_offered_and_slept_in_where_it_lies(scene):
             break
         sim.step()
     assert sim.lying.get(a.id) == (x, y, z0 + 5), (state, act.result, sim.lying)
+
+
+def _beds_stacked():
+    """A bed of the land east, a bed on a floor 5 layers over it, and you up on a floor beside them (#676)."""
+    env, sim, a = _beds_on_heights([])
+    x, y, z0 = a.x + 1, a.y, sim.height(a)
+    sim.world.set(x, y, block="bed")
+    sim.set_block(x, y, z0 + 5, "plank", "bed")
+    sim.set_block(a.x, a.y, z0 + 5, "plank")
+    a.z = z0 + 5
+    return env, sim, a, x, y, z0
+
+
+def test_someone_in_the_land_bed_leaves_the_one_upstairs_on_its_tile_offered():
+    """#676: the sleep events said x and y, so someone lying in the land bed under a bed upstairs read as both taken,
+    and the one the game's sleep lies in, upstairs and free, was not offered. The events say its height now."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    from nexel_agent.rl import bed
+    env, sim, a, x, y, z0 = _beds_stacked()
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.8 * DAY_TICKS)      # (night)
+    b = sim.login("Bea", "tok-bea")
+    b.x, b.y, b.z = x + 1, y, z0                                    # (down on the land, east of the land bed)
+    lie = sim.submit(b, "sleep", {"x": x, "y": y})
+    for _ in range(10):
+        if sim.lying:
+            break
+        sim.step()
+    assert sim.lying.get(b.id) == (x, y, z0), (lie.result, sim.lying)
+    env.obs = env.sight.observe()
+    state = f"taken {env.obs.get('beds_taken')}, beds {env.obs.get('beds')}, lying {sim.lying}"
+    assert env.obs.get("beds_taken") == [[1, 0, -5]] and bed.in_reach(env.obs) == {"x": x, "y": y}, state
+    assert bool(env.encoded()["mask"][idx("sleep")]), state
+    mine = sim.submit(a, "sleep", bed.in_reach(env.obs))            # (and the game lays it upstairs, not refused)
+    for _ in range(10):
+        if mine.result is not None or sim.lying.get(a.id):
+            break
+        sim.step()
+    assert sim.lying.get(a.id) == (x, y, z0 + 5), (state, mine.result, sim.lying)
+
+
+def test_waking_at_the_land_bed_by_day_the_one_upstairs_on_its_tile_still_does_something():
+    """#676 (agent#285's review): slept() read the spawn's x and y, so waking at the land bed read as waking at the
+    one upstairs on its tile, and by day its sleep (which sets where it wakes) was not offered there. The view's beds
+    say which one it wakes at, by the spawn the game's sleep sets there."""
+    from nexel_worlds.sim.constants import DAY_TICKS
+    env, sim, a, x, y, z0 = _beds_stacked()
+    sim.tick = sim.world.tick = sim.tick - sim.tick % DAY_TICKS + int(.3 * DAY_TICKS)      # (day)
+    for spawn, offered in (([x, y], True), ([x, y, z0 + 5], False)):
+        a.spawn = spawn
+        env.obs = look(sim, a)
+        state = f"spawn {spawn}, beds {env.obs.get('beds')}"
+        assert env.obs.get("beds") == [[1, 0, 0, int(not offered)]], state
+        assert bool(env.encoded()["mask"][idx("sleep")]) == offered, state
+
+
+def test_mid_leap_the_beds_are_the_ones_the_game_reaches_from_the_height_it_leapt_from():
+    """#676 (agent#285's review): in the air the game counts you at the height you leapt from (bodies.py height:
+    flying), the height the tick says; the land's copy put the body down on the ground under it, so it asked the
+    beds from there. Leapt off the floor beside a bed upstairs, over the land 5 layers down: the game's sleep lies
+    upstairs; the view says so too."""
+    from nexel_worlds.sim.entities import ActionError
+    env, sim, a, x, y, z0 = _beds_stacked()
+    a.y += 1                                                        # (off the floor's edge, south: in the air over the land,
+    a.flying = z0 + 5                                               #  the bed upstairs a corner off, the land 5 layers down)
+    try:
+        game = list(sim.bed_at(a, {"x": x, "y": y}))
+    except ActionError as e:
+        game = e.code
+    env.obs = look(sim, a)
+    assert sim.height(a) == z0 + 5 and game == [x, y, z0 + 5], (sim.height(a), game)
+    assert [b[:3] for b in env.obs.get("beds", ())] == [[1, -1, 0]], (env.obs.get("beds"), game)
+
+
+def test_waking_at_a_land_bed_is_not_waking_at_the_bed_upstairs_out_of_sight():
+    """#676 (review): a bed out of the view's beds is read by the spawn; [x, y] is a land bed's, so the bed of a plan
+    upstairs on that tile (above the land: on a built floor, [x, y, z]) is not where it wakes."""
+    from nexel_agent.rl.bed import slept
+    obs = {"self": {"x": 0, "y": 0, "z": 0, "spawn": [9, 9]}}
+    assert slept(obs, 9, 9, 3, 3) and not slept(obs, 9, 9, 8, 3) and slept(obs, 9, 9), obs
 
 
 def test_night_is_what_the_game_says_when_it_says_it():

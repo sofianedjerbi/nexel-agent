@@ -53,6 +53,7 @@ class View:
         self.held, self.stale, self.dirty = None, True, set()   # (the region held; it must be asked whole again; the
         #                                                            tiles of it the land changed on since)
         self.abed = {}                                  # (who lies in which bed: the game's "sleep" events, as a page hears them)
+        self.last_beds = []                             # (the beds its sleep lay in at the last view, x, y, z: answered)
 
     SLACK = 8                                           # (a region is asked this much wider than need(): one region a walk of 8)
 
@@ -82,7 +83,8 @@ class View:
         where a side of it is open), to be asked again (ask())."""
         if ev.get("type") == "sleep":                   # (told to every page, x and y the bed's: sim/sleeping.py; the
             if ev.get("what") == "down":                 #  browser's own line of it, sleeping.js. Up, or the night passed:
-                self.abed[ev.get("name")] = (ev["x"], ev["y"], ev.get("tick", 0))   # out of its bed, #278)
+                self.abed[ev.get("name")] = (ev["x"], ev["y"], ev.get("z"), ev.get("tick", 0))   # out of its bed, #278;
+                #                                  z: which bed of its tile, a land bed or one upstairs, nexel-worlds#676)
             elif ev.get("what") == "up":
                 self.abed.pop(ev.get("name"), None)
             elif ev.get("what") == "passed":
@@ -103,7 +105,9 @@ class View:
         """The game's answer to its own act: a sleep refused, someone in that bed (bed_taken: their name, as it is told
         you) is a body lying there, though no "down" was heard (it lay down before this view was made, #278)."""
         if tool == "sleep" and r.get("error") == "bed_taken" and "x" in args and (r.get("data") or {}).get("name"):
-            self.abed[r["data"]["name"]] = (args["x"], args["y"], tick)
+            z = next((bz for bx, by, bz in self.last_beds if (bx, by) == (args["x"], args["y"])), None)
+            self.abed[r["data"]["name"]] = (args["x"], args["y"], z, tick)   # (the bed its sleep aimed at, as the view
+            #                                  last saw it: else no height known, either bed of its tile)
 
     def patch(self, sub: dict):
         """A region of some of the held one's tiles (ask()), put in place of what it said of them."""
@@ -224,21 +228,26 @@ class View:
                   if self.block(i, j) != "none" and self.land.land_between(me, i, j, w.stands(i, j))]
         return stands, behind
 
-    def beds(self, x, y, z) -> list:
-        """The beds a sleep from (x, y, z) lies in, [[dx, dy, dz]]: each tile in use reach asked of the game's own choice
-        (sleeping.py bed_at: in reach, not behind the land, a bed upstairs at its floor's height, the land's where it
-        stands) over the land sent (stream_land.py). A bed upstairs is no char of the grid, the land's: #278. None
-        on a game without it (before nexel-worlds#674)."""
+    def beds(self, x, y, z, spawn=None) -> list:
+        """The beds a sleep from (x, y, z) lies in, [[dx, dy, dz, wakes]]: each tile in use reach asked of the game's own
+        choice (sleeping.py bed_at: in reach, not behind the land, a bed upstairs at its floor's height, the land's where
+        it stands) over the land sent (stream_land.py). A bed upstairs is no char of the grid, the land's: #278. `wakes`:
+        1 when a sleep there leaves where it wakes as it is, the spawn the game's sleep sets being `spawn` already
+        ([x, y, z] on a built floor, else [x, y]: _tool_sleep), so a land bed and one upstairs on a tile are told apart.
+        [] on a game without bed_at (before nexel-worlds#674)."""
         if self.land is None or not hasattr(self.land, "bed_at"):
             return []
         me, n, out = StreamLand.body(x, y, z), int(reach_of("use") + .5), []
+        me.flying = z                                   # (the tick's z is the game's own height(a), in the air too: the
+        #                                                  height it leapt from, which height() reads as is from flying)
         for j in range(y - n, y + n + 1):
             for i in range(x - n, x + n + 1):
                 try:
                     bx, by, bz = self.land.bed_at(me, {"x": i, "y": j})
                 except ActionError:
                     continue
-                out.append([bx - x, by - y, bz - z])
+                at = [bx, by, bz] if self.land.floors.get(bx, by, bz) else [bx, by]
+                out.append([bx - x, by - y, bz - z, int(list(spawn or ()) == at)])
         return out
 
     # ------------------------------------------------------------ the view
@@ -291,11 +300,13 @@ class View:
         roofs = ["".join("1" if col_top(c := self.col(x, y)) - col_floor(c) else "0" for x in xs) for y in ys]
         built = ["".join("-" if (lo := self.built_low(x, y, inside)) is None else chars.height_char(lo) for x in xs) for y in ys]
         stands, behind = self.reached(mx, my, mz, xs, ys)
-        beds = self.beds(mx, my, mz)
+        beds = self.beds(mx, my, mz, self_obs.get("spawn"))
+        self.last_beds = [(mx + b[0], my + b[1], mz + b[2]) for b in beds]
         if not t.get("night", True):                     # (a body lies in a bed while the night lasts, and gets up at its end
-            self.abed = {k: v for k, v in self.abed.items() if v[2] > t["tick"]}   # with no word: sim/sleeping.py. Not one told
+            self.abed = {k: v for k, v in self.abed.items() if v[3] > t["tick"]}   # with no word: sim/sleeping.py. Not one told
         #                                                  after this tick: the night's first "down" may come before its tick)
-        taken = [[x - mx, y - my] for who, (x, y, _) in self.abed.items() if who != self_obs.get("name") and abs(x - mx) <= R and abs(y - my) <= R]
+        taken = [[x - mx, y - my, None if z is None else z - mz] for who, (x, y, z, _) in self.abed.items()
+                 if who != self_obs.get("name") and abs(x - mx) <= R and abs(y - my) <= R]
         items = sorted(({"dx": x - mx, "dy": y - my, "items": p} for (x, y), p in piles.items() if abs(x - mx) <= R and abs(y - my) <= R),
                        key=lambda e: abs(e["dx"]) + abs(e["dy"]))
         signs = [{"dx": x - mx, "dy": y - my, "kind": self.block(x, y), "text": text}     # (in the watch's ticks, its own
