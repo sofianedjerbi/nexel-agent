@@ -235,6 +235,20 @@ def reach_new_pick(social, at, pick) -> None:
     e = _reach(social).get(at)
     if e and e.get("with") != pick:
         e["stands"], e["with"] = {}, pick
+        e.pop("gave_up", None)
+
+
+def give_up(social, at, why) -> None:
+    """The target `at` given up: every stand it could be asked from was refused, or the walk to each found no way; `why`
+    is told to the planner (reach_told) until it is asked again (social.reach_again, a better pick)."""
+    e = _reach(social).get(at)
+    if e is not None:
+        e["gave_up"] = why
+
+
+def given_up(social) -> set:
+    """The targets given up (give_up), as (x, y): looked past from anywhere until asked again."""
+    return {at for at, e in _reach(social).items() if e.get("gave_up")}
 
 
 def refused_stands(social, at) -> set:
@@ -242,16 +256,27 @@ def refused_stands(social, at) -> set:
     return {st for st, n in (_reach(social).get(at) or {"stands": {}})["stands"].items() if n >= TRIES}
 
 
+def _after(social, at, e) -> str:
+    """What the body does about a target refused as out of reach: a worker given up (give_up), and what it still holds;
+    else looked past from the stands refused and asked again from another (let_go)."""
+    if e.get("gave_up"):
+        st = (getattr(social, "works", None) or {}).get(at) or {}
+        inside = {k: n for part in ("in", "out") for k, n in (st.get(part) or {}).items() if n}
+        return (f", your body gave it up: {e['gave_up']}" + (" (it still holds " + ", ".join(f"{n} {k}" for k, n in inside.items()) + ")"
+                if inside else "") + "; it is asked again when you try again")
+    return ", your body looks past it from those stands and asks again from another stand"     # (as let_go does)
+
+
 def reach_told(obs, social) -> str | None:
     """What the game refused as out of reach from its stands, for the planner, latest first: the body asks again from
-    another stand, and gives it up once every stand it can reach was refused."""
+    another stand, or it gave it up and why (give_up: every stand in reach refused, or no way to the ones left)."""
     from .facts import compass
     me = obs["self"]
     es = sorted(((at, e) for at, e in _reach(social).items() if any(n >= TRIES for n in e["stands"].values())), key=lambda ae: -ae[1]["at"])
     side, up = [x for x in es if x[1]["item"] != "dig up"][:3], [x for x in es if x[1]["item"] == "dig up"][:1]
     lines = ["The game refused these as out of reach: " + "; ".join(
         f"{e['item']} {compass(at[0] - me['x'], at[1] - me['y'])}: \"{e['why']}\" ({e['n']} times, from {len(refused_stands(social, at))} stands)"
-        for at, e in side) + "; your body tries another stand, and gives up once none is left."] if side else []
+        + _after(social, at, e) for at, e in side) + "."] if side else []
     lines += [f"The game refused your dig up where you stand: \"{e['why']}\" ({e['n']} times); it is asked again with a better "
               f"pickaxe or when you try again." for at, e in up]
     return " ".join(lines) or None

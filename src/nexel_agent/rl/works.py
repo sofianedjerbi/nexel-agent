@@ -28,12 +28,13 @@ def how(r) -> str:
     return counted(r.inputs) + (f" at a {r.station}" if r.station else "")
 
 
-def near(obs, kind) -> tuple | None:
-    """The nearest worker of `kind` within reach, as the game's x, y; None."""
+def near(obs, kind, skip=()) -> tuple | None:
+    """The nearest worker of `kind` within reach, as the game's x, y, none of `skip` (given up: site.give_up); None."""
     grid, me = obs.get("grid") or [], obs["self"]
     vr, r = len(grid) // 2, REACH["use"]
     at = [(abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1)
-          if 0 <= vr + dy < len(grid) and 0 <= vr + dx < len(grid[vr + dy]) and grid[vr + dy][vr + dx] in WORKER_CH.get(kind, ())]
+          if 0 <= vr + dy < len(grid) and 0 <= vr + dx < len(grid[vr + dy]) and grid[vr + dy][vr + dx] in WORKER_CH.get(kind, ())
+          and (me["x"] + dx, me["y"] + dy) not in skip]
     return (me["x"] + min(at)[1], me["y"] + min(at)[2]) if at else None
 
 

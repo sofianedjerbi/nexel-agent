@@ -182,13 +182,23 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
         return None
     inv = obs["self"].get("inventory", {})
     worked = item in WORKED                  # (smelted or cooked over time: its worker in reach, what it holds - works.py)
-    at = works.near(obs, r.station) if worked else None
-    from .site import let_go, refused_stands
-    if at is not None and social is not None and at in let_go(social, obs["self"]):    # (the game said it is out of reach from here
-        me, shut = obs["self"], refused_stands(social, at)                             # - a furnace behind the land: from another
-        off = _step_off(obs, ground_ch, blocked, lambda x, y: (x, y) in shut or max(abs(x - at[0]), abs(y - at[1])) > works.REACH["use"],          # stand in the worker's reach (works.near's square), never one refused TRIES times;
-                        key=lambda c: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1]))   # none left: out of reach, told
-        return _walk(obs, *off, ground_ch) if off else None
+    from .site import give_up, given_up, let_go, no_way, refused_stands
+    gone = given_up(social) if worked and social is not None else set()   # (workers given up: looked past, #255)
+    blocked = set(blocked) | gone if gone else blocked
+    at, me = works.near(obs, r.station, gone) if worked else None, obs["self"]
+    while at is not None and social is not None and at in let_go(social, me):           # (the game said it is out of reach from here
+        shut = refused_stands(social, at)                                              # - a furnace behind the land: from another
+        far = lambda x, y, at=at, shut=shut: (x, y) in shut or max(abs(x - at[0]), abs(y - at[1])) > works.REACH["use"]   # noqa: E731
+        near_at = lambda c, at=at: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1])                              # noqa: E731
+        off = _step_off(obs, ground_ch, blocked, far, key=near_at)     # stand in the worker's reach (works.near's square), never one refused TRIES times
+        if off:
+            return _walk(obs, *off, ground_ch)
+        give_up(social, at, "the walk to every other stand in its reach found no way"     # (none left: given up, and why,
+                if _step_off(obs, ground_ch, set(blocked) - no_way(social), far)              # told - reach_told; then
+                else "the stands left in its reach are ones you set aside" if _step_off(obs, ground_ch, (), far)
+                else "no stand left in its reach that the game did not refuse")
+        gone, blocked = gone | {at}, set(blocked) | {at}                # another worker in view, or one made and put down)
+        at = works.near(obs, r.station, gone)
     state = works.held(social, at)
     lacks = works.lacks(r, inv, state) if worked else [k for k, n in r.inputs.items() if inv.get(k, 0) < n]
     from .mine import out

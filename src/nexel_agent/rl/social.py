@@ -326,6 +326,7 @@ def reach_again(social):
     for k, v in getattr(social, "refused", {}).items():
         if k[2] == "reach":
             v["stands"] = {}
+            v.pop("gave_up", None)
 
 
 def try_again(social, near=None):
