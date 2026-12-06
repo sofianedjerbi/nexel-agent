@@ -392,7 +392,8 @@ def test_the_last_piece_under_its_feet_is_stepped_off_and_laid():
 def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     """Live trial 1: the body sited and began a hut on its own; the mind then asked for "a round house with a domed
     roof" and it was never drawn (a home begun was never drawn again), and left the build goal before a drawing could
-    come back. Now the mind's words are drawn over the hut, and the drawing is kept whenever it comes back."""
+    come back. Now the mind's words are drawn over the hut, and the drawing is kept whenever it comes back: ready, the
+    hut standing meanwhile (#273: given up, its wood was lost), the plan once a new home is sited (new_home)."""
     import json
     import time
     from types import SimpleNamespace
@@ -407,11 +408,15 @@ def test_a_build_the_mind_names_is_drawn_over_a_hut_the_body_began(tmp_path):
     obs = env.look()
     d = architect.Drafting(lambda msgs: json.dumps({**DESIGNS["round home"], "roof": {"style": "hip", "eaves": "plank"}}), tmp_path / "plan.json")
     assert not d.holds(social, True, obs)                                            # (no words: the hut goes on)
-    assert d.holds(social, True, obs, None, "a round house with a domed roof")
+    home = social.home
+    assert not d.holds(social, True, obs, None, "a round house with a domed roof")   # (drawn: the hut goes on, #273)
     while not d.task.done():
         time.sleep(0.01)
     assert not d.holds(social, False, obs)                                           # (the mind moved on: kept)
-    assert json.loads((tmp_path / "plan.json").read_text())["spec"]["shape"] == "round" and social.home is None
+    assert social.home == home and social.ready == "a round house with a domed roof" and not (tmp_path / "plan.json").exists()
+    social.home = None                                                               # (a new home: goal build, new_home)
+    d.holds(social, False, obs, None, "a round house with a domed roof")
+    assert json.loads((tmp_path / "plan.json").read_text())["spec"]["shape"] == "round" and social.plan is not None
 
 
 def test_the_architect_is_told_what_the_builder_carries(tmp_path):
