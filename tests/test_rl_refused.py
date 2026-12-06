@@ -431,11 +431,12 @@ def test_the_live_body_holds_back_a_stack_on_a_piece_refused_in_the_same_pick():
     refused in that pick is not sent, nor what rests on it (a wall three high: the bottom refused "someone is
     standing there")."""
     import asyncio
+    import io
     from nexel_agent.rl.achieve import Ledger
     from nexel_agent.rl.live import LiveBody
     b = LiveBody.__new__(LiveBody)
     b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
-    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, None, False
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting = {}, [], [], 0.0, io.StringIO(), False   # (a log: what is held is listed)
     b.social, b.me, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), {"x": 1, "y": 1, "hp": 20}, [], 0
 
     class Game:
