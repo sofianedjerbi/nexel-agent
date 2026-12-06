@@ -11,11 +11,14 @@ flight  Theorem 2: a flight laid with its door's column below standing, or with 
 
 import argparse
 import csv
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import srcpath                                  # noqa: E402  (tools/: the script's own folder is sys.path[0])
+srcpath.put_src(str(Path(__file__).resolve().parents[1] / "src"))
+srcpath.say_where()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 
 from nexel_agent.rl.build import laid_by, plan_of            # noqa: E402
