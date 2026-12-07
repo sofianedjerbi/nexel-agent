@@ -53,21 +53,26 @@ class Plan:
         cx, cy = min(((hx + x, hy + y) for x, y in self.clear), key=lambda p: abs(p[0] - me["x"]) + abs(p[1] - me["y"]))
         return cx, cy, None if seen(cx, cy) is not None else math.hypot(cx - me["x"], cy - me["y"])
 
-    def reaches(self, s, cell) -> bool:
+    def reaches(self, s, cell, rise=0) -> bool:
         """Is `cell` laid from stand `s`: in the game's reach, not a thing on the tile it stands on (a flight of
-        stairs: from its foot only)."""
+        stairs: from its foot only). `rise`: how far the stand's real ground is over the plan's (a stand on the slope
+        by the home): the game's own rules from that height - a cell of the land is dug from the tile beside it, from
+        the feet to the head (sim/underground.py _lower), the rest is in reach, height counted."""
         dx, dy, dz, p = cell
         if cell in self.from_:
             return s in self.from_[cell]
         if s[:2] == (dx, dy) and (p not in BLOCKS or s[2] >= dz):
             return False
-        return in_reach(dx - s[0], dy - s[1], dz - s[2], R)
+        z = s[2] + rise
+        if rise and p == "dig":
+            return abs(dx - s[0]) + abs(dy - s[1]) == 1 and z <= dz <= z + 2
+        return in_reach(dx - s[0], dy - s[1], dz - z, R)
 
     def usable(self, s, laid) -> bool:
         """Can one stand there now: the way to it laid (an upper storey's stairs, a dug tile's cells)."""
         return all(laid(c) for c in self.ways.get(s, ()))
 
-    def stand_for(self, cell, open_=lambda s: True, laid=lambda c: True, shut=lambda s: False):
+    def stand_for(self, cell, open_=lambda s: True, laid=lambda c: True, shut=lambda s: False, rise=lambda s: 0):
         """The stand nearest `cell` that reaches it (the game's reach, height counted): not on a thing's own tile, a
         spare one only when `open_`, one up a storey or down a dug way only once the way is laid; a flight of stairs or
         a dig from its own stand. None. Never one `shut`: a walk found no way to it (the round home on seed 203: shut in
@@ -76,8 +81,8 @@ class Plan:
         if cell in self.from_:
             return next((s for s in self.from_[cell] if (open_(s) or s in self.stands) and self.usable(s, laid) and not shut(s)), None)
         ok = [s for s in self.stands if self.usable(s, laid) and not shut(s)] + [s for s in self.spare if open_(s) and not shut(s)]
-        ok = [s for s in ok if self.reaches(s, cell)]
-        return min(ok, key=lambda s: (dx - s[0]) ** 2 + (dy - s[1]) ** 2 + ((dz - s[2]) / 2) ** 2, default=None)
+        ok = [s for s in ok if self.reaches(s, cell, rise(s))]
+        return min(ok, key=lambda s: (dx - s[0]) ** 2 + (dy - s[1]) ** 2 + ((dz - s[2] - rise(s)) / 2) ** 2, default=None)
 
     def held(self, cell, laid) -> bool:
         """A block over a storey goes down once that storey's walls and door all stand (a roof on an open ring is a

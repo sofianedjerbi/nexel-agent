@@ -60,13 +60,12 @@ def level_at(obs, X, Y) -> int:
     return LEVEL.get(_at(obs, "heights", X, Y), 0) if obs.get("heights") else 0
 
 
-def off_land(obs, X, Y, land, dz) -> bool:
-    """Is a stand on the land (dz 0) on a tile whose land is not the home's level: the plan's reach counts heights from
-    the home's land, so a stand on the slope at the path's end is another height than it says (the home on a hill: a dig
-    from a stand 5 layers under its cell, refused out_of_range 60 times, #297)."""
-    from .actions import LEVEL
-    h = LEVEL.get(_at(obs, "heights", X, Y)) if obs.get("heights") else None
-    return dz == 0 and h is not None and h != land
+def stand_rise(obs, hx, hy, plan, land, base=None):
+    """{a plan stand -> how far its tile's real ground is over the home's land}: the plan counts a stand on the land at
+    the home's level, but the game counts from where the body stands - on the slope by the home, 5 layers under the
+    cell, a dig was refused out_of_range 60 times (#297). The tile's level as the heights show it, the plan's own laid
+    land left out (_land); a stand not on the land (a dug way, a floor) is at its own height."""
+    return lambda s: 0 if s[2] or (h := _land(obs, hx, hy, plan, s[0], s[1], base)) is None else h - land
 
 
 def _built_over(plan) -> dict:

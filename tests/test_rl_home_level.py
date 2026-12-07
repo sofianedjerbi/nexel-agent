@@ -167,14 +167,28 @@ def test_a_body_on_another_floor_of_the_stand_tile_walks_to_the_stand_at_its_hei
     assert "go" not in _ring(env, z=6)[1]
 
 
-def test_a_stand_on_land_that_is_not_the_homes_level_is_off_land():
-    """The plan counts heights from the home's land: a stand of it on a tile at another level (the path's end down the
-    slope) reaches nothing the plan thinks it does, and build does not use it (#297)."""
-    from nexel_agent.rl.site import off_land
+def _held(env, step, land):
+    """Every piece of a ring step is in the game's reach from where its walk ends (nexel_worlds in_reach, dz in layers)."""
+    from nexel_worlds.sim.bodies import in_reach
+    go = step[1]["go"]
+    return [p for p in step[1]["pieces"]
+            if not in_reach(p[0] - go["x"], p[1] - go["y"], (p[3] if len(p) > 3 and isinstance(p[3], int) else land) - go["z"], 3)]
+
+
+def test_build_lays_only_from_a_stand_the_game_says_reaches_it_on_a_slope():
+    """The stand beside the home is on a slope 5 layers under its land (live 12-05, #297: body at level 6, dig z=11): the
+    plan counted it at the home's level and every piece out of its reach was refused out_of_range."""
     env, plan = _site(6, 6)
-    hx, hy = env.social.home
-    env.sim.set_tile(hx + 2, hy + 7, ground="grass", block="none", level=1)
-    env.obs = look(env.sim, env.a)
-    assert off_land(env.obs, hx + 2, hy + 7, 6, 0)
-    assert not off_land(env.obs, hx + 2, hy + 6, 6, 0)
-    assert not off_land(env.obs, hx + 2, hy + 7, 6, -3)      # (a dug way's stand: its own height, not the land's)
+    stand = _ring(env)[1]["go"]
+    env.sim.set_tile(stand["x"], stand["y"], ground="grass", block="none", level=1)
+    step = _ring(env)
+    assert step[0] == "ring" and step[1]["go"], step
+    assert (step[1]["go"]["x"], step[1]["go"]["y"]) != (stand["x"], stand["y"]) or step[1]["go"]["z"] == 1, step
+    assert not _held(env, step, 6), (step[1]["go"], _held(env, step, 6))
+
+
+def test_a_dig_is_from_the_tile_beside_it_from_the_feet_to_the_head_on_a_slope():
+    from nexel_agent.rl.plan import Plan
+    plan = Plan([(1, 0, -1, "dig")], [(0, 0, 0)], [])
+    assert not plan.reaches((0, 0, 0), (1, 0, -1, "dig"), rise=-5)    # (5 layers under it: not from there)
+    assert plan.reaches((0, 0, 0), (1, 0, -1, "dig"), rise=-1)        # (a layer under: its feet to its head)
