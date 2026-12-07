@@ -189,7 +189,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if stand is None:
             continue
         at = (hx + stand[0], hy + stand[1])
-        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at, laid_with(c[3])))
+        run = _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land, lambda c, at=at: refused(social, hx + c[0], hy + c[1], land + c[2], c[2], at, laid_with(c[3])), rise, inside)
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2] + rise(stand)        # (walk to where it is laid from first: one
@@ -301,7 +301,7 @@ def _item(piece, inv):
     return piece if inv.get(piece) else None
 
 
-def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda c: False) -> list:
+def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda c: False, rise=lambda s: 0, inside=lambda c: False) -> list:
     """The pieces it can lay now from `stand`, in the plan's order, as far as the pack goes: [(x, y, item[, z])]. One
     pick of build lays them all (rl/verbs.py split), so a pick pays for what it builds. A roof a storey over the land
     goes at its cell, its height named (hearth.placed); any other block, and a thing
@@ -311,7 +311,7 @@ def _run(obs, hx, hy, ground_ch, inv, plan, stand, is_laid, land=0, skip=lambda 
     for cell in plan.cells:
         dx, dy, dz, piece = cell
         X, Y = hx + dx, hy + dy
-        if now(cell) or skip(cell) or not plan.reaches(stand, cell) or not plan.held(cell, now):   # (skip: refused)
+        if now(cell) or skip(cell) or not plan.reaches(stand, cell, rise(stand), inside(cell)) or not plan.held(cell, now):   # (skip: refused)
             continue
         if piece == "dig":                                   # (a cell of the land, from the tile beside it)
             sx, sy = hx + stand[0], hy + stand[1]

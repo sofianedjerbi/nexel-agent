@@ -205,3 +205,27 @@ def test_a_dig_is_from_the_tile_beside_it_from_the_feet_to_the_head_on_a_slope()
     assert plan.reaches((0, 0, 0), cell, rise=3, inside=True)     # (stand 3 up: its feet to its head, 3..5)
     assert not plan.reaches((0, 0, 0), cell, rise=0, inside=True)  # (rise 0: in reach as the crow flies, not dug from there)
     assert plan.reaches((0, 0, 0), cell, rise=0)                  # (not inside - the land's own top: in reach)
+
+
+def test_the_pieces_laid_from_one_slope_stand_are_each_in_the_games_reach():
+    """The stand's rise counts for every piece of its pick, not only for the one that chose it (#297): from a stand 4
+    layers down, the piece 2 tiles off is in reach, the one 3 tiles off is not (as it is at the home's level)."""
+    from nexel_agent.rl.actions import GROUND_CH
+    from nexel_agent.rl.build import _run
+    from nexel_agent.rl.plan import of_pieces
+    from nexel_agent.rl.site import cell_inside, stand_rise
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    plan = of_pieces([(3, 0, "plank"), (3, -1, "plank")], stands=[(3, 2)], spare=[])
+    hx, hy = a.x - 3, a.y - 2
+    for dx in range(-3, 8):
+        for dy in range(-3, 10):
+            sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=6)
+    sim.set_tile(hx + 3, hy + 2, ground="grass", block="none", level=2)
+    obs = look(sim, a)
+    rise, inside = stand_rise(obs, hx, hy, plan, 6, 6), cell_inside(obs, hx, hy, plan, 6, 6)
+    assert rise((3, 2, 0)) == -4
+    run = _run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6, rise=rise, inside=inside)
+    assert [p[:2] for p in run] == [(hx + 3, hy)], run
+    assert len(_run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6)) == 2    # (counted at the home's level)
