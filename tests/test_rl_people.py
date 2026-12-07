@@ -273,6 +273,7 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     from nexel_agent.rl.facts import Attack
     from nexel_agent.rl.now import Now
     from nexel_agent.rl.social import HIT_S, SocialMemory
+    from nexel_worlds.sim.constants import sec
     mira = {"kind": "agent", "name": "Mira", "id": 27, "dx": 2, "dy": 0, "hp": 20}
     me = {"x": 0, "y": 0, "hp": 20, "hunger": 20, "inventory": {}}
 
@@ -302,9 +303,16 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     assert killed.began_flags(o, 3) == [0.0, 0.0, 0.0] and killed.began["Mira"] == "Rook"
     o = seen(killed, 112, blow("Mira", "Rook", 112))
     assert killed.began_flags(o, 3) == [0.0, 0.0, 0.0]
+    fell = SocialMemory("Rook", ())                          # it began it and she killed it; back, she strikes at once
+    seen(fell, 100, blow("Rook", "Mira", 100))
+    seen(fell, 104, blow("Mira", "Rook", 104), {"type": "death", "name": "Rook", "tick": 104})
+    o = seen(fell, 108, blow("Mira", "Rook", 108))           # (a new incident: she began this one)
+    assert fell.began_flags(o, 3) == [1.0, 0.0, 0.0], fell.began
 
-    now = Now("Rook")
-    hit = lambda by, to, t: now.outcome(Attack(by, to, 1, by_kind="agent", target_kind="agent"), t)   # noqa: E731
+    now = Now("Rook")                                        # (its clock: the game's ticks, the seen frame's when an
+    now.obs = {"tick": 0}                                    #   event says none - never the wall's)
+    hit = lambda by, to, t: now.outcome(Attack(by, to, 1, tick=int(t * sec(1)), by_kind="agent",   # noqa: E731
+                                               target_kind="agent"), 0.0)
     hit("Rook", "Mira", 0.0)
     for t in (1.0, 2.0, 3.0):                                # (her blows back, its own: the same incident)
         hit("Mira", "Rook", t)
@@ -319,3 +327,12 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     now.outcome(Death("Mira"), 62.0)                         # (killed, back: its blow at once begins a new incident)
     hit("Rook", "Mira", 63.0)
     assert rec.get("you struck first") == 2, rec
+    now.outcome(Death("Rook"), 0.0)                          # (it fell: back, her blow at once begins a new incident)
+    hit("Mira", "Rook", 64.0)
+    assert rec.get("they struck first") == 2, rec
+    now.obs = {"tick": int(200 * sec(1))}                    # (an event without its tick: the frame's tick, not the wall's)
+    now.outcome(Attack("Rook", "Mira", 1, by_kind="agent", target_kind="agent"), 1e9)
+    assert rec.get("you struck first") == 3, rec
+    now.obs = {"tick": int(201 * sec(1))}
+    now.outcome(Attack("Mira", "Rook", 1, by_kind="agent", target_kind="agent"), 2e9)
+    assert rec.get("they struck first") == 2, rec
