@@ -157,8 +157,8 @@ def _ring(env, z=None):
 
 
 def test_a_body_on_another_floor_of_the_stand_tile_walks_to_the_stand_at_its_height():
-    """A hill over a cave has two floors on a tile (#297, live 12-05: digs refused out_of_range from a stand 5 layers
-    under the cell): standing at the stand's x, y is not standing at the stand, and the walk names the height."""
+    """Standing at the stand's x, y is not standing at the stand (#297, live 12-05: digs refused out_of_range from a
+    stand 5 layers under the cell, a body on a slope): the walk names the height, and the body is there only at it."""
     env, plan = _site(6, 6)
     stand = _ring(env)[1]["go"]
     env.a.x, env.a.y = stand["x"], stand["y"]                 # (at the stand's x, y, on the floor 3 layers under it)
@@ -167,28 +167,41 @@ def test_a_body_on_another_floor_of_the_stand_tile_walks_to_the_stand_at_its_hei
     assert "go" not in _ring(env, z=6)[1]
 
 
-def _held(env, step, land):
-    """Every piece of a ring step is in the game's reach from where its walk ends (nexel_worlds in_reach, dz in layers)."""
-    from nexel_worlds.sim.bodies import in_reach
-    go = step[1]["go"]
-    return [p for p in step[1]["pieces"]
-            if not in_reach(p[0] - go["x"], p[1] - go["y"], (p[3] if len(p) > 3 and isinstance(p[3], int) else land) - go["z"], 3)]
+def _slope_site():
+    """One piece at (1, 0); its stand on the land at (3, 2); a spare tile nearer it, (1, -2), 6 layers down a slope."""
+    from nexel_agent.rl.plan import of_pieces
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    plan = of_pieces([(1, 0, "plank")], stands=[(3, 2)], spare=[(1, -2)])
+    hx, hy = a.x - 3, a.y - 2                                  # (the body is on the stand)
+    for dx in range(-3, 8):
+        for dy in range(-3, 10):
+            sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=6)
+    sim.set_tile(hx + 1, hy - 2, ground="grass", block="none", level=0)
+    a.z = 6
+    env.social.home, env.social.plan = (hx, hy), plan
+    env.obs = look(sim, a)
+    return env, (hx + 1, hy - 2)
 
 
 def test_build_lays_only_from_a_stand_the_game_says_reaches_it_on_a_slope():
-    """The stand beside the home is on a slope 5 layers under its land (live 12-05, #297: body at level 6, dig z=11): the
-    plan counted it at the home's level and every piece out of its reach was refused out_of_range."""
-    env, plan = _site(6, 6)
-    stand = _ring(env)[1]["go"]
-    env.sim.set_tile(stand["x"], stand["y"], ground="grass", block="none", level=1)
+    """The nearer stand is on a slope 6 layers under the home's land (live 12-05, #297: body at level 6 at (-124,-9), dig
+    z=11): the plan counted it at the home's level and walked there; the piece was out of reach, refused out_of_range."""
+    from nexel_worlds.sim.bodies import in_reach
+    env, slope = _slope_site()
     step = _ring(env)
-    assert step[0] == "ring" and step[1]["go"], step
-    assert (step[1]["go"]["x"], step[1]["go"]["y"]) != (stand["x"], stand["y"]) or step[1]["go"]["z"] == 1, step
-    assert not _held(env, step, 6), (step[1]["go"], _held(env, step, 6))
+    go = step[1].get("go") or {"x": env.a.x, "y": env.a.y}
+    real = env.sim.world.level(go["x"], go["y"])
+    assert step[0] == "ring" and step[1]["pieces"] == [(env.social.home[0] + 1, env.social.home[1], "plank")], step
+    assert go.get("z", real) == real, step
+    assert in_reach(env.social.home[0] + 1 - go["x"], env.social.home[1] - go["y"], 6 - real, 3), (step, real)
 
 
 def test_a_dig_is_from_the_tile_beside_it_from_the_feet_to_the_head_on_a_slope():
     from nexel_agent.rl.plan import Plan
     plan = Plan([(1, 0, -1, "dig")], [(0, 0, 0)], [])
-    assert not plan.reaches((0, 0, 0), (1, 0, -1, "dig"), rise=-5)    # (5 layers under it: not from there)
-    assert plan.reaches((0, 0, 0), (1, 0, -1, "dig"), rise=-1)        # (a layer under: its feet to its head)
+    cell = (1, 0, 4, "dig")                                 # (a cell inside the land, 4 over the home's land)
+    assert plan.reaches((0, 0, 0), cell, rise=3, inside=True)     # (stand 3 up: its feet to its head, 3..5)
+    assert not plan.reaches((0, 0, 0), cell, rise=0, inside=True)  # (rise 0: in reach as the crow flies, not dug from there)
+    assert plan.reaches((0, 0, 0), cell, rise=0)                  # (not inside - the land's own top: in reach)

@@ -68,6 +68,12 @@ def stand_rise(obs, hx, hy, plan, land, base=None):
     return lambda s: 0 if s[2] or (h := _land(obs, hx, hy, plan, s[0], s[1], base)) is None else h - land
 
 
+def cell_inside(obs, hx, hy, plan, land, base=None):
+    """{a plan cell -> is it inside the land}: under its tile's current top, as the heights show it (the game's: a z that
+    is not one of the tile's surfaces, sim/underground.py dig_land) - dug from beside it, not from above."""
+    return lambda c: (h := _land(obs, hx, hy, plan, c[0], c[1], base)) is not None and land + c[2] < h
+
+
 def _built_over(plan) -> dict:
     """{(dx, dy): the lowest layer of the plan's own land laid over that tile (stone, earth: what the heights show)}."""
     from .structure import LAND_IN_CELL

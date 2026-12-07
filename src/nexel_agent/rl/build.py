@@ -23,7 +23,7 @@ from .walls import WALL_BLOCKS
 from .judge import ENCLOSE
 from .social import laid_as, refused
 from .siting import choose, left
-from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, stand_rise, site, tried, way_out
+from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, stand_rise, cell_inside, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
 from . import chars
@@ -162,6 +162,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     land = home_level(obs, social, plan)
     open_ = lambda s: _at(obs, "grid", hx + s[0], hy + s[1]) in ground_ch | {YOU}       # noqa: E731
     rise = stand_rise(obs, hx, hy, plan, land, kept_level(social, plan))          # (a stand on the slope: its own height)
+    inside = cell_inside(obs, hx, hy, plan, land, kept_level(social, plan))
     if getattr(social, "store", None):                       # (the planner's store: that, and nothing else - rl/chest.py)
         return to_chest(obs, hx, hy, land, plan, is_laid, open_, social.store, rise)
     underfoot = None
@@ -184,7 +185,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             if step is not None:
                 return step
             continue
-        stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social), rise=rise)
+        stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social), rise=rise, inside=inside)
         if stand is None:
             continue
         at = (hx + stand[0], hy + stand[1])
@@ -193,9 +194,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2] + rise(stand)        # (walk to where it is laid from first: one
         here = (me["x"], me["y"]) == (sx, sy) and me.get("z", sz) == sz      # pick walks there and lays
-        go = {} if here else {"go": {"x": sx, "y": sy, "z": sz}}   # all in reach; at that height: a hill over a cave has two floors on a tile)
+        go = {} if here else {"go": {"x": sx, "y": sy, "z": sz}}   # all in reach; at its own height: the stand may be on a slope under the home's land, #297)
         return "ring", {"pieces": run, **go}
-    if underfoot is not None and (st := plan.stand_for(underfoot, open_, is_laid, rise=rise)) is not None:
+    if underfoot is not None and (st := plan.stand_for(underfoot, open_, is_laid, rise=rise, inside=inside)) is not None:
         return "move_to", {"x": hx + st[0], "y": hy + st[1], "z": land + st[2] + rise(st)}     # (all else done: a step off to see, and lay it)
     far = [(hx + c[0], hy + c[1]) for c in plan.cells if _at(obs, "grid", hx + c[0], hy + c[1]) is None and not is_laid(c)]
     if far:                                                  # (what is left is out of view - the other end of a
