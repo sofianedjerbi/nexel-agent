@@ -14,6 +14,7 @@ from nexel_worlds.sim.entities import CREATURES
 from .chars import HIGH, ITEMS, LOW, WATER, YOU, height_char
 from . import bed, ring, vocab, works
 from .facts import short
+from .verbs import held_tool
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
 from . import chars
 USE_R = REACH["use"]   # (the game's one reach table: tiles.py REACH; USE_R was its old name)
@@ -118,7 +119,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind in ("step", "jump", "pick_up"):
         return kind, {"dir": d} if kind != "pick_up" else {}
     if kind in ("dig", "dig_at", "climb", "dig_down"):
-        w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
+        w = held_tool(inv, arg) if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
         up = me["over_head"] if me.get("over_head") is not None else bool(me.get("in_cave"))   # (the game says it,
         shut = {"up": up, "ahead": bool(me.get("in_cave") or _front(obs, d)[1] >= 2) and not _dug_in_vain(obs, d, social, w)} \
@@ -248,7 +249,7 @@ def tool_for(obs, d=None) -> str | None:
     """The tool from the pack a dig wants, as a player swings the right one: the block in front's own (the game's
     block table: an axe for wood, a pickaxe for stone); the land itself (dug down, or in front at a height), a pickaxe."""
     want = _TOOL_OF.get(_front(obs, d)[0]) if d else "pickaxe"
-    return want if want and obs["self"].get("inventory", {}).get(want) else None
+    return held_tool(obs["self"].get("inventory", {}), want)
 
 
 def _dug_in_vain(obs, d, social, w) -> bool:
@@ -334,7 +335,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
                 #   climbs in place live, #330)
         elif kind == "dig":
             bare = ch in GROUND_CH
-            if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
+            if (arg and not held_tool(inv, arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
                 m[i] = False
             elif bare:                    # (no block there: a hoe tills it on the level, a pickaxe cuts into land)
                 m[i] = (arg == "hoe" and rel == 0) or (arg == "pickaxe" and rel != 0
