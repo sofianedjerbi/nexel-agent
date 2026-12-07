@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -25,12 +26,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-def checkouts() -> Path:
+
+
+def checkouts(root: Path = ROOT) -> Path:
     """The folder holding the repos' main checkouts (~/nexel), from a worktree too: git's common dir is the main
     checkout's .git (a worktree's parent is ~/nexel/worktrees: no nexel-worlds there, #300)."""
-    r = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                        capture_output=True, text=True)
-    return Path(r.stdout.strip()).parent.parent if r.returncode == 0 else ROOT.parent
+    return Path(r.stdout.strip()).parent.parent if r.returncode == 0 else root.parent
 
 
 GAME_SAVES = checkouts() / "nexel-worlds" / "saves"
@@ -43,6 +46,24 @@ def copy_world(src: Path, saves: Path) -> Path:
     with sqlite3.connect(f"file:{src / 'world.sqlite'}?mode=ro", uri=True) as a, sqlite3.connect(dst / "world.sqlite") as b:
         a.backup(b)
     return dst
+
+
+def stop(p: subprocess.Popen, grace: float = 10) -> None:
+    """Asked to end, then killed if it has not within `grace` seconds (a player deaf to SIGTERM left the scorecard
+    unwritten, #300)."""
+    p.terminate()
+    try:
+        p.wait(grace)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+
+
+def stopped(*_):
+    """SIGTERM: a SystemExit, so main's finally ends the server, the player and the visitors (#300); a second one is
+    ignored, not let cut that cleanup short."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit(128 + signal.SIGTERM)
 
 
 def up(port: int, timeout=60.0) -> bool:
@@ -67,6 +88,7 @@ def main():
     ap.add_argument("--model-url", default=None, help="the words and the planner (default: the player's own); \"\" for none")
     ap.add_argument("--no-visitors", action="store_true")
     a = ap.parse_args()
+    signal.signal(signal.SIGTERM, stopped)
     if a.port == 7777:
         sys.exit("never on :7777: that is the live world (#16)")
     with socket.socket() as s:
@@ -103,8 +125,7 @@ def main():
             player.wait(a.minutes * 60 + 300)
         except subprocess.TimeoutExpired:
             print(f"the player ran past --minutes {a.minutes} by 5 min: stopped", file=sys.stderr)
-            player.terminate()
-            player.wait(30)
+            stop(player, 30)
         for p in procs[1:]:                                 # (the visitors finish their minutes and tell what they saw)
             try:
                 p.wait(60)
@@ -118,6 +139,7 @@ def main():
                 p.wait(10)
             except subprocess.TimeoutExpired:
                 p.kill()
+                p.wait()
     card = subprocess.run([py, str(ROOT / "tools" / "scorecard.py"), "--events", str(world / "events.jsonl"), "--who", a.name,
                            "--logs", str(logs), "--humans", str(src / "events.jsonl")], capture_output=True, text=True)
     sys.path.insert(0, str(ROOT / "tools"))
