@@ -15,6 +15,8 @@ the request. Without that, a reply waits for the thought at the server: latency.
 
 import argparse
 import json
+import os
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -23,7 +25,15 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GAME_SAVES = ROOT.parent / "nexel-worlds" / "saves"
+def checkouts() -> Path:
+    """The folder holding the repos' main checkouts (~/nexel), from a worktree too: git's common dir is the main
+    checkout's .git (a worktree's parent is ~/nexel/worktrees: no nexel-worlds there, #300)."""
+    r = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    return Path(r.stdout.strip()).parent.parent if r.returncode == 0 else ROOT.parent
+
+
+GAME_SAVES = checkouts() / "nexel-worlds" / "saves"
 
 
 def copy_world(src: Path, saves: Path) -> Path:
@@ -66,7 +76,9 @@ def main():
     world = copy_world(src, out / "saves")
     logs = out / a.name
     logs.mkdir(parents=True, exist_ok=True)
-    py, procs = sys.executable, []
+    py, procs, player = sys.executable, [], None
+    if shutil.which("caffeinate"):                      # (the Mac kept awake while it plays: asleep, its clock stops and
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])   # --minutes 30 ran 46, #300; ends with this one)
     try:
         procs.append(subprocess.Popen([py, "-m", "nexel_worlds.server", "--port", str(a.port), "--world", "qa",
                                        "--saves", str(out / "saves"), "--dev"], cwd=out,
@@ -87,16 +99,21 @@ def main():
             procs.append(subprocess.Popen([py, str(ROOT / "tools" / "rl_social_soak.py"), "--port", str(a.port), "--target",
                                            a.name, "--minutes", str(a.minutes)], cwd=ROOT,
                                           stdout=open(out / "visitor.json", "w"), stderr=open(out / "visitor.log", "w")))
-        player.wait()
+        try:                                                # (its own clock ends it; a bound on the wall's too)
+            player.wait(a.minutes * 60 + 300)
+        except subprocess.TimeoutExpired:
+            print(f"the player ran past --minutes {a.minutes} by 5 min: stopped", file=sys.stderr)
+            player.terminate()
+            player.wait(30)
         for p in procs[1:]:                                 # (the visitors finish their minutes and tell what they saw)
             try:
                 p.wait(60)
             except subprocess.TimeoutExpired:
                 pass
     finally:
-        for p in procs:
+        for p in [*procs, *([player] if player else [])]:
             p.terminate()
-        for p in procs:
+        for p in [*procs, *([player] if player else [])]:
             try:
                 p.wait(10)
             except subprocess.TimeoutExpired:
