@@ -23,7 +23,7 @@ from .walls import WALL_BLOCKS
 from .judge import ENCLOSE
 from .social import laid_as, refused
 from .siting import choose, left
-from .site import REACH, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
+from .site import REACH, off_land, _at, _bump, _land, _look_further, _pit, climb_out, flat, fresh, level_at, no_way, site, tried, way_out
 from .plan import BLOCKS as CELL_BLOCKS, Plan, drawn, of_pieces  # noqa: F401  (drawn: the grid's plan, for its callers)
 from .pursue import craft, toward
 from . import chars
@@ -183,7 +183,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
             if step is not None:
                 return step
             continue
-        stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social))
+        stand = plan.stand_for(cell, open_, is_laid, shut=lambda s: (hx + s[0], hy + s[1]) in no_way(social) or off_land(obs, hx + s[0], hy + s[1], land, s[2]))
         if stand is None:
             continue
         at = (hx + stand[0], hy + stand[1])
@@ -191,8 +191,8 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         if not run:
             continue                                         # (a roof waiting on its ring: the next piece)
         sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]        # (walk to where it is laid from first: one
-        here = (me["x"], me["y"]) == (sx, sy) and (not stand[2] or me.get("z") == sz)    # pick walks there and lays
-        go = {} if here else {"go": {"x": sx, "y": sy, **({"z": sz} if stand[2] else {})}}   # all in reach)
+        here = (me["x"], me["y"]) == (sx, sy) and me.get("z", sz) == sz      # pick walks there and lays
+        go = {} if here else {"go": {"x": sx, "y": sy, "z": sz}}   # all in reach; at that height: a hill over a cave has two floors on a tile)
         return "ring", {"pieces": run, **go}
     if underfoot is not None and (st := plan.stand_for(underfoot, open_, is_laid)) is not None:
         return "move_to", {"x": hx + st[0], "y": hy + st[1]}     # (all else done: a step off to see, and lay it)

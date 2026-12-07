@@ -60,6 +60,15 @@ def level_at(obs, X, Y) -> int:
     return LEVEL.get(_at(obs, "heights", X, Y), 0) if obs.get("heights") else 0
 
 
+def off_land(obs, X, Y, land, dz) -> bool:
+    """Is a stand on the land (dz 0) on a tile whose land is not the home's level: the plan's reach counts heights from
+    the home's land, so a stand on the slope at the path's end is another height than it says (the home on a hill: a dig
+    from a stand 5 layers under its cell, refused out_of_range 60 times, #297)."""
+    from .actions import LEVEL
+    h = LEVEL.get(_at(obs, "heights", X, Y)) if obs.get("heights") else None
+    return dz == 0 and h is not None and h != land
+
+
 def _built_over(plan) -> dict:
     """{(dx, dy): the lowest layer of the plan's own land laid over that tile (stone, earth: what the heights show)}."""
     from .structure import LAND_IN_CELL

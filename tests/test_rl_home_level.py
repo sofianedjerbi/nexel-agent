@@ -143,3 +143,38 @@ def test_a_pit_dug_on_its_first_stand_after_the_site_was_read_is_not_the_home_s_
     env.obs = look(sim, env.a)
     assert home_level(env.obs, env.social, plan) == 2
     assert env.social.home_at == ((hx + plan.ground[0][0], hy + plan.ground[0][1]), 2)
+
+
+def _ring(env, z=None):
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.build import next_step
+    for k in ("stone_block", "plank", "dirt", "wood", "stone", "wood_pickaxe"):
+        env.a.inventory[k] = 30
+    env.obs = look(env.sim, env.a)
+    if z is not None:
+        env.obs["self"]["z"] = z
+    return next_step(env.obs, env.social, ground_ch=GROUND_CH, tool_for=tool_for, dirs=STEP)
+
+
+def test_a_body_on_another_floor_of_the_stand_tile_walks_to_the_stand_at_its_height():
+    """A hill over a cave has two floors on a tile (#297, live 12-05: digs refused out_of_range from a stand 5 layers
+    under the cell): standing at the stand's x, y is not standing at the stand, and the walk names the height."""
+    env, plan = _site(6, 6)
+    stand = _ring(env)[1]["go"]
+    env.a.x, env.a.y = stand["x"], stand["y"]                 # (at the stand's x, y, on the floor 3 layers under it)
+    step = _ring(env, z=3)
+    assert step[0] == "ring" and step[1].get("go") == stand, step
+    assert "go" not in _ring(env, z=6)[1]
+
+
+def test_a_stand_on_land_that_is_not_the_homes_level_is_off_land():
+    """The plan counts heights from the home's land: a stand of it on a tile at another level (the path's end down the
+    slope) reaches nothing the plan thinks it does, and build does not use it (#297)."""
+    from nexel_agent.rl.site import off_land
+    env, plan = _site(6, 6)
+    hx, hy = env.social.home
+    env.sim.set_tile(hx + 2, hy + 7, ground="grass", block="none", level=1)
+    env.obs = look(env.sim, env.a)
+    assert off_land(env.obs, hx + 2, hy + 7, 6, 0)
+    assert not off_land(env.obs, hx + 2, hy + 6, 6, 0)
+    assert not off_land(env.obs, hx + 2, hy + 7, 6, -3)      # (a dug way's stand: its own height, not the land's)
