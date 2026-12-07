@@ -311,8 +311,9 @@ class SimEnv:
         self.step_sent = (tool, args)
         if tool == "place":                                 # (where its own piece went: the fill steps count only those)
             args = {**args, "_at": at}
-        if tool in ("step", "jump"):                        # (where it stood: the result comes after the move, social.achieved
-            args = {**args, "_stand": (self.a.x, self.a.y)}   # reads the tile it went onto from there, as live does)
+        if tool in ("step", "jump", "dig"):                 # (where it stood: the result comes after the move, social.achieved
+            args = {**args, "_stand": (self.a.x, self.a.y)}   # reads the tile it went onto from there, as live does; a climb's
+            #   dig is answered after its jump: the cell it was refused is the one beside where it stood, #312)
         self.running = (cmd, act)
         self.then = then
         self.pending.append((act, tool, args, target.kind if target else ""))

@@ -314,6 +314,10 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             if m[i] and me.get("over_head") and social is not None and at[0] is not None:     # (its dig up the game refused
                 from .site import let_go                                                      # TRIES times from here: no climb
                 m[i] = (at[0], at[1]) not in let_go(social, me)                                # starts with it - #257)
+            if m[i] and at[0] is not None:     # (its dig ahead at head height the game refused there REFUSED times, with the
+                fx, fy, fz = at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2      # tool it would take now: need_tool,
+                e = getattr(social, "refused", {}).get((fx, fy, fz), {})                     # tilling, 216 times on 20 cells, #312)
+                m[i] = not (refused(social, fx, fy, fz, 1, stand=at, items=("dig",)) and e.get("with") == tool_for(obs, None))
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
