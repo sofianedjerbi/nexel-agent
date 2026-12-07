@@ -647,6 +647,45 @@ def test_a_climb_under_a_block_the_game_refuses_to_dig_is_masked_from_that_stand
     assert ok()
 
 
+def test_a_climb_whose_dig_ahead_the_game_refused_there_goes_without_it_till_it_would_take_another_tool():
+    """#312: live, a climb's dig ahead at head height was refused need_tool ("tilling needs a hoe") 216 times on 20
+    cells, never recorded, while every one of those climbs still went up (the jump alone: in a cave the dig ahead is
+    sent blind). Each refusal is kept at the cell beside where it stood (the dig is answered after the climb's jump
+    has moved it); refused REFUSED times there, the climb is still offered and still climbs, without the dig ahead,
+    while it would take the same tool; with a pickaxe the dig ahead is sent again."""
+    from nexel_agent.rl.core import split
+    from nexel_agent.rl.encode import to_command
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory.pop("pickaxe", None)
+    x0, y0, z0 = a.x, a.y, sim.height(a)
+    for ty in (y0 - 1, y0 - 2):
+        sim.set_tile(x0, ty, block="none")
+        sim.world.set(x0, ty, level=z0 + 1)                            # (a step up, N)
+
+    def digs_ahead():                                                   # (back at the foot of the step: offered, and
+        a.x, a.y, a.z = x0, y0, z0                                      #  whether its calls dig ahead)
+        env.obs = look(sim, a)
+        env.obs["self"]["in_cave"] = True               # (its dig ahead sent, as live: the view read a cave there)
+        env.social.see(env.obs)
+        assert env.encoded()["mask"][idx("climb_N")], env.social.__dict__.get("refused")
+        cmd = to_command(idx("climb_N"), env.obs, "N", env.social, None)
+        return any(s[0] == "dig" and s[1].get("dir") == "N" for s in split(cmd))
+
+    for k in range(REFUSED + 2):
+        ahead = digs_ahead()
+        assert ahead == (k < REFUSED), (k, env.social.__dict__.get("refused"))
+        fails = env.ledger.counts["fails"]
+        env.step(idx("climb_N"))
+        assert env.ledger.counts["fails"] == fails + ahead and sim.height(a) == z0 + 1, (k, env.ledger.counts["fails"] - fails, sim.height(a))
+    kept = env.social.__dict__.get("refused", {})
+    assert set(kept) == {(x0, y0 - 1, z0 + 2)}, kept                     # (the cell ahead of where it stood)
+    a.inventory["pickaxe"] = 1                                          # (another tool it would take: sent again)
+    assert digs_ahead(), kept
+
+
 @pytest.mark.parametrize("phase,wakes_there,offered", [(.3, True, False), (.3, False, True), (.8, True, True), (.8, False, True)])
 def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
     """#260: live, by day, the body slept 1297 of 1506 decisions in the bed it already woke at; the game's sleep by
