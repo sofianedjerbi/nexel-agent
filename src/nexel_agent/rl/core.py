@@ -128,6 +128,53 @@ class SimEnv:
 
     def step(self, i: int):
         sim, a, L = self.sim, self.a, self.ledger
+        cmd, act, inv0, hp0, deaths0 = self._chosen(i)
+        act = self._played(cmd, act, hp0, deaths0)
+        r, made = 0.0, {}
+        self.last_ok = 0.0
+        self.obs = self.look()
+        self.social.see(self.obs)
+        made.update(self.social.got_now)                 # (given: not collected)
+        for k, n in self.taken.items():                  # (taken from a fallen person's pack: not collected either)
+            made[k] = made.get(k, 0) + n
+        self.taken = {}
+        near = min((math.dist((o.x, o.y), (a.x, a.y)) for o in sim.agents.values() if o is not a and o.online), default=99)
+        results, L.counts["own_now"] = [], 0
+        if sim.near_block(a, "workbench"):                  # (is fiber still in the pack when a bench is at hand? the game's station reach)
+            L.counts["bench_near"] = L.counts.get("bench_near", 0) + 1
+            L.counts["bench_fiber"] = L.counts.get("bench_fiber", 0) + (a.count("fiber") > 0)
+        r, results = self._answered(act, made, near, r)
+        died = a.deaths > deaths0
+        r += self.ach * L.gained(inv0, a.inventory if not died else {}, made)
+        lost = self._pain(hp0, died)
+        r -= HURT * lost
+        if self.goals:
+            r += self.goals.step(results, self.social.got_by, self.rival)
+        r += self._rival_ended(died)
+        r += self.ach * self.marks.update(L, lost > 0, died)
+        r += self.ach * self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)   # (rl/judge.py;
+        #   ach=0 not paid: a potential the critic cannot see (the home's grade, its pieces laid, out of view) is read as
+        #   pay for each piece laid, its payback spread on all else - r70: -6.9 an episode, its largest term)
+        if self.social.traded_back():
+            r += self.ach * L.unlock("traded")
+        self.last = i
+        truncated = sim.tick - self.t0 >= self.ep_ticks
+        info = {}
+        if died:
+            L.counts["deaths"] = L.counts.get("deaths", 0) + 1
+            if not self.death_ends:                 # (as live: the pack fell, it wakes at its spawn, and plays on)
+                L.close_fights(True)
+                self.pending, self.running, self.then = [], None, None
+        end = died and self.death_ends
+        if end or truncated:
+            L.close_fights(died)
+            info = self.summary(died)
+        return self.encoded(), r, bool(end), truncated and not end, info
+
+    def _chosen(self, i: int):
+        """step(), its start: the command the action is, sent (or the one under way going on). -> (cmd, its act,
+        the pack, hp and deaths before)."""
+        a, L = self.a, self.ledger
         cmd = to_command(i, self.obs, self.facing, self.social, self.goals.goal if self.goals else None)
         kind = ACTIONS[i][0]
         if kind == "attack":                                # (which attack it picks: back at its hitter, or a slot)
@@ -148,6 +195,12 @@ class SimEnv:
             first, *then = split(cmd)
             self.batch_refused = set()                 # (pieces of this pick the game refused: what rests on them waits)
             act = self.submit(cmd, *first, then=then)
+        return cmd, act, inv0, hp0, deaths0
+
+    def _played(self, cmd, act, hp0, deaths0):
+        """step(), the game played on till the next decision: what it was doing done, hurt, or someone in view. -> the
+        act last sent (a climb's next step)."""
+        sim, a, L = self.sim, self.a, self.ledger
         # (When the next decision comes, only: being hurt or someone coming into view never chooses what to do; the
         # policy does, and it may well go on with the same action.)
         seen = self.in_view()
@@ -183,19 +236,12 @@ class SimEnv:
                 break                                   # what it was doing is done (or, idle, 0.5 s went by)
             if t % 5 == 4 and not self.then and self.in_view() - seen:
                 break                                   # someone came into view
-        r, made = 0.0, {}
-        self.last_ok = 0.0
-        self.obs = self.look()
-        self.social.see(self.obs)
-        made.update(self.social.got_now)                 # (given: not collected)
-        for k, n in self.taken.items():                  # (taken from a fallen person's pack: not collected either)
-            made[k] = made.get(k, 0) + n
-        self.taken = {}
-        near = min((math.dist((o.x, o.y), (a.x, a.y)) for o in sim.agents.values() if o is not a and o.online), default=99)
-        results, L.counts["own_now"] = [], 0
-        if sim.near_block(a, "workbench"):                  # (is fiber still in the pack when a bench is at hand? the game's station reach)
-            L.counts["bench_near"] = L.counts.get("bench_near", 0) + 1
-            L.counts["bench_fiber"] = L.counts.get("bench_fiber", 0) + (a.count("fiber") > 0)
+        return act
+
+    def _answered(self, act, made, near, r):
+        """step(), what the game answered since: the ledger's pay, the social marks, what was made. -> (r, the results)."""
+        sim, a, L = self.sim, self.a, self.ledger
+        results = []
         for p in [p for p in self.pending if p[0].result is not None]:
             self.pending.remove(p)
             res = p[0].result
@@ -226,12 +272,14 @@ class SimEnv:
                     made[k] = made.get(k, 0) + n
             if p[0] is act:
                 self.last_ok = 1.0 if res.get("ok") else -1.0 if res.get("status") != "interrupted" else 0.0
-        died = a.deaths > deaths0
-        r += self.ach * L.gained(inv0, a.inventory if not died else {}, made)
+        return r, results
+
+    def _pain(self, hp0, died) -> float:
+        """step(), what was lost of its hp (all of it, dead), and from whom. -> the hp lost."""
+        sim, a, L = self.sim, self.a, self.ledger
         lost = hp0 if died else max(0.0, hp0 - a.hp)
         self.hurt = lost
         if lost > 0:
-            r -= HURT * lost
             L.counts["hits"] += 1
             self.just_hit = True
             foe = min((c for c in sim.creatures.values() if c.kind in HOSTILE and math.dist((c.x, c.y), (a.x, a.y)) <= 5),
@@ -240,8 +288,12 @@ class SimEnv:
                 L.foes[foe.id] = foe.kind
             elif self.rival and self.rival.on and math.dist((self.rival.a.x, self.rival.a.y), (a.x, a.y)) <= 4:
                 L.foes[self.rival.a.id] = "player"
-        if self.goals:
-            r += self.goals.step(results, self.social.got_by, self.rival)
+        return lost
+
+    def _rival_ended(self, died) -> float:
+        """step(), a visit of the rival's ended: its outcome kept and paid. -> the pay."""
+        a, L = self.a, self.ledger
+        r = 0.0
         if self.rival and self.rival.outcome:
             if self.rival.outcome == "won":
                 L.killed.add(self.rival.a.id)
@@ -249,25 +301,7 @@ class SimEnv:
             r += self.ach * L.unlock(OUTCOME[self.rival.outcome]) if not died and mine and OUTCOME[self.rival.outcome] else 0
             L.counts["visit_" + self.rival.outcome] = L.counts.get("visit_" + self.rival.outcome, 0) + 1
             self.rival.outcome = None
-        r += self.ach * self.marks.update(L, lost > 0, died)
-        r += self.ach * self.build_phi.step(self.ground(self.social.home), self.social.home, (a.x, a.y), results)   # (rl/judge.py;
-        #   ach=0 not paid: a potential the critic cannot see (the home's grade, its pieces laid, out of view) is read as
-        #   pay for each piece laid, its payback spread on all else - r70: -6.9 an episode, its largest term)
-        if self.social.traded_back():
-            r += self.ach * L.unlock("traded")
-        self.last = i
-        truncated = sim.tick - self.t0 >= self.ep_ticks
-        info = {}
-        if died:
-            L.counts["deaths"] = L.counts.get("deaths", 0) + 1
-            if not self.death_ends:                 # (as live: the pack fell, it wakes at its spawn, and plays on)
-                L.close_fights(True)
-                self.pending, self.running, self.then = [], None, None
-        end = died and self.death_ends
-        if end or truncated:
-            L.close_fights(died)
-            info = self.summary(died)
-        return self.encoded(), r, bool(end), truncated and not end, info
+        return r
 
     def submit(self, cmd, tool, args, then=None):
         target = self.sim.creatures.get(args.get("target")) if tool == "attack" else None      # (a creature: its kind, for defeat_*)
