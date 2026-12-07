@@ -252,11 +252,8 @@ def tool_for(obs, d=None) -> str | None:
 
 
 def _dug_in_vain(obs, d, social, w) -> bool:
-    """Did the game refuse a climb's dig ahead (the cell beside it at head height) there REFUSED times, with the tool it
-    would take now? In a cave the heights show the floor, not whether land or air is at head height in front, so the
-    dig ahead is sent blind: into air, without a pickaxe, the game reads it as tilling and refuses (need_tool), while
-    the jump alone climbs - 216 times on 20 cells, live, #312. Then the climb goes without it; with another tool, it
-    is sent again."""
+    """Was a climb's dig ahead (beside it at head height) refused there REFUSED times with the tool it would take now?
+    In a cave it is sent blind: into air, the game reads it as tilling (need_tool) while the jump alone climbs, #312."""
     me = obs["self"]
     if social is None or me.get("x") is None:
         return False
@@ -316,11 +313,12 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             ups = me.get(f"{kind}_up")    #  a stair, a ladder, a step with room, a notch cut - the heights show the top)
             if ups is None:               # (an older server: the heights' reading, #208)
                 ups = [d] if kind == "jump" and rel == 1 and not me.get("over_head") else []
-            m[i] = (rel <= 0 and ch not in SOLID_CH) or d in ups
+            m[i] = (rel <= 0 and ch not in SOLID_CH) or d in ups or (kind == "step" and d in (me.get("step_in") or ()) and ch not in SOLID_CH)
+            #   (step_in: in at its height, as the game lands it - an overhang's top shows, #331)
         elif kind == "dig_at":            # (on the level, the game reads it as tilling and refuses)
             m[i] = rel >= arg and not _under_built(obs, d, me.get("z", 0) + arg)
         elif kind == "climb":             # (a wall one layer or more over its feet; its dig at head height: refused under a block it put)
-            m[i] = rel >= 1 and ch not in SOLID_CH and not _under_built(obs, d, me.get("z", 0) + 2) and not (
+            m[i] = rel >= 1 and ch not in SOLID_CH and d not in (me.get("step_in") or ()) and not _under_built(obs, d, me.get("z", 0) + 2) and not (
                 at[0] is not None and getattr(social, "capped", lambda *c: False)(at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2))
             #   (what is seen, nexel-worlds#622, and what it laid itself: a wall of an earlier session was climbed 416 times)
             over = (at[0], at[1], me.get("z", 0) + 2)

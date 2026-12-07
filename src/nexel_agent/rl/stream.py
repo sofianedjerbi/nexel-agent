@@ -21,6 +21,7 @@ from nexel_worlds.sim.hearing import LAND
 from nexel_worlds.cells import col_floor, col_solid, col_top, runs_col
 from nexel_worlds.sim.bodies import reach_of
 from nexel_worlds.sim.entities import ActionError
+from nexel_worlds.tiles import DIRS
 
 from . import chars
 
@@ -213,7 +214,11 @@ class View:
         if self.land is None:
             return {}
         me = StreamLand.body(x, y, z)
-        return {"step_up": self.land.ways_up(me, False), "jump_up": self.land.ways_up(me, True), "sheltered": self.land.sheltered(x, y)}
+        h = self.land.height(me)                    # (step_in: where a step lands at or under its height, as the game lands
+        step_in = [d for d, (dx, dy) in DIRS.items()  # it - under an overhang the heights show the top, a wall three up: #331)
+                   if (land := self.land.lands(h, x, y, x + dx, y + dy, climbs=True, jump=False)) is not None and land <= h]
+        return {"step_up": self.land.ways_up(me, False), "jump_up": self.land.ways_up(me, True), "step_in": step_in,
+                "sheltered": self.land.sheltered(x, y)}
 
     def reached(self, x, y, z, xs, ys) -> tuple[list | None, list]:
         """Where each tile's block stands (world.stands: up where it stood over a tunnel dug under it, else the tile's
