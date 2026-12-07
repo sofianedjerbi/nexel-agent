@@ -95,3 +95,27 @@ def test_a_home_begun_is_one_build_from_done():
     assert v["checks"]["closed"] and v["checks"]["door"]
     env.step(BUILD)
     assert judge.verdict(w, home[0] + 1, home[1] + 1)["grade"] == 6
+
+
+def test_a_pit_by_a_home_begun_is_not_walked_to_fill_from_a_stand_with_no_way_to_it():
+    """#327 (live, 2026-12-07): its hut begun on a cave floor, a pit beside it, earth in the pack: the build walked to
+    the hut's stand to fill it, 'no_path' from its ledge, 599 times from one tile. The walk ordered TRIES times from
+    there is kept in no_way (rl/site.py walked_nowhere): the fill looks past a stand with no way to it, as every
+    other walk of the build does."""
+    from nexel_agent.rl.actions import to_command
+    from nexel_agent.rl.site import TRIES, no_way
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.folk = []
+    env.a.inventory.update({"stone_wall": 16, "stone_block": 4})
+    o = env.look()
+    to_command(BUILD, o, "N", env.social, None)
+    hx, hy = env.social.home
+    w = env.sim.world
+    env.sim.set_tile(hx + 2, hy, block="bed")                                     # (begun: kept and mended)
+    env.sim.set_tile(hx - 1, hy - 1, level=w.level(hx - 1, hy - 1) - 1)          # (a pit beside it)
+    o = env.look()
+    stand = (hx + 1, hy + 1)                                                      # (the hut's stand: where a fill is from)
+    assert to_command(BUILD, o, "N", env.social, None) == ("move_to", {"x": stand[0], "y": stand[1]})
+    steps = [to_command(BUILD, o, "N", env.social, None) for _ in range(TRIES)]   # (the game answered no_path each time)
+    assert stand in no_way(env.social) and steps[-1] != ("move_to", {"x": stand[0], "y": stand[1]}), steps
