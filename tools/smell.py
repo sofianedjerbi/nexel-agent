@@ -3,6 +3,7 @@
     uv run python tools/smell.py            # the counts, and where each one is
     uv run python tools/smell.py --write    # after lowering a count: store the new counts in tools/smell.json
                                             # (it refuses to raise one without --force)
+    uv run python tools/smell.py --check    # exit 1 when a count is over what tools/smell.json holds
 
 tests/test_smell.py fails when a count goes over what tools/smell.json holds, so a smell can only go down.
 What each count is, over the hand-written Python of src/:
@@ -108,9 +109,11 @@ def main():
         print(f"{k}: {len(v)}")
         for x in v:
             print(f"    {x}")
+    held, now = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}, {k: len(v) for k, v in where.items()}
+    up = [f"{k} {held[k]} -> {now[k]}" for k in now if k in held and now[k] > held[k]]
+    if "--check" in sys.argv and up:                    # (as tests/test_smell.py: a count over the held one fails)
+        sys.exit("smell.py --check: " + ", ".join(up) + " (over tools/smell.json)")
     if "--write" in sys.argv:
-        held, now = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}, {k: len(v) for k, v in where.items()}
-        up = [f"{k} {held[k]} -> {now[k]}" for k in now if k in held and now[k] > held[k]]
         if up and "--force" not in sys.argv:            # (a count goes down only: raising one is the owner's call)
             sys.exit("smell.py --write: would raise " + ", ".join(up) + " (lower it instead, or --force)")
         BASELINE.write_text(json.dumps(now, indent=2) + "\n")
