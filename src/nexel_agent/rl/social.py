@@ -108,6 +108,8 @@ class SocialMemory:
                     self.began.pop(who, None)                        # (a blow on them come back: a new incident, #298)
                     if self.last_hit[0] == who:                      # killed Mira 5 times, each time she respawned)
                         self.last_hit = (None, None, -10 ** 9)
+                case Death(name=who) if who == self.me:              # (it fell: back, every blow begins a new
+                    self.began.clear()                               #   incident - who began the last one is over)
                 case Drop(name=who) if who and who != self.me:
                     self.drops.setdefault(who, []).append((t, dict(ev.items)))
                 case Took(name=who) if who == self.me:               # (dropped by them, picked up: a gift, as a give)
