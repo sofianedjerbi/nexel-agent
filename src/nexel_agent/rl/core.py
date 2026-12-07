@@ -114,7 +114,7 @@ class SimEnv:
     def encoded(self):
         goal = self.goals.goal if self.goals else None
         return {**encode(self.obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(self.obs), goal,
-                         self.social.people_flags(self.obs, N_NEAR), self.ledger.done),
+                         self.social.people_flags(self.obs, N_NEAR), self.ledger.done, self.social.began_flags(self.obs, N_NEAR)),
                 "mask": self.mask(goal)}
 
     def mask(self, goal):

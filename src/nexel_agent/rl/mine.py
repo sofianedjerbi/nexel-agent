@@ -120,10 +120,14 @@ def mine(obs, item, social, dirs, pick_step=None, keep=(), blocked=()):
         for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]]):   # (begun by its home: off
             T = next(((me["x"] + k * dirs[w][0], me["y"] + k * dirs[w][1]) for k in range(1, WALK)  # the home's tiles first,
                       if (me["x"] + k * dirs[w][0], me["y"] + k * dirs[w][1]) not in keep           # its way first, the next
-                      and (me["x"] + (k + 1) * dirs[w][0], me["y"] + (k + 1) * dirs[w][1]) not in keep), None)   # if no
-            if T is not None and T not in blocked:          # way there: begun on them, its first digs were the site's, the
+                      and (me["x"] + (k + 1) * dirs[w][0], me["y"] + (k + 1) * dirs[w][1]) not in keep
+                      and (me["x"] + k * dirs[w][0], me["y"] + k * dirs[w][1]) not in blocked), None)   # if no
+            if T is not None:                               # way there: begun on them, its first digs were the site's, the
                 social.mine_dir = w                         # home was sited anew, the tunnel ran under the new one, #296)
                 return "move_to", {"x": T[0], "y": T[1]}
+        if (me["x"], me["y"]) in keep:                  # (on them, no way off them within a walk: no mine here, as an
+            return None                                 # ore with no way to it - the project tries the next, #309; off
+        #                                                 them, it begins where it stands, turned from them below)
     fx, fy = social.__dict__.setdefault("mine_from", (me["x"], me["y"]))
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     if abs(X - fx) + abs(Y - fy) > WALK - 4:            # (no further than a walk back from where it began - a tunnel
@@ -131,9 +135,10 @@ def mine(obs, item, social, dirs, pick_step=None, keep=(), blocked=()):
         #                                                 along its bounds into stone not laid bare: back, it ran its own tunnel)
         social.mine_turns = social.__dict__.get("mine_turns", 0) + 1
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
-    if (X, Y) in keep:                                  # (its way into the home's tiles, at any height: another)
-        d = social.mine_dir = next((w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])
-                                    if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep), d)
+    if (X, Y) in keep:                                  # (its way into the home's tiles, at any height: another, one it
+        off = [w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])   # can go first -
+               if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep]                       # _clear's, #309)
+        d = social.mine_dir = next((w for w in off if _clear(obs, me, dirs, w, social, True) == w), off[0] if off else d)
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     top = social.__dict__.setdefault("mine_top", h)    # (where it began digging: kept till it lets the mine go)
     deeper = DEEPER * (social.__dict__.get("mine_turns", 0) * (WALK // RUN) + (abs(me["x"] - fx) + abs(me["y"] - fy)) // RUN)   # (none found this far on: lower - seed 600's
@@ -183,6 +188,13 @@ def out(obs, social, dirs=None):
                   if _clear(obs, me, dirs, w, social) == w and rise(w)), d)       # the trees over it, 27 down - copper)
     d = next((w for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[d]], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]])    # (not a way a jump only
               if _clear(obs, me, dirs, w, social) == w and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), d)           # hopped on: no step there, 2019)
+    from .build import own                     # (nor up through the home's tiles: its tunnel runs beside them, #309)
+    keep = own(social)
+    if (me["x"] + dirs[d][0], me["y"] + dirs[d][1]) in keep:
+        off = [w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])
+               if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep]
+        d = next((w for w in off if _clear(obs, me, dirs, w, social) == w
+                  and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), off[0] if off else d)
     st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
