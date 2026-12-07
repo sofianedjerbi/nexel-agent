@@ -712,7 +712,8 @@ def test_a_climb_whose_jump_only_hops_there_is_not_offered_from_that_height():
     def offered():                                                      # (from where it stood, at its height)
         a.x, a.y, a.z = x0, y0, z0
         env.obs = look(sim, a)
-        env.social.see(env.obs)
+        env.obs["self"].pop("step_in", None)            # (the game's landing not sent, as before #331, which reads it
+        env.social.see(env.obs)                         #  first: the hops are what is left to tell)
         return bool(env.encoded()["mask"][idx("climb_N")])
 
     for k in range(REFUSED):
@@ -720,6 +721,34 @@ def test_a_climb_whose_jump_only_hops_there_is_not_offered_from_that_height():
         env.step(idx("climb_N"))
         assert (a.x, a.y) == (x0, y0), (k, a.x - x0, a.y - y0)          # (the game's answer: a hop, no move)
     assert not offered(), env.social.__dict__.get("refused")
+
+
+def test_under_an_overhang_the_step_in_is_offered_and_the_climb_is_not():
+    """#331: live (#330), the land north was level with the body's, under an overhang (its floor at the body's height,
+    air over it, land at z+3); outside a cave the heights show a column's top, read as a wall three up: the step was
+    masked, the climb offered (its jump only hops). The game's own landing (stream.climbs step_in, bodies.lands) says
+    a step there goes in at its height: the step is offered and walks, the climb is not offered."""
+    from nexel_worlds.cells import runs_col
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    x0, y0, z0 = a.x, a.y, sim.height(a)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            sim.set_tile(x0 + dx, y0 + dy, block="none")
+            sim.world.set(x0 + dx, y0 + dy, level=z0)
+    x, y = x0, y0 - 1                                                   # (north, as dev_col lays it: solid up to z0,
+    sim.raze(x, y)                                                      #  empty up to z0 + 2, solid up to z0 + 3)
+    sim.world.chunk(x >> 5, y >> 5).cols[(y & 31) * 32 + (x & 31)] = runs_col([z0, z0 + 2, z0 + 3])
+    sim.world.relay(x, y)
+    sim.set_tile(x, y, cause="dev", ores=True)
+    env.obs = look(sim, a)
+    env.social.see(env.obs)
+    mask = env.encoded()["mask"]
+    state = f"self {env.obs['self']}, heights {(env.obs.get('heights') or [])[9:12]}"
+    assert mask[idx("step_N")] and not mask[idx("climb_N")], state
+    env.step(idx("step_N"))
+    assert (a.x, a.y, sim.height(a)) == (x0, y0 - 1, z0), ((a.x, a.y, sim.height(a)), state)
 
 
 @pytest.mark.parametrize("phase,wakes_there,offered", [(.3, True, False), (.3, False, True), (.8, True, True), (.8, False, True)])
