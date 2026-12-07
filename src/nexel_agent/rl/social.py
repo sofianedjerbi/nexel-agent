@@ -213,15 +213,18 @@ class SocialMemory:
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         dug = (args["x"], args["y"], args["z"]) if {"x", "y", "z"} <= args.keys() else (          # (a dig by a direction at a
             (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], args["z"]) if stand and "z" in args and args.get("dir") in STEP else None)   # height: that cell)
-        if tool == "dig" and not ok and why and code == "cannot_dig" and dug:   # (a cell the game will not
+        if tool == "dig" and not ok and why and code in ("cannot_dig", "out_of_range") and dug and (stand or code == "cannot_dig"):   # (a cell the game will not
             k, rf = dug, self.__dict__.setdefault("refused", {})            # dig - an ore under the
             was = rf.get(k, {})                                             # water's bottom, seed 2003:
-            if was and was.get("item") != "dig":                            # 3390 digs) mine.py goes on to another
-                was["tries_by"] = {**tries_by(was), "dig": tries_by(was).get("dig", 0) + 1}   # (a place refused there: its
-            else:                                                           #  words, count and hold stay, the planner's; the
-                old = was                                                   #  dig's tries beside them - each bounded, #281)
-                rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": tries_by(old).get("dig", 0) + 1,
-                         "tries_by": {"dig": tries_by(old).get("dig", 0) + 1}, "why": str(why)[:80], "at": tick}
+            far = code == "out_of_range"                                    # 3390 digs) mine.py goes on to another
+            sb = {i: v for i, v in stand_by(was).items() if i != "dig"} | ({"dig": tuple(stand)} if far else {})   # (out of range is of
+            n = tries_by(was).get("dig", 0) * (not far or stand_by(was).get("dig", tuple(stand)) == tuple(stand)) + 1   # the stand it was dug
+            #   from, as a place's is, #281: a cell five layers over the stand was asked 450 times from it, #297)
+            if was and was.get("item") != "dig":                            # (a place refused there: its
+                was["tries_by"], was["stand_by"] = {**tries_by(was), "dig": n}, sb   # words, count and hold stay, the planner's; the
+            else:                                                           #  dig's tries beside them - each bounded, #281)
+                rf[k] = {"item": "dig", "with": args.get("with"), "n": was.get("n", 0) + 1, "tries": n,
+                         "tries_by": {"dig": n}, "why": str(why)[:80], "at": tick, **({"stand_by": sb} if sb else {})}
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
             if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
         if tool == "jump" and stand and args.get("dir") in STEP and code == "hopped":   # (a jump that only hopped: no step ahead - level

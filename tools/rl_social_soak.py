@@ -11,6 +11,7 @@ it had), said what, asked for what, hit Brute while Brute was on her. A test har
 import argparse
 import asyncio
 import json
+import signal
 import time
 
 from websockets.asyncio.client import connect
@@ -23,12 +24,26 @@ TALK = {1: "hey, i'm mira", 4: "want to team up?", 15: "how's it going?"}
 BRUTE = (9, 19, 25)
 
 
-async def agents(port):
-    async with connect(f"ws://127.0.0.1:{port}/spectate", max_size=2 ** 24) as spec:
-        await spec.send(json.dumps({"op": "agents", "id": 1}))
+class Spectator:
+    """One spectator socket for the whole soak, asked for the agents each time (a socket a second, opened and closed,
+    filled the server's log: #300)."""
+
+    def __init__(self, port):
+        self.url, self.spec, self.id = f"ws://127.0.0.1:{port}/spectate", None, 0
+
+    async def __aenter__(self):
+        self.spec = await connect(self.url, max_size=2 ** 24)
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.spec.close()
+
+    async def __call__(self) -> dict:
+        self.id += 1
+        await self.spec.send(json.dumps({"op": "agents", "id": self.id}))
         while True:
-            m = json.loads(await spec.recv())
-            if m.get("type") == "reply":
+            m = json.loads(await self.spec.recv())
+            if m.get("type") == "reply" and m.get("id", self.id) == self.id:
                 return {a["name"]: a for a in m["agents"]}
 
 
@@ -54,17 +69,29 @@ async def main():
     p.add_argument("--target", default="Rook")
     p.add_argument("--minutes", type=float, default=30)
     a = p.parse_args()
-    t0, log = time.monotonic(), {"asks": [], "lines": [], "its_asks": [], "brute": [], "refused_once": False,
-                                 "first_strikes": [], "blows_on_mira": 0, "mira_reactions": []}
+    log = {"asks": [], "lines": [], "its_asks": [], "brute": [], "refused_once": False,
+           "first_strikes": [], "blows_on_mira": 0, "mira_reactions": []}
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)   # (the scorecard's stop)
+    try:
+        await soak(a, log)
+    except asyncio.CancelledError:
+        log["stopped_early"] = True
+    finally:                                         # (stopped early, SIGTERM included: what it saw so far is told, #300)
+        print(json.dumps(log, indent=1), flush=True)
+
+
+async def soak(a, log):
+    t0 = time.monotonic()
     away_until, last_blow, mira_hit_it = 0.0, -1e9, -1e9
-    async with Client(f"ws://127.0.0.1:{a.port}/agent") as mira, Client(f"ws://127.0.0.1:{a.port}/agent") as brute:
+    async with Client(f"ws://127.0.0.1:{a.port}/agent") as mira, Client(f"ws://127.0.0.1:{a.port}/agent") as brute, \
+            Spectator(a.port) as agents:
         hello = await mira.hello("Mira", "qa-mira")
         solid = {t["name"]: bool(t.get("solid")) for t in (hello.get("rules") or {}).get("tiles", {}).values()}
         await brute.hello("Brute", "qa-brute")
         done = set()
         while time.monotonic() - t0 < a.minutes * 60:
             minute = int((time.monotonic() - t0) // 60)
-            everyone = await agents(a.port)
+            everyone = await agents()
             them = everyone.get(a.target)
             heard = []
             if them and time.monotonic() >= away_until:
@@ -116,20 +143,19 @@ async def main():
                 await mira.act("say", text=f"could you spare some {ASKS[minute]}?")
             if minute in BRUTE and ("brute", minute) not in done and them:
                 done.add(("brute", minute))
-                m = (await agents(a.port)).get("Mira", {})
+                m = (await agents()).get("Mira", {})
                 await put(brute, solid, m.get("x", 0) - 1, m.get("y", 0), m.get("z", 99))
-                b0 = (await agents(a.port)).get("Brute", {})
+                b0 = (await agents()).get("Brute", {})
                 mid = next((e["id"] for e in (await brute.observe())["entities"] if e.get("name") == "Mira"), None)
                 for _ in range(6):
                     await brute.act("attack", target=mid)
                     await asyncio.sleep(1.0)
                 await asyncio.sleep(6)
-                b = (await agents(a.port)).get("Brute", {})
+                b = (await agents()).get("Brute", {})
                 log["brute"].append({"t": minute, "brute_hp": [b0.get("hp"), b.get("hp")],
                                      "brute_killed": b.get("deaths", 0) > b0.get("deaths", 0)})
                 await put(brute, solid, m.get("x", 0) + 60, m.get("y", 0) + 60)
             await asyncio.sleep(1.0)
-    print(json.dumps(log, indent=1))
 
 
 if __name__ == "__main__":
