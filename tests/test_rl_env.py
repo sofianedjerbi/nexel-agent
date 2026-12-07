@@ -686,6 +686,42 @@ def test_a_climb_whose_dig_ahead_the_game_refused_there_goes_without_it_till_it_
     assert digs_ahead(), kept
 
 
+def test_a_climb_whose_jump_only_hops_there_is_not_offered_from_that_height():
+    """#330: live, 2680 climb_N (76% of a session) at two tiles, the body never moving: the land north was level with
+    its own, under an overhang (its floor at the body's height, air over it, land at z+3), and outside a cave the
+    heights show a column's top - read as a wall three up, the climb offered. Its dig ahead at head height is air (read
+    as tilling, refused); its jump the game answers ok, `hopped`, with no move. A jump there that only hopped REFUSED
+    times from this height (social.hopped, as the mine reads it): the climb is not offered."""
+    from nexel_worlds.cells import runs_col
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory["wood_pickaxe"] = 1
+    x0, y0, z0 = a.x, a.y, sim.height(a)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            sim.set_tile(x0 + dx, y0 + dy, block="none")
+            sim.world.set(x0 + dx, y0 + dy, level=z0)
+    x, y = x0, y0 - 1                                                   # (north, as dev_col lays it: solid up to z0,
+    sim.raze(x, y)                                                      #  empty up to z0 + 2, solid up to z0 + 3)
+    sim.world.chunk(x >> 5, y >> 5).cols[(y & 31) * 32 + (x & 31)] = runs_col([z0, z0 + 2, z0 + 3])
+    sim.world.relay(x, y)
+    sim.set_tile(x, y, cause="dev", ores=True)
+
+    def offered():                                                      # (from where it stood, at its height)
+        a.x, a.y, a.z = x0, y0, z0
+        env.obs = look(sim, a)
+        env.social.see(env.obs)
+        return bool(env.encoded()["mask"][idx("climb_N")])
+
+    for k in range(REFUSED):
+        assert offered(), (k, env.social.__dict__.get("refused"))
+        env.step(idx("climb_N"))
+        assert (a.x, a.y) == (x0, y0), (k, a.x - x0, a.y - y0)          # (the game's answer: a hop, no move)
+    assert not offered(), env.social.__dict__.get("refused")
+
+
 @pytest.mark.parametrize("phase,wakes_there,offered", [(.3, True, False), (.3, False, True), (.8, True, True), (.8, False, True)])
 def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
     """#260: live, by day, the body slept 1297 of 1506 decisions in the bed it already woke at; the game's sleep by
