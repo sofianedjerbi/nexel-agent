@@ -53,7 +53,10 @@ DONE_ID = {vocab.now(a): i for i, a in enumerate(vocab.KNOWN)}        # done alr
 ACTIONS_V4 = 200                     # the actions an r57 policy knew (their slots before the pack's second block)
 V4 = V3 + len(vocab.KNOWN) + (ACTIONS_V4 - ACTIONS_V3)
 ITEMS_V2 = vocab.ITEMS_V2            # the pack's items that came after ITEMS (rl/vocab.py): their own block, at V4
-VEC = V4 + len(ITEMS_V2) + (N_ACTIONS - ACTIONS_V4)
+ACTIONS_V5 = 240                     # the actions the r73 policy knew (models/rook.npz: their slots before the who-began block)
+V5 = V4 + len(ITEMS_V2) + (ACTIONS_V5 - ACTIONS_V4)
+BEGAN = N_NEAR                       # per nearest being: they struck the first blow of the incident on (rl/social.py, #298)
+VEC = V5 + BEGAN + (N_ACTIONS - ACTIONS_V5)
 
 _GRID_LUT = np.zeros(128, np.uint8)
 for _ch, _i in CHAR_ID.items():
@@ -66,7 +69,7 @@ for _ch, _v in LEVEL.items():
 
 
 def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 0.0, hurt: float = 0.0, social=(0, 0, 0),
-           goal=None, people=None, done=()) -> dict:
+           goal=None, people=None, done=(), began=None) -> dict:
     """grid: (21, 21) char ids; height: (21, 21) the land's height minus yours, in layers / 4, clipped to [-1, 1];
     vec: body, clock, last action and how it went, pack counts (log), the three nearest beings."""
     rows = obs["grid"]
@@ -100,13 +103,16 @@ def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 
     late = ACTIONS_V3 - ACTIONS_V2
     v[o + last_action if last_action < ACTIONS_V1 else o + SOCIAL_FLAGS + last_action if last_action < ACTIONS_V2
       else V3 - late + last_action - ACTIONS_V2 if last_action < ACTIONS_V3
-      else V3 + len(vocab.KNOWN) + last_action - ACTIONS_V3 if last_action < ACTIONS_V4 else VEC - N_ACTIONS + last_action] = 1
+      else V3 + len(vocab.KNOWN) + last_action - ACTIONS_V3 if last_action < ACTIONS_V4
+      else V4 + len(ITEMS_V2) + last_action - ACTIONS_V4 if last_action < ACTIONS_V5 else V5 + BEGAN + last_action - ACTIONS_V5] = 1
     for j, it in enumerate(ITEMS_V2):
         v[V4 + j] = math.log1p(inv.get(it, 0)) / 3
     v[o + ACTIONS_V1:o + ACTIONS_V1 + SOCIAL_FLAGS] = social
     if people is not None:
         v[V3 - late - PEOPLE:V3 - late] = people
     v[[V3 + DONE_ID[a] for a in done if a in DONE_ID]] = 1
+    if began is not None:                 # (after every slot an r73 policy reads: it sees none of it, npolicy.py)
+        v[V5:V5 + BEGAN] = began
     g = V3 - late - PEOPLE - GOAL
     if goal is not None and goal.kind != "free":
         v[g + GOAL_KINDS.index(goal.kind)] = 1
