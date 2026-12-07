@@ -66,7 +66,7 @@ def taken(obs, dx: int, dy: int, dz: int) -> bool:
     return any(t[:2] == [dx, dy] and (t[2] is None or t[2] == dz) for t in obs.get("beds_taken", ()))
 
 
-def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
+def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_, rise=lambda s: 0):
     """The next tool call to lie in its home's bed: walk to where the bed is reached from, then sleep; None when it
     has no bed laid, or wakes there already."""
     me = obs["self"]
@@ -75,10 +75,10 @@ def to_bed(obs, hx: int, hy: int, land: int, plan, is_laid, open_):
         if piece != "bed" or not is_laid(cell) or slept(obs, hx + dx, hy + dy, land + dz, land) \
                 or taken(obs, hx + dx - me["x"], hy + dy - me["y"], land + dz - me.get("z", 0)):   # (someone lies in it: bed_taken, #278)
             continue
-        stand = plan.stand_for(cell, open_, is_laid)
+        stand = plan.stand_for(cell, open_, is_laid, rise=rise)
         if stand is None:
             return None
-        sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2]
+        sx, sy, sz = hx + stand[0], hy + stand[1], land + stand[2] + rise(stand)
         if (me["x"], me["y"], me.get("z", 0)) != (sx, sy, sz):   # (at its height too: on the floor over the bed's
             return "move_to", {"x": sx, "y": sy, "z": sz}       # stand the game read that floor, not the bed - 7000 tries)
         return "sleep", {"x": hx + dx, "y": hy + dy}
