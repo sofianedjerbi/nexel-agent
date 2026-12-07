@@ -17,7 +17,6 @@ stay). Only numpy-free Python: it runs in the game's Python."""
 
 import math
 
-from nexel_worlds.sim.bodies import in_reach, reach_of
 from .chars import VIEW_R
 from .chars import WATER
 from nexel_worlds.ores import ORE_OF, TIERS
@@ -132,7 +131,7 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         if by_home and home and social.__dict__.get("mine_from") is None and abs(home[0] - me["x"]) + abs(home[1] - me["y"]) > NEAR_HOME:
             return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
             #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
-        return mine(obs, item, social, dirs, pick)
+        return mine(obs, item, social, dirs, pick, keep, blocked)
     if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
         if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
             return None

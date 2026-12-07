@@ -3,7 +3,6 @@ build verb's last step walks to the bed and lies in it (the game's sleep sets wh
 the game says it wakes there. (The showcase: Rook built a house with a bed and never lay in it; killed by a mossback,
 it woke at the world's spawn, far from home, its pack lost.)"""
 
-from nexel_worlds.sim.bodies import reach_of
 from nexel_worlds.sim.constants import LAYER
 from nexel_worlds.sim.entities import CREATURES
 from nexel_worlds.sim.sleeping import PROWL_R

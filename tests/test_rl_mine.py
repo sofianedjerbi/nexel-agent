@@ -525,3 +525,37 @@ def test_out_of_a_cave_it_fell_into_onto_lower_land_the_way_out_is_let_go_and_th
     me.update(in_cave=False, z=2)                                                  # (out on land lower than the spot)
     assert out(obs, s) is None
     assert s.__dict__.get("mine_from") is None and "mine_sky" not in s.__dict__
+
+
+@pytest.mark.parametrize("seed", [5, 306])
+def test_the_mine_by_the_home_never_digs_the_homes_own_tiles(seed):
+    """#296 (lit house from nothing, seeds 2010 and 2015): the mine for a build's coal began where the body stood by
+    its home, inside the home's tiles, and dug away from it, along them or down through them: the site dug before
+    anything was laid was given up and sited anew, the same tunnel then ran under the new one, and every roof was
+    refused over the pit. The mine begins outside the home's tiles and never digs one (the home's, as a gather's keep)."""
+    from nexel_agent.rl.build import own
+    env = SimEnv(ep_ticks=10 ** 7, roam=0, rivals=0)
+    env.reset(seed)
+    env.folk = []
+    env.goals = SimpleNamespace(goal=None, step=lambda *a: 0, draw=lambda *a, **k: None, counts={})
+    a, s = env.a, env.social
+    a.inventory.clear()
+    a.inventory.update({"pickaxe": 1})
+    s.home = (a.x, a.y)                                     # (it stands on its home's tile: by it, as the build walks it)
+    env.obs = look(env.sim, a)
+    tiles = own(s)
+    lv = {t: env.sim.world.level(*t) for t in tiles}
+    dug = []
+    for i in range(1500):
+        g = Goal("gather", "coal", None, env.obs.get("tick", 0), a.inventory.get("coal", 0))
+        g.look, g.by_home = True, True
+        env.goals.goal = g
+        if pursued(env.obs, g, env.social) is None or a.inventory.get("coal", 0):
+            break
+        env.step(PURSUE)
+        dug += [(i, t, lv[t], env.sim.world.level(*t)) for t in tiles if env.sim.world.level(*t) != lv[t]]
+        lv.update({t: env.sim.world.level(*t) for t in tiles})
+    under = sorted(k for k in getattr(s, "up_laid", ()) if k[3:] == ("dug",) and k[:2] in tiles)
+    assert not under, f"dug under the home's tiles: {under[:6]}"
+    assert not dug, f"the home's tiles dug (decision, tile, level before, after): {dug[:6]}; home {s.home}, mine from {s.__dict__.get('mine_from')}"
+    assert a.inventory.get("coal", 0), f"no coal in {i} decisions: at {a.x},{a.y},{a.z}, mine from {s.__dict__.get('mine_from')}"

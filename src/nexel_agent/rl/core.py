@@ -16,8 +16,7 @@ from . import facts, judge, starts
 from .stream import SimSight
 from .achieve import HOSTILE, Ledger
 from nexel_worlds.tiles import DIRS
-from .actions import RING_I
-from .encode import ACTIONS, N_ACTIONS, N_NEAR, PACK, VEC, encode, legal, to_command
+from .encode import ACTIONS, N_NEAR, PACK, encode, legal, to_command
 from .milestones import Milestones
 from .folk import Folk
 from .goals import Goals

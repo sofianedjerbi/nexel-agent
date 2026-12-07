@@ -7,7 +7,6 @@ from nexel_worlds.tiles import RECIPES
 
 from nexel_agent.rl import actions, encode, vocab
 from nexel_agent.rl.works import MAKES
-from nexel_agent.rl.stream import look
 
 
 def test_a_learned_craft_of_a_renamed_thing_crafts_it_under_its_new_name():

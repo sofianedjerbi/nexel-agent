@@ -15,7 +15,7 @@ from pathlib import Path
 
 from nexel_worlds.sim.constants import sec
 from nexel_worlds.tiles import FOOD
-from .facts import Attack, Give, Say, counted, dist, events, named, needs, people, short
+from .facts import Attack, Give, Say, dist, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
 from .notes import Notes

@@ -5,7 +5,6 @@ from nexel_agent.rl import judge
 from nexel_agent.rl.build import W, H
 from nexel_agent.rl.core import SimEnv
 from rl_kit import idx
-from nexel_agent.rl.stream import look
 
 BUILD = idx("build")
 
