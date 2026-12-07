@@ -192,20 +192,7 @@ class LiveBody:
         return await self.voice.line([], self.doing(ask), kind="start")
 
     async def play(self):
-        if self.a.model_url:
-            import httpx
-            from .mind import Mind
-            self.http = httpx.AsyncClient()
-            self.mind = Mind(self.a.name, self.a.persona, self.a.model_url, self.http,
-                             Path(self.a.memory or f"agents/{self.a.name}/memory.json"), self.now)
-            self.mind.where, self.mind.social, self.social.site = self.social.where, self.social, None   # (its memory; where to live: the planner's)
-            self.draft = architect.Drafting(architect.model(self.a.model_url), self.mind.path.with_name("plan.json"),
-                                  self.a.persona) if getattr(self.a, "architect", 1) else None
-            self.voice = self.mind.voice = Voice(self.a.name, self.a.persona, self.a.model_url, self.http,
-                                                 self.mind.path.with_name("latency.jsonl"), self.now)
-            self.voice.out = self.say
-            self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
-            self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
+        self._mind_up()
         t_end = time.monotonic() + self.a.minutes * 60 if self.a.minutes else math.inf
         from .stream import StreamGame
         async with StreamGame(self.a.game) as game:     # (its own view, from what a page is told: rl/stream.py, #236)
@@ -219,64 +206,8 @@ class LiveBody:
             self.listen(game, obs)                    # (later ones: each poll of wait)
             hp, deaths, task, running, t_report = obs["self"]["hp"], obs["self"]["deaths"], None, None, time.monotonic()
             while time.monotonic() < t_end:
-                me = self.me = obs["self"]
-                self.tick = obs["tick"]
-                self.social.see(obs)
-                results, self.results = self.results, []           # (what came back since the last look)
-                if self.mind:
-                    self.mind.see(obs)
-                    self.mind.track(obs, results, self.social.got_by)
-                    if self.mind.due():
-                        ask = self.social.ask_open(obs["tick"])
-                        self.mind.asks = (f"{self.social.asked_by} asked you for {ask}; you carry "
-                                          f"{me.get('inventory', {}).get(ask, 0)} {ask}") if ask else ""
-                        asyncio.create_task(self.mind.think(obs))
-                    if self.mind.to_say:                    # (its own line: through the one speaker, at its pace)
-                        line, self.mind.to_say = self.mind.to_say, None
-                        asyncio.create_task(self.mind.speak(self.voice, line))
-                self.hurt = max(0.0, hp - me["hp"]) if me["deaths"] == deaths else hp
-                for k, n in self.social.got_now.items():           # (given, not found)
-                    self.made[k] = self.made.get(k, 0) + n
-                if me["deaths"] > deaths:
-                    self.ledger = Ledger()                           # (a new life: nothing done yet)
-                    self.stats["deaths"] += me["deaths"] - deaths
-                    self.stats["lost"] += len(self.foes)
-                    self.foes.clear()
-                elif self.pack is not None:
-                    self.ledger.gained(self.pack, me.get("inventory", {}), self.made)
-                self.pack, self.made = dict(me.get("inventory", {})), {}
-                if self.hurt > 0:
-                    self.stats["hits"] += 1
-                    foe = next((b for b in obs.get("entities", []) if b.get("kind") in HOSTILE + ("agent",) and dist(b) <= 5), None)
-                    if foe:
-                        self.foes[foe["id"]] = foe["kind"]
-                hp, deaths = me["hp"], me["deaths"]
-                goal = self.mind.goal if self.mind else None
-                enc = encode(obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(obs), goal,
-                             self.social.people_flags(obs, N_NEAR), self.ledger.done)
-                mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
-                hitter = self.social.hitter(obs)
-                under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)
-                words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
-                held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
-                drawing = bool(self.draft and self.draft.drawing())    # (a drawing out: the hut waits for it, #270)
-                i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under,
-                                                               drawing))
-                if self.mind and not held:
-                    i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
-                    if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
-                        i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)
-                i = chose if OWN[chose] else i                      # (the body's own acts stand - a meal: live trial 10, food
-                kind = ACTIONS[i][0]                                 # at 1 of 20, 30 fruit carried, a project at the helm)
-                steered = bool(self.mind and self.mind.building and kind == "build")    # (the mind's build: rl/mind.py steer)
-                if self.hurt > 0:
-                    self.reactions[kind] = self.reactions.get(kind, 0) + 1
-                if kind in ("step", "jump", "dig", "dig_at", "climb") and ACTIONS[i][1]:
-                    self.facing = ACTIONS[i][1]
-                self.stats["decisions"] += 1
-                self.now.did(action_name(i))
-                if self.brain:
-                    self.brain.see(obs, self, enc, mask, i)
+                me, hp, deaths = self._looked(obs, hp, deaths)
+                i, goal, steered = self._chosen(obs)
                 cmd = to_command(i, obs, self.facing, self.social, goal)
                 t0, self.last_ok = time.monotonic(), 0.0        # (as in the env: how the actions that end in this wait went)
                 if cmd is not None and running and running[0] == cmd and not running[1].done():
@@ -293,24 +224,113 @@ class LiveBody:
                 under_way = running[1] if running and not running[1].done() else None
                 self.last = i
                 obs = await self.wait(game, under_way, me, t0)
-                if self.log:                 # (each decision: where, what, how hurt; a full report each minute)
-                    s = obs["self"]
-                    self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
-                                               "act": action_name(i), "hurt": self.hurt,
-                                               **({"steered": True} if steered else {}),
-                                               **({"refused": self.refused} if self.refused else {}),
-                                               **({"held": self.held} if self.held else {})}) + "\n")
-                    self.refused, self.held = [], []
-                    if time.monotonic() - t_report > 60:
-                        t_report = time.monotonic()
-                        self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")
-                    self.log.flush()
+                t_report = self._logged(obs, i, steered, t_report)
             if task is not None and not task.done():
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         if self.http:
             await self.http.aclose()
         return self.report(obs["self"], "")
+
+    def _mind_up(self):
+        """The mind, the architect and the voice, when a model answers (--model-url)."""
+        if self.a.model_url:
+            import httpx
+            from .mind import Mind
+            self.http = httpx.AsyncClient()
+            self.mind = Mind(self.a.name, self.a.persona, self.a.model_url, self.http,
+                             Path(self.a.memory or f"agents/{self.a.name}/memory.json"), self.now)
+            self.mind.where, self.mind.social, self.social.site = self.social.where, self.social, None   # (its memory; where to live: the planner's)
+            self.draft = architect.Drafting(architect.model(self.a.model_url), self.mind.path.with_name("plan.json"),
+                                  self.a.persona) if getattr(self.a, "architect", 1) else None
+            self.voice = self.mind.voice = Voice(self.a.name, self.a.persona, self.a.model_url, self.http,
+                                                 self.mind.path.with_name("latency.jsonl"), self.now)
+            self.voice.out = self.say
+            self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
+            self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
+
+    def _looked(self, obs, hp, deaths):
+        """What the last look tells: its memories, how hurt, what it gained, a new life. -> me, hp, deaths."""
+        me = self.me = obs["self"]
+        self.tick = obs["tick"]
+        self.social.see(obs)
+        results, self.results = self.results, []           # (what came back since the last look)
+        if self.mind:
+            self.mind.see(obs)
+            self.mind.track(obs, results, self.social.got_by)
+            if self.mind.due():
+                ask = self.social.ask_open(obs["tick"])
+                self.mind.asks = (f"{self.social.asked_by} asked you for {ask}; you carry "
+                                  f"{me.get('inventory', {}).get(ask, 0)} {ask}") if ask else ""
+                asyncio.create_task(self.mind.think(obs))
+            if self.mind.to_say:                    # (its own line: through the one speaker, at its pace)
+                line, self.mind.to_say = self.mind.to_say, None
+                asyncio.create_task(self.mind.speak(self.voice, line))
+        self.hurt = max(0.0, hp - me["hp"]) if me["deaths"] == deaths else hp
+        for k, n in self.social.got_now.items():           # (given, not found)
+            self.made[k] = self.made.get(k, 0) + n
+        if me["deaths"] > deaths:
+            self.ledger = Ledger()                           # (a new life: nothing done yet)
+            self.stats["deaths"] += me["deaths"] - deaths
+            self.stats["lost"] += len(self.foes)
+            self.foes.clear()
+        elif self.pack is not None:
+            self.ledger.gained(self.pack, me.get("inventory", {}), self.made)
+        self.pack, self.made = dict(me.get("inventory", {})), {}
+        if self.hurt > 0:
+            self.stats["hits"] += 1
+            foe = next((b for b in obs.get("entities", []) if b.get("kind") in HOSTILE + ("agent",) and dist(b) <= 5), None)
+            if foe:
+                self.foes[foe["id"]] = foe["kind"]
+        hp, deaths = me["hp"], me["deaths"]
+        return me, hp, deaths
+
+    def _chosen(self, obs):
+        """The action: the policy's, the mind's drive and its goal's skill, its own acts standing. -> i, goal,
+        steered."""
+        goal = self.mind.goal if self.mind else None
+        enc = encode(obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(obs), goal,
+                     self.social.people_flags(obs, N_NEAR), self.ledger.done)
+        mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
+        hitter = self.social.hitter(obs)
+        under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)
+        words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
+        held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
+        drawing = bool(self.draft and self.draft.drawing())    # (a drawing out: the hut waits for it, #270)
+        i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under,
+                                                       drawing))
+        if self.mind and not held:
+            i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
+            if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
+                i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)
+        i = chose if OWN[chose] else i                      # (the body's own acts stand - a meal: live trial 10, food
+        kind = ACTIONS[i][0]                                 # at 1 of 20, 30 fruit carried, a project at the helm)
+        steered = bool(self.mind and self.mind.building and kind == "build")    # (the mind's build: rl/mind.py steer)
+        if self.hurt > 0:
+            self.reactions[kind] = self.reactions.get(kind, 0) + 1
+        if kind in ("step", "jump", "dig", "dig_at", "climb") and ACTIONS[i][1]:
+            self.facing = ACTIONS[i][1]
+        self.stats["decisions"] += 1
+        self.now.did(action_name(i))
+        if self.brain:
+            self.brain.see(obs, self, enc, mask, i)
+        return i, goal, steered
+
+    def _logged(self, obs, i, steered, t_report):
+        """Its decision in the log, a report each minute. -> when the last report was."""
+        if self.log:                 # (each decision: where, what, how hurt; a full report each minute)
+            s = obs["self"]
+            self.log.write(json.dumps({"t": round(time.time(), 2), "pos": [s["x"], s["y"]], "hp": s["hp"],
+                                       "act": action_name(i), "hurt": self.hurt,
+                                       **({"steered": True} if steered else {}),
+                                       **({"refused": self.refused} if self.refused else {}),
+                                       **({"held": self.held} if self.held else {})}) + "\n")
+            self.refused, self.held = [], []
+            if time.monotonic() - t_report > 60:
+                t_report = time.monotonic()
+                self.log.write(json.dumps(self.report(s, action_name(i))) + "\n")
+            self.log.flush()
+        return t_report
 
     def report(self, me, last):
         s = dict(self.stats)
