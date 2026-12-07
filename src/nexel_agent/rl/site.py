@@ -116,14 +116,17 @@ def footprint_first(plan) -> list:
     return inside + [t for t in dict.fromkeys((*plan.ground, *sorted(plan.clear))) if t not in inside]
 
 
-def _pit(obs, X, Y, plan=None, base=None):
-    """A tile in reach of a stand that is lower than the spot, on or beside it: ((x, y), the stand), or None."""
+def _pit(obs, X, Y, plan=None, base=None, skip=lambda t: False):
+    """A tile in reach of a stand that is lower than the spot, on or beside it: ((x, y), the stand), or None. Not one
+    with something over it (the view's roofs: a cave under the land, or a roof - the game puts earth on open ground
+    only, storeys.raise_land: 1884 decisions of `place dirt` refused bad_target over a cave, #326), nor one `skip`
+    says the game refused enough."""
     plan = plan or _hut()
     sx, sy = plan.ground[0]
     lv = _land(obs, X, Y, plan, sx, sy, base)
     for dx, dy in sorted(plan.clear | plan.rim, key=lambda q: (q[0], q[1])):
         h = _land(obs, X, Y, plan, dx, dy, base)
-        if (dx, dy) in plan.dug_tiles:
+        if (dx, dy) in plan.dug_tiles or _at(obs, "roofs", X + dx, Y + dy) == "1" or skip((X + dx, Y + dy)):
             continue
         s = next((s for s in plan.ground if max(abs(s[0] - dx), abs(s[1] - dy)) <= REACH), None)
         if h is not None and lv is not None and h < lv and s is not None:

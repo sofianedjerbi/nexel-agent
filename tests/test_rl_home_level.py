@@ -229,3 +229,49 @@ def test_the_pieces_laid_from_one_slope_stand_are_each_in_the_games_reach():
     run = _run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6, rise=rise, inside=inside)
     assert [p[:2] for p in run] == [(hx + 3, hy)], run
     assert len(_run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6)) == 2    # (counted at the home's level)
+
+
+def _pit_site():
+    """A plan with a stand and a ground tile of its clear or rim lowered by one layer, in the stand's reach: a pit."""
+    from nexel_agent.rl.plan import of_pieces
+    from nexel_agent.rl.site import _pit
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    plan = of_pieces([(1, 0, "plank")], stands=[(3, 2)], spare=[])
+    hx, hy = a.x - 3, a.y - 2
+    for dx in range(-3, 8):
+        for dy in range(-3, 10):
+            sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=6)
+    t = (2, 2)
+    sim.set_tile(hx + t[0], hy + t[1], ground="grass", block="none", level=5)
+    return env, plan, hx, hy, (hx + t[0], hy + t[1]), _pit
+
+
+def test_a_pit_over_a_cave_is_not_filled_with_earth_the_game_puts_earth_on_open_ground_only():
+    """#326, live 12-07: `place dirt` at a tile over a cave, refused bad_target (raise_land: not open ground), asked 1829
+    times. The view's roofs mark the tile; it is no pit to fill."""
+    env, plan, hx, hy, tile, _pit = _pit_site()
+    obs = look(env.sim, env.a)
+    assert _pit(obs, hx, hy, plan, 6) is not None and _pit(obs, hx, hy, plan, 6)[0] == tile
+    me = obs["self"]
+    from nexel_agent.rl.site import VIEW_R
+    gx, gy = tile[0] - me["x"] + VIEW_R, tile[1] - me["y"] + VIEW_R
+    rows = [list("0" * (2 * VIEW_R + 1)) for _ in range(2 * VIEW_R + 1)]
+    rows[gy][gx] = "1"
+    obs = {**obs, "roofs": ["".join(r) for r in rows]}
+    assert _pit(obs, hx, hy, plan, 6) is None, _pit(obs, hx, hy, plan, 6)
+
+
+def test_a_pit_tile_the_game_refused_earth_on_is_filled_no_more():
+    """#326: the refusal the game gave (social.refused, REFUSED tries) holds: the build goes on with what still goes."""
+    from nexel_agent.rl.social import REFUSED, refused
+    env, plan, hx, hy, tile, _pit = _pit_site()
+    obs = look(env.sim, env.a)
+    social = env.social
+    skip = lambda t: refused(social, t[0], t[1], None, 0)         # noqa: E731
+    assert _pit(obs, hx, hy, plan, 6, skip) is not None
+    for _ in range(REFUSED):
+        social.achieved("place", {"item": "dirt", "x": tile[0], "y": tile[1]}, False, 1, 99, why="earth goes on open ground", code="bad_target")
+    assert refused(social, tile[0], tile[1], None, 0)
+    assert _pit(obs, hx, hy, plan, 6, skip) is None
