@@ -15,7 +15,7 @@ def split(cmd) -> list:
         go = [("move_to", args["go"])] if args.get("go") else []
         stand = {"_stand": (args["go"]["x"], args["go"]["y"])} if args.get("go") else {}   # (where it plans to lay them from:
         #   a walk that stops short does not make the stand the refusal is kept by, #218)
-        return go + [("dig", {"dir": p[4], "z": p[3], "x": p[0], "y": p[1], **({"with": p[5]} if p[5] else {})})
+        return go + [("dig", {"dir": p[4], "z": p[3], "x": p[0], "y": p[1], **stand, **({"with": p[5]} if p[5] else {})})
                      if p[2] == "dig" else ("dig", {"x": p[0], "y": p[1], "with": p[3]}) if p[2] == "till" else ("place", {"x": p[0], "y": p[1], "item": p[2], **stand, **({"z": p[3]} if len(p) > 3 and p[3] is not None else {}), **(p[4] if len(p) > 4 else {})})
                      for p in args["pieces"]] or [("noop", {})]
     return [cmd]
