@@ -614,3 +614,50 @@ def test_out_of_the_mine_its_climb_cuts_no_step_through_the_homes_tiles():
     d = got[1].get("dir")
     to = (got[1].get("x", a.x + STEP.get(d, (0, 0))[0]), got[1].get("y", a.y + STEP.get(d, (0, 0))[1]))
     assert d != "up" and to not in own(s), (got, s.home)
+
+
+def test_out_of_the_mine_shut_in_under_its_home_digs_none_of_it():
+    """#318 (1): its walk back past a walk, every way from where it stands one of the home's tiles: out() kept its way
+    and cut its step into the home. Now none is dug: the planner's other ways out keep the home's pieces."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.build import own
+    from nexel_agent.rl.mine import out
+    env, a, s = _by_home()
+    s.home = (a.x, a.y)                                             # (it stands in its home's middle: every way a home tile)
+    s.mine_from, s.mine_top, s.mine_up = (a.x + 200, a.y), a.z + 5, "N"
+    assert all((a.x + dx, a.y + dy) in own(s) for dx, dy in STEP.values()), sorted(own(s))
+    got = out(env.obs, s, STEP)
+    assert got is None, (got, s.home)
+
+
+def test_out_of_the_mine_on_a_home_tile_digs_no_way_up_through_it():
+    """#318 (1): on one of the home's tiles (after a fall), a block over its head, out() dug up from where it stood:
+    through the home. Now it goes off them first, on the level, onto the tile its way goes to."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.build import own
+    from nexel_agent.rl.mine import out
+    env, a, s = _by_home()
+    s.home = (a.x, a.y - 3)                                         # (it stands on its home's south edge)
+    s.mine_from, s.mine_top, s.mine_up = (a.x + 200, a.y), a.z + 5, "N"
+    env.obs["self"]["over_head"] = True
+    assert (a.x, a.y) in own(s), sorted(own(s))
+    got = out(env.obs, s, STEP)
+    d = got[1].get("dir")
+    to = (got[1].get("x", a.x + STEP.get(d, (0, 0))[0]), got[1].get("y", a.y + STEP.get(d, (0, 0))[1]))
+    assert d != "up" and to not in own(s), (got, s.home)
+
+
+def test_a_turn_from_the_homes_tiles_goes_no_further_than_a_walk_back():
+    """#318 (2): its way into a home tile, the turn took another way, not checked against the walk back from where
+    the mine began (WALK - 4): the tunnel could run past it. Now every way past it or on the home's tiles: no mine here."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.mine import WALK, mine
+    env, a, s = _by_home()
+    s.mine_from, s.mine_top, s.mine_dir = (a.x + WALK - 4, a.y), a.z, "E"   # (east: within the bound, the home's; north,
+    keep = {(a.x + 1, a.y)}                                                 # south, west: one past it)
+    got = mine(env.obs, "coal", s, STEP, None, keep)
+    fx, fy = s.mine_from
+    if got is not None:
+        d = got[1]["dir"]
+        to = (got[1].get("x", a.x + STEP[d][0]), got[1].get("y", a.y + STEP[d][1]))
+        assert to not in keep and abs(to[0] - fx) + abs(to[1] - fy) <= WALK - 4, (got, s.mine_from)
