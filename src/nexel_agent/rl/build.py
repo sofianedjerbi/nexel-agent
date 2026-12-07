@@ -124,7 +124,9 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
         earth = next((k for k in EARTH if inv.get(k)), None)
         if not any(is_laid(c) for c in plan.cells):          # (nothing laid on it yet: another spot - the planner's call;
             return left(social, "dug", lambda: again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan))
-        if pit is not None and earth:                        # (a home begun is kept and mended: the pit filled, as a
+        if pit is not None and earth and (hx + pit[1][0], hy + pit[1][1]) not in no_way(social):   # (a stand with no way
+            #   to it looked past, as every walk of the build: 599 walks to the hut's stand from a ledge, live - #327)
+            #                                                  (a home begun is kept and mended: the pit filled, as a
             (px, py), (sx, sy) = pit                         # player fills one, from where it stands, with earth from
             if (me["x"], me["y"]) != (hx + sx, hy + sy):     # the pack; without earth it goes on with what still goes
                 return "move_to", {"x": hx + sx, "y": hy + sy}       # down - r63 left a closed room for a pit 4 tiles off)
