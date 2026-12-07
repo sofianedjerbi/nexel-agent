@@ -121,7 +121,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
         up = me["over_head"] if me.get("over_head") is not None else bool(me.get("in_cave"))   # (the game says it,
-        shut = {"up": up, "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}   # nexel-worlds#629)
+        shut = {"up": up, "ahead": bool(me.get("in_cave") or _front(obs, d)[1] >= 2) and not _dug_in_vain(obs, d, social, w)} \
+            if kind == "climb" else {}                                                                    # nexel-worlds#629)
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
                                                        **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
@@ -248,6 +249,21 @@ def tool_for(obs, d=None) -> str | None:
     block table: an axe for wood, a pickaxe for stone); the land itself (dug down, or in front at a height), a pickaxe."""
     want = _TOOL_OF.get(_front(obs, d)[0]) if d else "pickaxe"
     return want if want and obs["self"].get("inventory", {}).get(want) else None
+
+
+def _dug_in_vain(obs, d, social, w) -> bool:
+    """Did the game refuse a climb's dig ahead (the cell beside it at head height) there REFUSED times, with the tool it
+    would take now? In a cave the heights show the floor, not whether land or air is at head height in front, so the
+    dig ahead is sent blind: into air, without a pickaxe, the game reads it as tilling and refuses (need_tool), while
+    the jump alone climbs - 216 times on 20 cells, live, #312. Then the climb goes without it; with another tool, it
+    is sent again."""
+    me = obs["self"]
+    if social is None or me.get("x") is None:
+        return False
+    from .social import refused
+    fx, fy, fz = me["x"] + STEP[d][0], me["y"] + STEP[d][1], int(me.get("z", 0)) + 2
+    e = getattr(social, "refused", {}).get((fx, fy, fz), {})
+    return refused(social, fx, fy, fz, 1, stand=(me["x"], me["y"]), items=("dig",)) and e.get("with") == w
 
 
 def _under_built(obs, d, h) -> bool:

@@ -120,7 +120,7 @@ def next_step(obs, social, *, ground_ch, tool_for, dirs):
     lv = home_level(obs, social, plan)
     fresh(social, {(hx + dx, hy + dy, lv + dz) for dx, dy, dz, p in plan.cells if is_laid((dx, dy, dz, p))})
     if not flat(obs, hx, hy, plan, kept_level(social, plan)):                          # (dug into since: the game refuses a wall by a pit)
-        pit = _pit(obs, hx, hy, plan, kept_level(social, plan))
+        pit = _pit(obs, hx, hy, plan, kept_level(social, plan), lambda t: refused(social, t[0], t[1], None, 0))   # (earth the game refused: social.refused)
         earth = next((k for k in EARTH if inv.get(k)), None)
         if not any(is_laid(c) for c in plan.cells):          # (nothing laid on it yet: another spot - the planner's call;
             return left(social, "dug", lambda: again() if site(obs, ground_ch, plan) else _look_further(obs, social, plan))
