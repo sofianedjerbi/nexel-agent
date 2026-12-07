@@ -143,3 +143,89 @@ def test_a_pit_dug_on_its_first_stand_after_the_site_was_read_is_not_the_home_s_
     env.obs = look(sim, env.a)
     assert home_level(env.obs, env.social, plan) == 2
     assert env.social.home_at == ((hx + plan.ground[0][0], hy + plan.ground[0][1]), 2)
+
+
+def _ring(env, z=None):
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.build import next_step
+    for k in ("stone_block", "plank", "dirt", "wood", "stone", "wood_pickaxe"):
+        env.a.inventory[k] = 30
+    env.obs = look(env.sim, env.a)
+    if z is not None:
+        env.obs["self"]["z"] = z
+    return next_step(env.obs, env.social, ground_ch=GROUND_CH, tool_for=tool_for, dirs=STEP)
+
+
+def test_a_body_on_another_floor_of_the_stand_tile_walks_to_the_stand_at_its_height():
+    """Standing at the stand's x, y is not standing at the stand (#297, live 12-05: digs refused out_of_range from a
+    stand 5 layers under the cell, a body on a slope): the walk names the height, and the body is there only at it."""
+    env, plan = _site(6, 6)
+    stand = _ring(env)[1]["go"]
+    env.a.x, env.a.y = stand["x"], stand["y"]                 # (at the stand's x, y, on the floor 3 layers under it)
+    step = _ring(env, z=3)
+    assert step[0] == "ring" and step[1].get("go") == stand, step
+    assert "go" not in _ring(env, z=6)[1]
+
+
+def _slope_site():
+    """One piece at (1, 0); its stand on the land at (3, 2); a spare tile nearer it, (1, -2), 6 layers down a slope."""
+    from nexel_agent.rl.plan import of_pieces
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    plan = of_pieces([(1, 0, "plank")], stands=[(3, 2)], spare=[(1, -2)])
+    hx, hy = a.x - 3, a.y - 2                                  # (the body is on the stand)
+    for dx in range(-3, 8):
+        for dy in range(-3, 10):
+            sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=6)
+    sim.set_tile(hx + 1, hy - 2, ground="grass", block="none", level=0)
+    a.z = 6
+    env.social.home, env.social.plan = (hx, hy), plan
+    env.obs = look(sim, a)
+    return env, (hx + 1, hy - 2)
+
+
+def test_build_lays_only_from_a_stand_the_game_says_reaches_it_on_a_slope():
+    """The nearer stand is on a slope 6 layers under the home's land (live 12-05, #297: body at level 6 at (-124,-9), dig
+    z=11): the plan counted it at the home's level and walked there; the piece was out of reach, refused out_of_range."""
+    from nexel_worlds.sim.bodies import in_reach
+    env, slope = _slope_site()
+    step = _ring(env)
+    go = step[1].get("go") or {"x": env.a.x, "y": env.a.y}
+    real = env.sim.world.level(go["x"], go["y"])
+    assert step[0] == "ring" and step[1]["pieces"] == [(env.social.home[0] + 1, env.social.home[1], "plank")], step
+    assert go.get("z", real) == real, step
+    assert in_reach(env.social.home[0] + 1 - go["x"], env.social.home[1] - go["y"], 6 - real, 3), (step, real)
+
+
+def test_a_dig_is_from_the_tile_beside_it_from_the_feet_to_the_head_on_a_slope():
+    from nexel_agent.rl.plan import Plan
+    plan = Plan([(1, 0, -1, "dig")], [(0, 0, 0)], [])
+    cell = (1, 0, 4, "dig")                                 # (a cell inside the land, 4 over the home's land)
+    assert plan.reaches((0, 0, 0), cell, rise=3, inside=True)     # (stand 3 up: its feet to its head, 3..5)
+    assert not plan.reaches((0, 0, 0), cell, rise=0, inside=True)  # (rise 0: in reach as the crow flies, not dug from there)
+    assert plan.reaches((0, 0, 0), cell, rise=0)                  # (not inside - the land's own top: in reach)
+
+
+def test_the_pieces_laid_from_one_slope_stand_are_each_in_the_games_reach():
+    """The stand's rise counts for every piece of its pick, not only for the one that chose it (#297): from a stand 4
+    layers down, the piece 2 tiles off is in reach, the one 3 tiles off is not (as it is at the home's level)."""
+    from nexel_agent.rl.actions import GROUND_CH
+    from nexel_agent.rl.build import _run
+    from nexel_agent.rl.plan import of_pieces
+    from nexel_agent.rl.site import cell_inside, stand_rise
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    plan = of_pieces([(3, 0, "plank"), (3, -1, "plank")], stands=[(3, 2)], spare=[])
+    hx, hy = a.x - 3, a.y - 2
+    for dx in range(-3, 8):
+        for dy in range(-3, 10):
+            sim.set_tile(hx + dx, hy + dy, ground="grass", block="none", level=6)
+    sim.set_tile(hx + 3, hy + 2, ground="grass", block="none", level=2)
+    obs = look(sim, a)
+    rise, inside = stand_rise(obs, hx, hy, plan, 6, 6), cell_inside(obs, hx, hy, plan, 6, 6)
+    assert rise((3, 2, 0)) == -4
+    run = _run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6, rise=rise, inside=inside)
+    assert [p[:2] for p in run] == [(hx + 3, hy)], run
+    assert len(_run(obs, hx, hy, GROUND_CH, {"plank": 9}, plan, (3, 2, 0), lambda c: False, 6)) == 2    # (counted at the home's level)

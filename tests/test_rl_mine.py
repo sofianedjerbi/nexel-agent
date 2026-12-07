@@ -559,3 +559,58 @@ def test_the_mine_by_the_home_never_digs_the_homes_own_tiles(seed):
     assert not under, f"dug under the home's tiles: {under[:6]}"
     assert not dug, f"the home's tiles dug (decision, tile, level before, after): {dug[:6]}; home {s.home}, mine from {s.__dict__.get('mine_from')}"
     assert a.inventory.get("coal", 0), f"no coal in {i} decisions: at {a.x},{a.y},{a.z}, mine from {s.__dict__.get('mine_from')}"
+
+
+def _by_home(seed=5):
+    env = SimEnv(ep_ticks=10 ** 7, roam=0, rivals=0)
+    env.reset(seed)
+    env.folk = []
+    a, s = env.a, env.social
+    a.inventory.clear()
+    a.inventory.update({"pickaxe": 1})
+    env.obs = look(env.sim, a)
+    return env, a, s
+
+
+def test_with_no_way_off_the_homes_tiles_no_mine_is_begun_on_them():
+    """#309 (1): the mine by the home walks off its tiles first (#296); with no way off them in a walk, it began on
+    them anyway, its first digs the site's. Now none is begun there: no step, as an ore with no way to it."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.mine import mine
+    env, a, s = _by_home()
+    keep = {(a.x + dx, a.y + dy) for dx in range(-70, 71) for dy in range(-70, 71)}     # (all of it the home's)
+    got = mine(env.obs, "coal", s, STEP, None, keep)
+    assert got is None and s.__dict__.get("mine_from") is None, got
+
+
+def test_a_turn_from_the_homes_tiles_is_a_way_it_can_go():
+    """#309 (3): its way into a home tile, the turn took the first way not on them, a tile the game said is blocked
+    too (a tree): turned back to it next, it stalled. Now the first way off them it can go."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.mine import CLOCKWISE, mine
+    from nexel_agent.rl.social import REFUSED
+    env, a, s = _by_home()
+    s.mine_from, s.mine_top, s.mine_dir = (a.x, a.y), a.z, "E"
+    keep = {(a.x + 1, a.y)}                                                    # (east: the home's)
+    sx, sy = a.x + STEP[CLOCKWISE["E"]][0], a.y + STEP[CLOCKWISE["E"]][1]     # (south, the first turn: a tree)
+    s.refused = {(sx, sy, "blocked"): {"tries": REFUSED, "z": a.z}}
+    from nexel_agent.rl.mine import _clear
+    assert any(_clear(env.obs, env.obs["self"], STEP, w, s, True) == w for w in ("N", "W")), "seed 5: north or west is to be clear"
+    got = mine(env.obs, "coal", s, STEP, None, keep)
+    to = (got[1].get("x", a.x + STEP[got[1]["dir"]][0]), got[1].get("y", a.y + STEP[got[1]["dir"]][1]))
+    assert to not in keep and to != (sx, sy), (got, s.mine_dir)
+
+
+def test_out_of_the_mine_its_climb_cuts_no_step_through_the_homes_tiles():
+    """#309 (2): its walk back to where it began shut, out() cuts steps up through the stone; its tunnel now runs
+    beside the home's tiles (#296), and the step it cut could be one of them. Not now."""
+    from nexel_agent.rl.actions import STEP
+    from nexel_agent.rl.build import own
+    from nexel_agent.rl.mine import out
+    env, a, s = _by_home()
+    s.home = (a.x, a.y - 3)                                         # (it stands on its home's south edge: N, E, W are home tiles)
+    s.mine_from, s.mine_top, s.mine_up = (a.x + 200, a.y), a.z + 5, "N"   # (where it began: past a walk; up: north)
+    got = out(env.obs, s, STEP)
+    d = got[1].get("dir")
+    to = (got[1].get("x", a.x + STEP.get(d, (0, 0))[0]), got[1].get("y", a.y + STEP.get(d, (0, 0))[1]))
+    assert d != "up" and to not in own(s), (got, s.home)
