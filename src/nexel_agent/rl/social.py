@@ -94,16 +94,18 @@ class SocialMemory:
                     if not self.words_tell and (it := next(iter(named(ev.text, self.items)), None)):
                         self.asked, self.asked_by, self.asked_at = it, who, t     # (the sim's neighbours: their lines are asks)
                 case Attack(by=by, target=tgt) if tgt == self.me and by:
-                    if not self.lately(by, t):                       # (a new incident: they began it)
+                    if not self.lately(by, t) or by not in self.began:   # (a new incident: they began it; in one tick,
+                    #   the game's order of the blows - the order it ran the two acts)
                         self.began[by] = by
                     self.hit_me[by] = t
                     self.last_hit = (by, ev.id, t)                  # (a creature's blow says its id)
                 case Attack(by=by, target=tgt) if by == self.me and tgt:
-                    if not self.lately(tgt, t):                      # (a new incident: it began it)
+                    if not self.lately(tgt, t) or tgt not in self.began:   # (a new incident: it began it)
                         self.began[tgt] = self.me
                     self.i_hit[tgt] = t
                 case Death(name=who) if who and who != self.me:      # (a hitter who fell is dealt with: no blow back
                     self.hit_me.pop(who, None)                       # at them when they come back - live trial 8: Rook
+                    self.began.pop(who, None)                        # (a blow on them come back: a new incident, #298)
                     if self.last_hit[0] == who:                      # killed Mira 5 times, each time she respawned)
                         self.last_hit = (None, None, -10 ** 9)
                 case Drop(name=who) if who and who != self.me:
@@ -136,6 +138,14 @@ class SocialMemory:
             out += [float(bool(name) and tick - self.hit_me.get(name, -10 ** 9) <= HIT_S),
                     float(bool(name) and tick - self.i_hit.get(name, -10 ** 9) <= HIT_S)]
         return out + [0.0] * (2 * n - len(out))
+
+    def began_flags(self, obs: dict, n: int) -> list:
+        """For the n nearest beings: they struck the first blow of the incident still on with me (a person; a blow back
+        at them is defence, not a feud it began - #298)."""
+        tick = obs["tick"]
+        out = [float(e.get("kind") == "agent" and bool(e.get("name")) and self.they_began(e["name"], tick))
+               for e in obs.get("entities", [])[:n]]
+        return out + [0.0] * (n - len(out))
 
     def lately(self, name, tick) -> bool:
         """A blow between it and `name`, either way, HIT_S ago at most: an incident still on."""
@@ -203,15 +213,18 @@ class SocialMemory:
             #   site.reach_told - seed 2000 asked a dig 3400 times, seed 2005 a take 3800)
         dug = (args["x"], args["y"], args["z"]) if {"x", "y", "z"} <= args.keys() else (          # (a dig by a direction at a
             (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1], args["z"]) if stand and "z" in args and args.get("dir") in STEP else None)   # height: that cell)
-        if tool == "dig" and not ok and why and code == "cannot_dig" and dug:   # (a cell the game will not
+        if tool == "dig" and not ok and why and code in ("cannot_dig", "out_of_range") and dug and (stand or code == "cannot_dig"):   # (a cell the game will not
             k, rf = dug, self.__dict__.setdefault("refused", {})            # dig - an ore under the
             was = rf.get(k, {})                                             # water's bottom, seed 2003:
-            if was and was.get("item") != "dig":                            # 3390 digs) mine.py goes on to another
-                was["tries_by"] = {**tries_by(was), "dig": tries_by(was).get("dig", 0) + 1}   # (a place refused there: its
-            else:                                                           #  words, count and hold stay, the planner's; the
-                old = was                                                   #  dig's tries beside them - each bounded, #281)
-                rf[k] = {"item": "dig", "with": args.get("with"), "n": old.get("n", 0) + 1, "tries": tries_by(old).get("dig", 0) + 1,
-                         "tries_by": {"dig": tries_by(old).get("dig", 0) + 1}, "why": str(why)[:80], "at": tick}
+            far = code == "out_of_range"                                    # 3390 digs) mine.py goes on to another
+            sb = {i: v for i, v in stand_by(was).items() if i != "dig"} | ({"dig": tuple(stand)} if far else {})   # (out of range is of
+            n = tries_by(was).get("dig", 0) * (not far or stand_by(was).get("dig", tuple(stand)) == tuple(stand)) + 1   # the stand it was dug
+            #   from, as a place's is, #281: a cell five layers over the stand was asked 450 times from it, #297)
+            if was and was.get("item") != "dig":                            # (a place refused there: its
+                was["tries_by"], was["stand_by"] = {**tries_by(was), "dig": n}, sb   # words, count and hold stay, the planner's; the
+            else:                                                           #  dig's tries beside them - each bounded, #281)
+                rf[k] = {"item": "dig", "with": args.get("with"), "n": was.get("n", 0) + 1, "tries": n,
+                         "tries_by": {"dig": n}, "why": str(why)[:80], "at": tick, **({"stand_by": sb} if sb else {})}
         at = (args["x"], args["y"]) if "x" in args else (stand[0] + STEP[args["dir"]][0], stand[1] + STEP[args["dir"]][1]) \
             if tool == "place" and stand and args.get("dir") in STEP else None    # (a bench put by a direction: the cell beside it)
         if tool == "jump" and stand and args.get("dir") in STEP and code == "hopped":   # (a jump that only hopped: no step ahead - level
