@@ -121,7 +121,8 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         w = arg if kind == "dig" and arg else tool_for(obs, d if kind == "dig" else None)
         z = {"dig_at": arg, "climb": 2}.get(kind)
         up = me["over_head"] if me.get("over_head") is not None else bool(me.get("in_cave"))   # (the game says it,
-        shut = {"up": up, "ahead": me.get("in_cave") or _front(obs, d)[1] >= 2} if kind == "climb" else {}   # nexel-worlds#629)
+        shut = {"up": up, "ahead": bool(me.get("in_cave") or _front(obs, d)[1] >= 2) and not _dug_in_vain(obs, d, social, w)} \
+            if kind == "climb" else {}                                                                    # nexel-worlds#629)
         return ("dig" if kind == "dig_at" else kind), {**({"dir": d} if d else {}), **({"z": int(me.get("z", 0)) + z} if z else {}),
                                                        **({"with": w} if w else {}), **shut}   # (climb: what it must dig)
     if kind == "attack":                                  # (the being in that slot of the obs: nearest first)
@@ -250,6 +251,21 @@ def tool_for(obs, d=None) -> str | None:
     return want if want and obs["self"].get("inventory", {}).get(want) else None
 
 
+def _dug_in_vain(obs, d, social, w) -> bool:
+    """Did the game refuse a climb's dig ahead (the cell beside it at head height) there REFUSED times, with the tool it
+    would take now? In a cave the heights show the floor, not whether land or air is at head height in front, so the
+    dig ahead is sent blind: into air, without a pickaxe, the game reads it as tilling and refuses (need_tool), while
+    the jump alone climbs - 216 times on 20 cells, live, #312. Then the climb goes without it; with another tool, it
+    is sent again."""
+    me = obs["self"]
+    if social is None or me.get("x") is None:
+        return False
+    from .social import refused
+    fx, fy, fz = me["x"] + STEP[d][0], me["y"] + STEP[d][1], int(me.get("z", 0)) + 2
+    e = getattr(social, "refused", {}).get((fx, fy, fz), {})
+    return refused(social, fx, fy, fz, 1, stand=(me["x"], me["y"]), items=("dig",)) and e.get("with") == w
+
+
 def _under_built(obs, d, h) -> bool:
     """The game digs no built cell under another (storeys.py "take the block on top of it first"): is the cell at
     height h in front one, as the game shows it - its ground column built from `built` up (observe's built layer,
@@ -314,10 +330,6 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             if m[i] and me.get("over_head") and social is not None and at[0] is not None:     # (its dig up the game refused
                 from .site import let_go                                                      # TRIES times from here: no climb
                 m[i] = (at[0], at[1]) not in let_go(social, me)                                # starts with it - #257)
-            if m[i] and at[0] is not None:     # (its dig ahead at head height the game refused there REFUSED times, with the
-                fx, fy, fz = at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z", 0) + 2      # tool it would take now: need_tool,
-                e = getattr(social, "refused", {}).get((fx, fy, fz), {})                     # tilling, 216 times on 20 cells, #312)
-                m[i] = not (refused(social, fx, fy, fz, 1, stand=at, items=("dig",)) and e.get("with") == tool_for(obs, None))
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not inv.get(arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)
