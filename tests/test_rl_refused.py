@@ -202,6 +202,32 @@ def test_a_refusal_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_sh
     assert places and all(t[-1] == (stand["x"], stand["y"]) for t in places), told
 
 
+def test_a_dig_refused_out_of_range_is_kept_by_the_stand_the_build_planned_when_the_walk_stops_short(monkeypatch):
+    """#311: the ring's dig calls carry the planned stand too (as the places do, #218): a refusal after a walk that fell
+    short is the planned stand's, not where the body stood."""
+    from nexel_agent.rl import core
+    from nexel_agent.rl.verbs import split
+    from test_rl_build import flat_round
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)
+    env.reset(5)
+    flat_round(env, 6)
+    a, sim = env.a, env.sim
+    a.inventory["wood_pickaxe"] = 1
+    stand = {"x": a.x + 6, "y": a.y}
+    sim.set_tile(stand["x"], stand["y"], level=a.z + 8)                           # (a cliff: the walk stops short)
+    cmd = ("ring", {"go": stand, "pieces": [(a.x + 9, a.y, "dig", a.z, "W", "wood_pickaxe")]})
+    assert [s[1].get("_stand") for s in split(cmd) if s[0] == "dig"] == [(stand["x"], stand["y"])]
+    told = []
+    real = env.social.achieved
+    env.social.achieved = lambda *args, **kw: (told.append(args), real(*args, **kw))[1]
+    monkeypatch.setattr(core, "to_command", lambda *args, **kw: cmd)
+    env.obs = look(sim, a)
+    for _ in range(3):
+        env.step(0)
+    digs = [t for t in told if t[0] == "dig" and not t[2]]
+    assert digs and all(t[-1] == (stand["x"], stand["y"]) for t in digs), told
+
+
 def live_game():
     """The game a live body acts in, as far as its done() reads it: the view its page keeps (rl/stream.py)."""
     from types import SimpleNamespace
