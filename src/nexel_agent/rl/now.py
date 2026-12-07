@@ -8,7 +8,6 @@ import time
 from collections import Counter, deque
 from itertools import groupby
 
-from nexel_worlds.sim.constants import sec
 from .chars import ITEMS
 
 from .bed import thing
@@ -130,25 +129,25 @@ class Now:
                or f"gave you {item}" in (rel.get("record") or {})]
         return sorted(had, key=self.trust, reverse=True)
 
-    def first_blow(self, name, t: float, words: str):
+    def first_blow(self, name, tick: int, words: str):
         """A blow between it and `name` with none in the HIT_S before: a new incident, kept as who began it (a blow
-        back is defence, not a feud it began - #298). `t` in seconds: the game's tick of the blow when the event says it
-        (as rl/social.py counts), else when it was seen."""
-        if t - self.blows.get(name, -1e9) > HIT_S / sec(1):
+        back is defence, not a feud it began - #298). `tick`: the game's tick of the blow, the seen frame's when the
+        event says none (as rl/social.py counts; one clock, never the wall's)."""
+        if tick - self.blows.get(name, -10 ** 9) > HIT_S:
             self.remember(name, words)
-        self.blows[name] = t
+        self.blows[name] = tick
 
     def outcome(self, ev, t: float):
         me = self.name
         match ev:
             case Attack(by=a, target=tgt) if tgt == me:
                 if ev.by_person:
-                    self.first_blow(a, t if ev.tick is None else ev.tick / sec(1), "they struck first")
+                    self.first_blow(a, self.obs.get("tick", 0) if ev.tick is None else ev.tick, "they struck first")
                     self.remember(a, "hit you", trust="hit")
                 self.fought = self.fought if ev.by_person else t
             case Attack(by=a, target=tgt) if a == me:
                 if ev.on_person:
-                    self.first_blow(tgt, t if ev.tick is None else ev.tick / sec(1), "you struck first")
+                    self.first_blow(tgt, self.obs.get("tick", 0) if ev.tick is None else ev.tick, "you struck first")
                     self.remember(tgt, "you hit them")
             case Attack(by=a) if ev.by_person and not ev.on_person and t - self.fought <= WINDOW_S:
                 self.remember(a, "fought a creature that was fighting you", trust="helped")
@@ -160,6 +159,8 @@ class Now:
                         del self.asks[(to, src)]
             case Death(name=who) if who and who != me:
                 self.blows.pop(who, None)                       # (a blow on them come back: a new incident, #298)
+            case Death(name=who) if who == me:
+                self.blows.clear()                              # (it fell: back, every blow begins a new incident)
             case Drop(name=who) if who and who != me:
                 self.drops.setdefault(who, []).append((t, dict(ev.items)))
             case Took(name=who) if who == me:                    # (what someone dropped by it, picked up: their gift)
