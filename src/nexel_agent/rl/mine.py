@@ -90,15 +90,17 @@ def _way(social, me, dirs, home):
     return social.mine_dir
 
 
-def mine(obs, item, social, dirs, pick_step=None):
-    """The next tool call to get the ore `item` out of the stone, or None (no pickaxe and none to make: `pick_step`)."""
+def mine(obs, item, social, dirs, pick_step=None, keep=(), blocked=()):
+    """The next tool call to get the ore `item` out of the stone, or None (no pickaxe and none to make: `pick_step`).
+    `keep`: the home's tiles (rl/build.py own), never dug: the mine begins off them (#296), on a tile it has a way to
+    (not one of `blocked`: no_way)."""
     me, tick = obs["self"], obs.get("tick", 0)
     pick = pick_for(me.get("inventory", {}), item)
     if pick is None:                                    # (how to make one: asked only now - its walk has its ways)
         return pick_step() if callable(pick_step) else pick_step
     h = me.get("z", 0)
     o = next((o for o in obs.get("ores") or [] if o.get("ore") == item and o["z"] <= h + 2
-              and not refused(social, me["x"] + o["dx"], me["y"] + o["dy"], o["z"], 1, items=("dig",))), None)   # (the nearest seen,
+              and (me["x"] + o["dx"], me["y"] + o["dy"]) not in keep and not refused(social, me["x"] + o["dx"], me["y"] + o["dy"], o["z"], 1, items=("dig",))), None)   # (the nearest seen,
     #   the game's order, not over its head's height: no climb lands under it - seed 209 stepped to and fro under one)
     if o is not None:
         dx, dy, z = o["dx"], o["dy"], o["z"]
@@ -113,12 +115,25 @@ def mine(obs, item, social, dirs, pick_step=None):
             ks = [next(k for k, v in dirs.items() if v == w) for w in wants]   # a rock over the tile east, the ore
             social.mine_dir = next((k for k in ks if _clear(obs, me, dirs, k, social, True) == k), ks[0])   # north-east: to and fro)
     d = social.mine_dir = _clear(obs, me, dirs, _way(social, me, dirs, getattr(social, "home", None)), social, True)
+    if keep and social.__dict__.get("mine_from") is None and (
+            (me["x"], me["y"]) in keep or (me["x"] + dirs[d][0], me["y"] + dirs[d][1]) in keep):
+        for w in (d, CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]]):   # (begun by its home: off
+            T = next(((me["x"] + k * dirs[w][0], me["y"] + k * dirs[w][1]) for k in range(1, WALK)  # the home's tiles first,
+                      if (me["x"] + k * dirs[w][0], me["y"] + k * dirs[w][1]) not in keep           # its way first, the next
+                      and (me["x"] + (k + 1) * dirs[w][0], me["y"] + (k + 1) * dirs[w][1]) not in keep), None)   # if no
+            if T is not None and T not in blocked:          # way there: begun on them, its first digs were the site's, the
+                social.mine_dir = w                         # home was sited anew, the tunnel ran under the new one, #296)
+                return "move_to", {"x": T[0], "y": T[1]}
     fx, fy = social.__dict__.setdefault("mine_from", (me["x"], me["y"]))
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     if abs(X - fx) + abs(Y - fy) > WALK - 4:            # (no further than a walk back from where it began - a tunnel
         d = social.mine_dir = CLOCKWISE[d]              # 130 tiles long had no walk out, seed 306: it turns, lower,
         #                                                 along its bounds into stone not laid bare: back, it ran its own tunnel)
         social.mine_turns = social.__dict__.get("mine_turns", 0) + 1
+        X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
+    if (X, Y) in keep:                                  # (its way into the home's tiles, at any height: another)
+        d = social.mine_dir = next((w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])
+                                    if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep), d)
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     top = social.__dict__.setdefault("mine_top", h)    # (where it began digging: kept till it lets the mine go)
     deeper = DEEPER * (social.__dict__.get("mine_turns", 0) * (WALK // RUN) + (abs(me["x"] - fx) + abs(me["y"] - fy)) // RUN)   # (none found this far on: lower - seed 600's
