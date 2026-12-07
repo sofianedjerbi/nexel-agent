@@ -689,3 +689,24 @@ def test_a_worker_let_go_from_its_stand_is_never_tended_from_one_of_the_homes_ti
     assert step is None or step[0] != "move_to" or (step[1]["x"], step[1]["y"]) not in stands, step
     assert at in given_up(s), (step, given_up(s))
     assert "its home's own tiles" in (reach_told(obs, s) or ""), reach_told(obs, s)
+
+
+def test_a_dig_refused_for_someone_standing_there_waits_till_they_are_gone():
+    """#337 (live 12-07): build's dig S at one cell was sent 311 times while a visitor stood on it, refused "someone is
+    standing there" each time: a dig's refusal was kept only for a cell the game will not dig, never for a body on it. It is
+    held, as a place's, while its tile shows someone on it, and tried again once the tile shows them gone."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a, s = env.sim, env.a, env.social
+    X, Y, z = a.x, a.y + 1, sim.height(a) + 1
+    _someone_on(sim, X, Y)
+    env.obs = look(sim, a)
+    s.achieved("dig", {"dir": "S", "z": z}, False, sim.tick, 99, None, None,
+               "someone is standing there", None, "occupied", (a.x, a.y))
+    s.see(env.obs)                                         # (the next look)
+    state = lambda: f"refused {s.refused}, tile {env.obs['grid'][VIEW_R + 1][VIEW_R]!r}"   # noqa: E731
+    assert refused(s, X, Y, z, 0, items=("dig",)), state()
+    del sim.creatures[10 ** 6]
+    env.obs = look(sim, a)
+    s.see(env.obs)
+    assert not refused(s, X, Y, z, 0, items=("dig",)), state()
