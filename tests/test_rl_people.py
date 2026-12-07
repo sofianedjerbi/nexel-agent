@@ -1,14 +1,9 @@
 """The RL env's neighbours and rivals: blows, grudges, packs, attack slots; live-like land and rooms."""
 
-import random
 
-import numpy as np
 
-from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
-from nexel_agent.rl.core import HURT, SimEnv
-from rl_kit import during_next_tick, idx, neighbour_beside, to_command_for
-from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, action_name, legal
-from nexel_agent.rl.stream import look
+from nexel_agent.rl.core import SimEnv
+from rl_kit import idx, neighbour_beside, to_command_for
 
 
 def test_a_neighbour_hit_hits_back_and_goes():
@@ -152,7 +147,7 @@ def test_live_like_land_and_fighting_armed():
     assert counts[1]["tree"] < counts[0]["tree"] / 2 and counts[1]["thicket"] >= 3
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, shadow_pct=0)
     env.reset(5)
-    f = neighbour_beside(env)
+    neighbour_beside(env)
     env.a.inventory["spear"] = 1
     env.obs = env.look()
     env.step(idx("attack"))

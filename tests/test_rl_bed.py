@@ -56,7 +56,6 @@ def test_the_planner_sends_it_home_and_the_body_goes_by_the_build_verb():
 def test_under_an_upper_floor_it_sleeps_from_the_ground_storey_not_the_floor_over_it():
     """Two storeys, seed 7: stood on the upper floor over the bed's stand, the game read that floor, not the bed, and
     it tried 7000 times. Its stand is its height too: from up there it walks down to it before it sleeps."""
-    from types import SimpleNamespace
 
     from test_rl_structure import UNLIT
 

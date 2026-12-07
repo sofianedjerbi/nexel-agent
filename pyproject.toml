@@ -58,7 +58,7 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "W", "F", "B", "UP", "SIM", "I", "C4", "RUF", "PIE", "ASYNC"]
 ignore = [
-    "ASYNC109", "ASYNC110", "ASYNC230", "B007", "B905", "C408", "C420", "E501", "E731", "F401", "F841",
+    "ASYNC109", "ASYNC110", "ASYNC230", "B007", "B905", "C408", "C420", "E501", "E731",
     "I001", "RUF005", "RUF006", "RUF007", "RUF021", "RUF059", "RUF100", "SIM102", "SIM105", "SIM115",
     "SIM905", "UP041",
 ]
