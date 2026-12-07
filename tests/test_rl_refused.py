@@ -633,3 +633,33 @@ def test_a_dig_piece_the_game_says_is_out_of_reach_is_refused_from_that_stand_on
         s.achieved("dig", args, False, i, 99, why="out of reach", code="out_of_range", stand=(-124, -9))
     assert refused(s, -124, -10, 11, 5, (-124, -9), laid_with("dig"))
     assert not refused(s, -124, -10, 11, 5, (-124, -8), laid_with("dig")), "another stand: asked again"
+
+
+def test_a_worker_let_go_from_its_stand_is_never_tended_from_one_of_the_homes_tiles():
+    """#301: refused from its stand, the smelt walks to another in the furnace's reach: the stand picked could be one
+    of the home's own tiles (a wall's cell), where the station path keeps off them. Now never one of them; none left
+    but those: given up, and the planner told why."""
+    from nexel_agent.rl import works
+    from nexel_agent.rl.actions import GROUND_CH, STEP, tool_for
+    from nexel_agent.rl.pursue import craft
+    from nexel_agent.rl.site import TRIES, given_up, let_go, reach_told
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    obs = env.look()
+    me = obs["self"]
+    me["inventory"] = {"copper_ore": 1, "coal": 3, "wood": 2}
+    flat = [r[:] if isinstance(r, str) else "".join(r) for r in obs["grid"]]
+    ground, furnace = flat[VIEW_R - 1][VIEW_R], next(iter(works.WORKER_CH["furnace"]))
+    g = [list(r.replace(furnace, ground)) for r in flat]
+    at, a, r = (me["x"], me["y"] - 1), (me["x"], me["y"]), works.REACH["use"]
+    g[VIEW_R - 1][VIEW_R] = furnace
+    obs = {**obs, "grid": ["".join(row) for row in g]}
+    s = env.social
+    for i in range(TRIES):
+        s.achieved("take", {"x": at[0], "y": at[1], "list": True}, False, i, 99, why="behind the land", code="out_of_range", stand=a)
+    assert at in let_go(s, me)
+    stands = {(x, y) for x in range(at[0] - r, at[0] + r + 1) for y in range(at[1] - r, at[1] + r + 1)} - {at, a}
+    step = craft(obs, "copper_ingot", GROUND_CH, tool_for, STEP, keep=frozenset(stands), social=s)
+    assert step is None or step[0] != "move_to" or (step[1]["x"], step[1]["y"]) not in stands, step
+    assert at in given_up(s), (step, given_up(s))
+    assert "its home's own tiles" in (reach_told(obs, s) or ""), reach_told(obs, s)

@@ -187,7 +187,8 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
     at, me = works.near(obs, r.station, gone) if worked else None, obs["self"]
     while at is not None and social is not None and at in let_go(social, me):           # (the game said it is out of reach from here
         shut = refused_stands(social, at)                                              # - a furnace behind the land: from another
-        far = lambda x, y, at=at, shut=shut: (x, y) in shut or max(abs(x - at[0]), abs(y - at[1])) > works.REACH["use"]   # noqa: E731
+        reach = lambda x, y, at=at, shut=shut: (x, y) in shut or max(abs(x - at[0]), abs(y - at[1])) > works.REACH["use"]   # noqa: E731
+        far = lambda x, y, reach=reach: reach(x, y) or (x, y) in keep    # (nor one of the home's tiles, as the station path, #301)  # noqa: E731
         near_at = lambda c, at=at: abs(me["x"] + c[0] - at[0]) + abs(me["y"] + c[1] - at[1])                              # noqa: E731
         off = _step_off(obs, ground_ch, blocked, far, key=near_at)     # stand in the worker's reach (works.near's square), never one refused TRIES times
         if off:
@@ -195,6 +196,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
         give_up(social, at, "the walk to every other stand in its reach found no way"     # (none left: given up, and why,
                 if _step_off(obs, ground_ch, set(blocked) - no_way(social), far)              # told - reach_told; then
                 else "the stands left in its reach are ones you set aside" if _step_off(obs, ground_ch, (), far)
+                else "the stands left in its reach are its home's own tiles" if keep and _step_off(obs, ground_ch, (), reach)
                 else "no stand left in its reach that the game did not refuse")
         gone, blocked = gone | {at}, set(blocked) | {at}                # another worker in view, or one made and put down)
         at = works.near(obs, r.station, gone)
