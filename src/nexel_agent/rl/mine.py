@@ -136,9 +136,11 @@ def mine(obs, item, social, dirs, pick_step=None, keep=(), blocked=()):
         social.mine_turns = social.__dict__.get("mine_turns", 0) + 1
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     if (X, Y) in keep:                                  # (its way into the home's tiles, at any height: another, one it
-        off = [w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])   # can go first -
-               if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep]                       # _clear's, #309)
-        d = social.mine_dir = next((w for w in off if _clear(obs, me, dirs, w, social, True) == w), off[0] if off else d)
+        if not (off := [w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])   # can go
+                        if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep               # first - _clear's, #309;
+                        and abs(me["x"] + dirs[w][0] - fx) + abs(me["y"] + dirs[w][1] - fy) <= WALK - 4]):   # no further
+            return None                                 # than a walk back, as the turn above, #318; none: no mine here, #309)
+        d = social.mine_dir = next((w for w in off if _clear(obs, me, dirs, w, social, True) == w), off[0])
         X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     top = social.__dict__.setdefault("mine_top", h)    # (where it began digging: kept till it lets the mine go)
     deeper = DEEPER * (social.__dict__.get("mine_turns", 0) * (WALK // RUN) + (abs(me["x"] - fx) + abs(me["y"] - fy)) // RUN)   # (none found this far on: lower - seed 600's
@@ -193,12 +195,19 @@ def out(obs, social, dirs=None):
     if (me["x"] + dirs[d][0], me["y"] + dirs[d][1]) in keep:
         off = [w for w in (CLOCKWISE[d], CLOCKWISE[CLOCKWISE[CLOCKWISE[d]]], CLOCKWISE[CLOCKWISE[d]])
                if (me["x"] + dirs[w][0], me["y"] + dirs[w][1]) not in keep]
+        if not off:                            # (every way one of them: shut in under its home, none dug - the
+            return None                        # planner's other ways out keep the home's pieces, #318)
         d = next((w for w in off if _clear(obs, me, dirs, w, social) == w
-                  and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), off[0] if off else d)
+                  and not hopped(social, me["x"] + dirs[w][0], me["y"] + dirs[w][1], h)), off[0])
     st["mine_up"] = d
     X, Y = me["x"] + dirs[d][0], me["y"] + dirs[d][1]
     pick = pick_for(me.get("inventory", {}), "coal")
     w = {"with": pick} if pick else {}
+    if (me["x"], me["y"]) in keep:             # (on one of them, after a fall: no dig up through it - first off it,
+        for z in (h + 1, h):                   # on the level, onto the tile its way goes to, #318)
+            if not _open(obs, social, X, Y, z, tick):
+                return None if refused(social, X, Y, z, 1, items=("dig",)) else ("dig", {"dir": d, "z": z, "x": X, "y": Y, **w})
+        return "step", {"dir": d}
     if me.get("over_head") or not _open(obs, social, me["x"], me["y"], h + 2, tick):   # (the game says a block is over
         from .site import let_go, reach_new_pick                                       # its head: no room to jump - seed 2007: 1300
         reach_new_pick(social, (me["x"], me["y"]), pick)                               # jumps refused. Its dig up refused TRIES
