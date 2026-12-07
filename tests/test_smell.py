@@ -37,3 +37,18 @@ def test_the_counts_see_what_they_are_for():
     short = "def f():\n    return 1\n"
     long = "def g():\n" + "    x = 1\n" * (smell.LONG_FN + 1)
     assert smell.long_functions(p, long, ast.parse(long)) and not smell.long_functions(p, short, ast.parse(short))
+
+
+def test_check_exits_1_when_a_count_grows(tmp_path, monkeypatch, capsys):
+    """`smell.py --check` fails as this test does (it was read as no flag and exited 0 with a count over, #334)."""
+    held = tmp_path / "smell.json"
+    monkeypatch.setattr(smell, "BASELINE", held)
+    monkeypatch.setattr(sys, "argv", ["smell.py", "--check"])
+    held.write_text(json.dumps(NOW))
+    smell.main()                                         # (as held: no exit)
+    held.write_text(json.dumps({**NOW, "big_files": NOW["big_files"] - 1}))
+    with pytest.raises(SystemExit) as e:
+        smell.main()
+    assert e.value.code and "big_files" in str(e.value.code), e.value.code
+    assert held.read_text() == json.dumps({**NOW, "big_files": NOW["big_files"] - 1})   # (--check writes nothing)
+
