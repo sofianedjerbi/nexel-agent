@@ -313,6 +313,9 @@ class SimEnv:
             args = {**args, "_at": at}
         if tool in ("step", "jump"):                        # (where it stood: the result comes after the move, social.achieved
             args = {**args, "_stand": (self.a.x, self.a.y)}   # reads the tile it went onto from there, as live does)
+        elif tool == "dig":                                 # (a climb's dig is answered after its jump: the cell it was refused
+            args = {"_stand": (self.a.x, self.a.y), **args}   # is the one beside where it stood, #312; a ring's planned stand
+            #   is kept, #321)
         self.running = (cmd, act)
         self.then = then
         self.pending.append((act, tool, args, target.kind if target else ""))
