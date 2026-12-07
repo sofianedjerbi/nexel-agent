@@ -336,3 +336,23 @@ def test_who_struck_the_first_blow_is_told_to_the_body_and_kept_by_the_mind():
     now.obs = {"tick": int(201 * sec(1))}
     now.outcome(Attack("Mira", "Rook", 1, by_kind="agent", target_kind="agent"), 2e9)
     assert rec.get("they struck first") == 2, rec
+
+
+def test_a_blow_back_in_a_fight_it_began_costs_no_trust():
+    """#307, live291: Rook struck Mira (a peaceful visitor) first, she hit back 3 times and ended at trust -1.0 - the
+    mind priced her defence as a betrayal. A blow back in an incident it began is kept ('hit you') but costs no trust;
+    a blow that begins an incident still does."""
+    from nexel_agent.rl.facts import Attack
+    from nexel_agent.rl.now import Now
+    from nexel_worlds.sim.constants import sec
+    now = Now("Rook")
+    now.obs = {"tick": 0}
+    hit = lambda by, to, t: now.outcome(Attack(by, to, 1, tick=int(t * sec(1)), by_kind="agent",   # noqa: E731
+                                               target_kind="agent"), 0.0)
+    hit("Rook", "Mira", 0.0)
+    for t in (1.0, 2.0, 3.0):
+        hit("Mira", "Rook", t)
+    rec = now.relations["Mira"]["record"]
+    assert rec.get("hit you") == 3 and now.trust("Mira") == 0.0, (rec, now.relations["Mira"])
+    hit("Mira", "Rook", 60.0)                                # (a new incident, later: she began this one)
+    assert now.trust("Mira") < 0.0, now.relations["Mira"]

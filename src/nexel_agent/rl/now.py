@@ -82,7 +82,8 @@ class Now:
         self.acts: deque = deque(maxlen=6)
         self.words_tell = False              # live with a words model: it tells which lines are asks (rl/acts.py)
         self.drops: dict = {}                # name: [(t, items)] they let fall lately (a hand-over: facts.handed)
-        self.blows: dict = {}                # name: when a blow last passed between it and them, either way (an incident)
+        self.blows: dict = {}                # name: (when a blow last passed between it and them, either way; who
+        #                                      struck the incident's first blow)
 
     def see(self, obs: dict):
         t, me = time.monotonic(), obs.get("self") or {}
@@ -129,25 +130,31 @@ class Now:
                or f"gave you {item}" in (rel.get("record") or {})]
         return sorted(had, key=self.trust, reverse=True)
 
-    def first_blow(self, name, tick: int, words: str):
-        """A blow between it and `name` with none in the HIT_S before: a new incident, kept as who began it (a blow
-        back is defence, not a feud it began - #298). `tick`: the game's tick of the blow, the seen frame's when the
-        event says none (as rl/social.py counts; one clock, never the wall's)."""
-        if tick - self.blows.get(name, -10 ** 9) > HIT_S:
+    def first_blow(self, name, tick: int, by: str, words: str) -> str:
+        """A blow `by` one of them between it and `name` with none in the HIT_S before: a new incident, kept as who
+        began it (a blow back is defence, not a feud it began - #298). `tick`: the game's tick of the blow, the seen
+        frame's when the event says none (as rl/social.py counts; one clock, never the wall's). Returns who began the
+        incident this blow is part of."""
+        last, began = self.blows.get(name, (-10 ** 9, None))
+        if tick - last > HIT_S:
             self.remember(name, words)
-        self.blows[name] = tick
+            began = by
+        self.blows[name] = (tick, began)
+        return began
 
     def outcome(self, ev, t: float):
         me = self.name
         match ev:
             case Attack(by=a, target=tgt) if tgt == me:
                 if ev.by_person:
-                    self.first_blow(a, self.obs.get("tick", 0) if ev.tick is None else ev.tick, "they struck first")
-                    self.remember(a, "hit you", trust="hit")
+                    began = self.first_blow(a, self.obs.get("tick", 0) if ev.tick is None else ev.tick, a,
+                                            "they struck first")
+                    self.remember(a, "hit you", trust="hit" if began == a else None)   # (a blow back in a fight it
+                    #   began is their defence: no betrayal of trust - #307)
                 self.fought = self.fought if ev.by_person else t
             case Attack(by=a, target=tgt) if a == me:
                 if ev.on_person:
-                    self.first_blow(tgt, self.obs.get("tick", 0) if ev.tick is None else ev.tick, "you struck first")
+                    self.first_blow(tgt, self.obs.get("tick", 0) if ev.tick is None else ev.tick, me, "you struck first")
                     self.remember(tgt, "you hit them")
             case Attack(by=a) if ev.by_person and not ev.on_person and t - self.fought <= WINDOW_S:
                 self.remember(a, "fought a creature that was fighting you", trust="helped")
