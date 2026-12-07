@@ -1,5 +1,7 @@
 """How one action becomes the game's tool calls (the env and the live body alike)."""
 
+from nexel_worlds.ores import best_tool
+
 
 def split(cmd) -> list:
     """The tool calls of one action: itself; or, climb, the game's own way up a step: the block over your head dug
@@ -36,3 +38,9 @@ def on_refused(step, refused) -> bool:
 def sent(args) -> dict:
     """The args the game gets: ours (_stand, _on) left out."""
     return {k: v for k, v in args.items() if not k.startswith("_")}
+
+
+def held_tool(inv: dict, kind: str | None) -> str | None:
+    """The pack's best tool of a kind, any tier (the game's ores.best_tool: a wood_pickaxe digs as a pickaxe), or the
+    item itself for an untiered one (a hoe); None if it has none (#332: a wood_pickaxe was never sent)."""
+    return (best_tool(inv, kind) or (kind if inv.get(kind) else None)) if kind else None
