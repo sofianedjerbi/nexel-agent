@@ -751,6 +751,30 @@ def test_under_an_overhang_the_step_in_is_offered_and_the_climb_is_not():
     assert (a.x, a.y, sim.height(a)) == (x0, y0 - 1, z0), ((a.x, a.y, sim.height(a)), state)
 
 
+def test_a_wood_pickaxe_digs_as_a_pickaxe():
+    """#332: live (#330), the body carried a wood_pickaxe and its climbs dug by hand: tool_for wanted an item named
+    "pickaxe". The game takes any tier (ores.best_tool, underground.pickaxe): the ore's dig is offered with the wood
+    one, sends it, and the game takes the ore; the climb and the dig down send it too."""
+    from nexel_agent.rl.encode import to_command
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory = {"wood_pickaxe": 1}
+    x, y = a.x, a.y - 1
+    sim.set_tile(x, y, block="ore")
+    env.facing = "N"
+    env.obs = look(sim, a)
+    env.social.see(env.obs)
+    state = f"inventory {a.inventory}, north {sim.world.block(x, y)}"
+    assert env.encoded()["mask"][idx("dig_N_pickaxe")], state
+    for act in ("dig_N_pickaxe", "dig_N", "climb_N", "dig_down"):
+        cmd = to_command(idx(act), env.obs, "N", env.social, None)
+        assert cmd[1].get("with") == "wood_pickaxe", (act, cmd, state)
+    fails = env.ledger.counts["fails"]
+    env.step(idx("dig_N_pickaxe"))
+    assert env.ledger.counts["fails"] == fails and sim.world.block(x, y) == "none", (sim.world.block(x, y), state)
+
+
 @pytest.mark.parametrize("phase,wakes_there,offered", [(.3, True, False), (.3, False, True), (.8, True, True), (.8, False, True)])
 def test_sleep_is_offered_when_it_does_something(phase, wakes_there, offered):
     """#260: live, by day, the body slept 1297 of 1506 decisions in the bed it already woke at; the game's sleep by
