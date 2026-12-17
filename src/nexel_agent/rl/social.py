@@ -254,6 +254,14 @@ class SocialMemory:
                     if e.get("item") == "dig":
                         e["item"] = next(iter(by))
                         e["tries"] = by[e["item"]]
+        if tool == "move_to" and "x" in args and code == "no_path":    # (a walk the game finds no way for, from wherever the body
+            tx, ty = args["x"], args["y"]                              # stood: counted by where it goes, not by the tile it was
+            np = self.__dict__.setdefault("no_path", {})               # sent from - each try of a build moved it a tile and the
+            np[(tx, ty)] = np.get((tx, ty), 0) + 1                     # per-stand count never filled: 25 walks to (-6,23), #299)
+            if np[(tx, ty)] >= REFUSED:
+                self.__dict__.setdefault("no_way", set()).add((tx, ty))   # (held as a way found shut: site.no_way, the builder looks past)
+        elif tool == "move_to" and ok and "x" in args:
+            self.__dict__.setdefault("no_path", {}).pop((args["x"], args["y"]), None)    # (it went: the way is open)
         if tool == "place" and at:                          # (what the game refused where, and why, in its words: the
             k, rf = (*at, args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
