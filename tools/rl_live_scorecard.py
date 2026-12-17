@@ -89,6 +89,7 @@ def main():
     ap.add_argument("--no-visitors", action="store_true")
     ap.add_argument("--runs", default=str(ROOT / "rl_runs" / "score"), help="the folder the run's folder is made in")
     ap.add_argument("--no-kpis", action="store_true", help="no row in docs/kpis.md (a loop hunt's sessions are no KPI run)")
+    ap.add_argument("--home", action="store_true", help="with no model, the player is set the goal build (#339)")
     ap.add_argument("--stop-loop", type=int, default=0, help="the player ends the session once one refusal came back this often (#339)")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, stopped)
@@ -115,6 +116,7 @@ def main():
                "--brain", str(a.port + 1)]          # (brain.jsonl beside rl.jsonl: the replay for tools/brain/index.html)
         cmd += ["--policy", a.policy] if a.policy else []
         cmd += ["--stop-loop", str(a.stop_loop)] if a.stop_loop else []
+        cmd += ["--home"] if a.home else []
         if a.persona:                                       # (a roster name, or the words themselves)
             roster = {p["name"]: p["persona"] for p in json.loads((ROOT / "src" / "nexel_agent" / "personas.json").read_text())}
             cmd += ["--persona", roster.get(a.persona, a.persona)]

@@ -91,6 +91,7 @@ def table(rows: list) -> str:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--minutes", type=float, default=10, help="one session's longest (it ends early on a loop)")
+    ap.add_argument("--home", action="store_true", help="the player is set the goal build, as the mind sets it (rl/live.py --home)")
     ap.add_argument("--stop-loop", type=int, default=30, help="a session ends once one refusal came back this often")
     ap.add_argument("--port", type=int, default=7810, help="the QA server's port (its brain feed is the next)")
     ap.add_argument("--world", action="append", default=[], help="a world folder to hunt in (default: the saves and live291's)")
@@ -104,7 +105,7 @@ def main():
             continue
         r = subprocess.run(["nice", "-n", "10", sys.executable, str(ROOT / "tools" / "rl_live_scorecard.py"), "--world", str(w),
                             "--minutes", str(a.minutes), "--port", str(a.port), "--model-url", "", "--stop-loop", str(a.stop_loop),
-                            "--no-kpis", "--runs", str(RUNS / w.name)], capture_output=True, text=True)
+                            "--no-kpis", "--runs", str(RUNS / w.name), *(["--home"] if a.home else [])], capture_output=True, text=True)
         run = run_of(r.stdout)
         found = report_of(run).get("loops", [])
         print(f"{w.name}: {len(found)} loop(s)" + ("" if r.returncode == 0 else f" (the session exited {r.returncode}: {r.stderr[-200:]})"),

@@ -33,3 +33,16 @@ def test_the_home_row_is_one_line_a_world_and_a_save_of_an_older_game_is_skipped
     assert t.splitlines()[3] == "| qa | no home chosen | 0 | 3 | - |", t
     assert "world.sqlite" not in H.old_schema(tmp_path) and H.old_schema(tmp_path) != ""      # (no save here: not loadable, its reason told)
     assert H.RUNS.name == "loop_hunt" and H.RUNS.parent.name == "local"
+
+
+def test_a_silent_session_set_home_builds_through_the_minds_own_apply(tmp_path):
+    """#339: with no model the mind has nobody to think; --home hands it the goal a model would set. The build is on, its
+    memory is written (home kept where the scorecard reads it), and the player takes the flag."""
+    from nexel_agent.rl.args import parser
+    from nexel_agent.rl.mind import Mind
+    from nexel_agent.rl.social import SocialMemory
+    assert parser(None, "").parse_args(["--home"]).home is True
+    mind = Mind("Rook", "", "", None, tmp_path / "memory.json")
+    mind.where, mind.social = {}, SocialMemory("Rook", ("plank",))
+    mind.apply({"goal": "build"})
+    assert mind.building and (tmp_path / "memory.json").exists()
