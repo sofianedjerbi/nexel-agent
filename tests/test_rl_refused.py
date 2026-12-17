@@ -728,3 +728,26 @@ def test_the_live_body_reports_a_refusal_asked_again_and_again_as_a_loop():
         LiveBody.done(body, "dig", {"dir": "N", "z": 12}, no, 200 + i)
     assert LiveBody.loops_over(body) == [{"loop": ["dig", {"dir": "S", "z": 12}], "error": "occupied", "n": LOOP, "first": 100,
                                           "last": 100 + LOOP - 1}]
+
+
+def test_a_walk_the_game_finds_no_path_for_is_held_by_where_it_goes_not_by_where_it_was_sent_from():
+    """#299 (islands): a build's walk to (-6,23) was refused 'no_path' from (2,24), (2,23) ... (-2,31): the body moved a tile
+    between tries, so the per-stand count never filled. Counted by its target, REFUSED times hold it as a way found shut."""
+    from nexel_agent.rl.achieve import Ledger
+    from nexel_agent.rl.live import LiveBody
+    from nexel_agent.rl.site import no_way
+    b = LiveBody.__new__(LiveBody)
+    b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting, b.loops = {}, [], [], 0.0, None, False, {}
+    b.social, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), [], 0
+    b.game = live_game()
+    no = {"ok": False, "error": "no_path", "detail": "no walkable path to (-6,23)"}
+    for i in range(REFUSED - 1):
+        b.me = {"x": 2, "y": 24 - i, "hp": 20}
+        b.done("move_to", {"x": -6, "y": 23}, no)
+    assert (-6, 23) not in no_way(b.social)
+    b.me = {"x": -2, "y": 31, "hp": 20}
+    b.done("move_to", {"x": -6, "y": 23}, no)
+    assert (-6, 23) in no_way(b.social)
+    b.done("move_to", {"x": 5, "y": 5}, {"ok": True, "result": {}})
+    assert (5, 5) not in no_way(b.social)
