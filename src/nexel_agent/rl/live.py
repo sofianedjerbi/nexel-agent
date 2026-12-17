@@ -218,6 +218,12 @@ class LiveBody:
             self.voice.out = self.say
             self.voice.on_heard, self.voice.on_promise = self.heard, self.mind.commit
             self.social.words_tell = self.now.words_tell = True       # (asks are what the words model tells: rl/acts.py)
+        elif getattr(self.a, "home", False):            # (no model: the mind with nobody to think, handed the goal a model
+            from .mind import Mind                       # would set, build, through its own apply - so a silent session builds, #339)
+            self.mind = Mind(self.a.name, self.a.persona, "", None, Path(self.a.memory or f"agents/{self.a.name}/memory.json"), self.now)
+            self.mind.where, self.mind.social, self.social.site = self.social.where, self.social, None
+            self.mind.apply({"goal": "build"})
+            self.social.site = "nearest"                 # (the place no planner chose: the harness's stand-in, rl/siting.py)
         t_end = time.monotonic() + self.a.minutes * 60 if self.a.minutes else math.inf
         from .stream import StreamGame
         async with StreamGame(self.a.game) as game:     # (its own view, from what a page is told: rl/stream.py, #236)
@@ -238,7 +244,7 @@ class LiveBody:
                 if self.mind:
                     self.mind.see(obs)
                     self.mind.track(obs, results, self.social.got_by)
-                    if self.mind.due():
+                    if self.mind.due() and self.mind.http:      # (no http: the silent build of --home, nothing to ask)
                         ask = self.social.ask_open(obs["tick"])
                         self.mind.asks = (f"{self.social.asked_by} asked you for {ask}; you carry "
                                           f"{me.get('inventory', {}).get(ask, 0)} {ask}") if ask else ""
@@ -320,6 +326,9 @@ class LiveBody:
             if task is not None and not task.done():
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
+        if self.mind and not self.http:               # (the silent build of --home: the home it chose, kept in its memory as the
+            self.mind.keep_home()                     # mind keeps it - the scorecard reads it there)
+            self.mind.apply({"goal": "build"})
         if self.http:
             await self.http.aclose()
         return self.report(obs["self"], "")
