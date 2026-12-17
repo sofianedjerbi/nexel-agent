@@ -87,6 +87,7 @@ def main():
     ap.add_argument("--policy", default="", help="another body's weights (default: the shipped models/rook.npz)")
     ap.add_argument("--model-url", default=None, help="the words and the planner (default: the player's own); \"\" for none")
     ap.add_argument("--no-visitors", action="store_true")
+    ap.add_argument("--runs", default=str(ROOT / "rl_runs" / "score"), help="the folder the run's folder is made in")
     ap.add_argument("--no-kpis", action="store_true", help="no row in docs/kpis.md (a loop hunt's sessions are no KPI run)")
     ap.add_argument("--stop-loop", type=int, default=0, help="the player ends the session once one refusal came back this often (#339)")
     a = ap.parse_args()
@@ -96,7 +97,7 @@ def main():
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", a.port)) == 0:
             sys.exit(f"something already answers on :{a.port}")
-    src, out = Path(a.world), ROOT / "rl_runs" / "score" / time.strftime("%Y%m%d-%H%M%S")
+    src, out = Path(a.world), Path(a.runs) / time.strftime("%Y%m%d-%H%M%S")
     world = copy_world(src, out / "saves")
     logs = out / a.name
     logs.mkdir(parents=True, exist_ok=True)
