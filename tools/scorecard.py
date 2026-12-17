@@ -136,6 +136,8 @@ def own(logs: Path) -> dict:
     if reps:
         last = max(reps, key=lambda r: r.get("t", 0))
         out["failed actions %"], out["idle %"] = last["fail_pct"], last.get("idle_pct")
+        out["stuck loops"] = "; ".join(f"{x['n']}x {x['loop'][0]} {json.dumps(x['loop'][1], sort_keys=True)} {x['error']}"
+                                       for x in last.get("loops", [])[:5]) or "none"      # (one refusal asked again and again, #339)
     return out
 
 

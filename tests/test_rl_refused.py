@@ -710,3 +710,21 @@ def test_a_dig_refused_for_someone_standing_there_waits_till_they_are_gone():
     env.obs = look(sim, a)
     s.see(env.obs)
     assert not refused(s, X, Y, z, 0, items=("dig",)), state()
+
+
+def test_the_live_body_reports_a_refusal_asked_again_and_again_as_a_loop():
+    """#339: fails_by counts the error only; the same ask refused the same way LOOP times is one loop in the stats, by what
+    was asked (not by where it was sent from), with its count and first and last tick; fewer times, none."""
+    from types import SimpleNamespace
+    from collections import Counter
+    from nexel_agent.rl.live import LOOP, LiveBody
+    body = SimpleNamespace(results=[], refused=[], log=None, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
+                           crafts=set(), obs_entities=[], tick=0, social_done=set(), loops={},
+                           ledger=SimpleNamespace(result=lambda *a: None), social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
+    no = {"ok": False, "error": "occupied", "detail": "someone is standing there"}
+    for i in range(LOOP):
+        LiveBody.done(body, "dig", {"dir": "S", "z": 12, "_stand": (i, 0)}, no, 100 + i)
+    for i in range(LOOP - 1):
+        LiveBody.done(body, "dig", {"dir": "N", "z": 12}, no, 200 + i)
+    assert LiveBody.loops_over(body) == [{"loop": ["dig", {"dir": "S", "z": 12}], "error": "occupied", "n": LOOP, "first": 100,
+                                          "last": 100 + LOOP - 1}]

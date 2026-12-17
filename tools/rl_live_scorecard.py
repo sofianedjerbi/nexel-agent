@@ -87,6 +87,8 @@ def main():
     ap.add_argument("--policy", default="", help="another body's weights (default: the shipped models/rook.npz)")
     ap.add_argument("--model-url", default=None, help="the words and the planner (default: the player's own); \"\" for none")
     ap.add_argument("--no-visitors", action="store_true")
+    ap.add_argument("--no-kpis", action="store_true", help="no row in docs/kpis.md (a loop hunt's sessions are no KPI run)")
+    ap.add_argument("--stop-loop", type=int, default=0, help="the player ends the session once one refusal came back this often (#339)")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, stopped)
     if a.port == 7777:
@@ -111,6 +113,7 @@ def main():
                "--minutes", str(a.minutes), "--log", str(logs / "rl.jsonl"), "--memory", str(logs / "memory.json"),
                "--brain", str(a.port + 1)]          # (brain.jsonl beside rl.jsonl: the replay for tools/brain/index.html)
         cmd += ["--policy", a.policy] if a.policy else []
+        cmd += ["--stop-loop", str(a.stop_loop)] if a.stop_loop else []
         if a.persona:                                       # (a roster name, or the words themselves)
             roster = {p["name"]: p["persona"] for p in json.loads((ROOT / "src" / "nexel_agent" / "personas.json").read_text())}
             cmd += ["--persona", roster.get(a.persona, a.persona)]
@@ -147,7 +150,8 @@ def main():
     text = card.stdout + card.stderr + visited(out / "visitor.json", logs) + judge_builds.table(judge_builds.builds(out, a.name), a.name) + \
         judge_builds.home_table(judge_builds.its_home(out, a.name), a.name)      # (its own home, beside every closed room)
     (out / "scorecard.md").write_text(text)
-    subprocess.run([py, str(ROOT / "tools" / "kpis.py"), "live", str(out)], capture_output=True)    # (its row in docs/kpis.md)
+    if not a.no_kpis:
+        subprocess.run([py, str(ROOT / "tools" / "kpis.py"), "live", str(out)], capture_output=True)    # (its row in docs/kpis.md)
     print(text + f"\n(all of it in {out}; its KPIs: docs/kpis.md)")
 
 
