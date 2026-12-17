@@ -751,3 +751,26 @@ def test_a_walk_the_game_finds_no_path_for_is_held_by_where_it_goes_not_by_where
     assert (-6, 23) in no_way(b.social)
     b.done("move_to", {"x": 5, "y": 5}, {"ok": True, "result": {}})
     assert (5, 5) not in no_way(b.social)
+
+
+def test_a_wall_dig_the_game_refused_out_of_range_from_this_stand_is_not_the_way_out_again():
+    """#299 (hunt after #346, w 6/6 -> 0/6): walled in, way_out dug the rim at (-24, 93) and the game answered out_of_range
+    ("height counted"), 30 times from the same tile: the rim filter asked refused() with no stand, and an out-of-range
+    refusal counts only for its stand. It is asked of the stand it will be dug from."""
+    from nexel_agent.rl.chars import YOU
+    from nexel_agent.rl.site import way_out
+    n = 2 * VIEW_R + 1
+    grid = ["#" * n for _ in range(n)]
+    grid[VIEW_R] = "#" * VIEW_R + YOU + "#" * VIEW_R
+    obs = {"self": {"x": 10, "y": 20, "z": 10}, "grid": grid}
+    dirs = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
+    s = SocialMemory("Rook", ("plank",))
+    ask = lambda: way_out(obs, {"."}, frozenset(), dirs, lambda *a: None, clearable=frozenset("#"), social=s)   # noqa: E731
+    first = ask()
+    assert first and first[0] == "dig", first
+    x, y = 10 + dirs[first[1]["dir"]][0], 20 + dirs[first[1]["dir"]][1]
+    for _ in range(REFUSED):
+        s.achieved("dig", first[1], False, 0, 99.0, why="out of reach", code="out_of_range", stand=(10, 20))
+    assert refused(s, x, y, first[1]["z"], 1, stand=(10, 20), items=("dig",))
+    again = ask()
+    assert not again or (again[0] == "dig" and again[1]["dir"] != first[1]["dir"]), again
