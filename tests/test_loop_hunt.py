@@ -46,3 +46,23 @@ def test_a_silent_session_set_home_builds_through_the_minds_own_apply(tmp_path):
     mind.where, mind.social = {}, SocialMemory("Rook", ("plank",))
     mind.apply({"goal": "build"})
     assert mind.building and (tmp_path / "memory.json").exists()
+
+
+def test_a_silent_home_session_chooses_build_again_when_its_build_ended_and_it_is_due_to_think(tmp_path):
+    """#299 (hunt, qa 0/6): with no model, the build ended once ("nothing more it can lay here now") and nobody chose it
+    again: the policy wandered and climbed its own wall, 139 pieces laid, none of the home counted. The turn a model
+    takes when the mind is due (it woke itself on the end) is, with none, the same goal again."""
+    import time
+    from nexel_agent.rl.siting import silent_home
+    from nexel_agent.rl.mind import Mind
+    from nexel_agent.rl.social import SocialMemory
+    b = type("B", (), {})()
+    b.social = SocialMemory("Rook", ("plank",))
+    b.mind = Mind("Rook", "", "", None, tmp_path / "memory.json")
+    b.mind.where, b.mind.social = {}, b.social
+    silent_home(b.mind, b.social)
+    assert b.mind.building and b.social.site == "nearest"
+    b.mind.stop_building("nothing more it can lay or make here now", wake=True)
+    assert not b.mind.building and b.mind.due()
+    silent_home(b.mind, b.social)
+    assert b.mind.building and not b.mind.due() and time.monotonic() - b.mind.last < 5
