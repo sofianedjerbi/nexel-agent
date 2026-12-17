@@ -4,6 +4,7 @@ A home far off, or its site dug into before anything was laid, is told to it too
 Without a planner (the sim's training and its tests), social.site is "nearest": the harness's stand-in for the choice,
 as its scenarios stand in for home or store."""
 
+import time
 from .facts import compass
 from .site import site
 
@@ -93,3 +94,11 @@ def told(obs, social) -> str | None:
         return ("Your home is far off" if why == "far" else "Your home's site was dug into before anything was laid") \
             + ": go home (goal home), or build a new home here (goal build with \"new_home\": true)."
     return None
+
+
+def silent_home(mind, social):
+    """A session with no model (--home, #339): the goal a model would set, through the mind's own apply, and again each
+    time the build ended and the mind is due to think (the planner's turn: it chooses build once more, #299)."""
+    mind.salient, mind.last = False, time.monotonic()
+    mind.apply({"goal": "build"})
+    social.site = "nearest"                      # (the place no planner chose: the harness's stand-in)
