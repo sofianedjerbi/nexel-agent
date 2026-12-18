@@ -46,6 +46,7 @@ class SocialMemory:
         self.pile = None                      # (x, y) where it fell, its things on the ground there (rl/pile.py)
         self.up_laid = set()                  # (x, y, z) laid up a storey, (x, y, "stairs"): the view shows the land only
         self.built = set()                    # (x, y, z) of a plank or roof it laid: a built cell (earth, stone: land)
+        self.not_ready = {}                   # (tool, target id): the tick the game said it is ready again (not_ready's ready_at)
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
         self.rest, self.store, self.put, self.fetch = False, None, 0, False   # the planner's: home, store, stored, fetch
         self.pile_items, self.pile_end, self.carried = None, None, {}   # its things where it fell; how that ended (rl/pile.py)
@@ -194,8 +195,10 @@ class SocialMemory:
         return max(inv, key=inv.get) if inv else None
 
     def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None,
-                 why: str | None = None, held=None, code: str | None = None, stand=None) -> list:
+                 why: str | None = None, held=None, code: str | None = None, stand=None, data=None) -> list:
         works.told(self, args, held)               # (a furnace's or a campfire's state, as a store or a take answered)
+        if code == "not_ready" and "target" in args:    # (a cow milked lately: held to the game's tick, none: held, ready();
+            self.not_ready[(tool, args["target"])] = (data or {}).get("ready_at")   # 31 milks of one cow in a row, #298)
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock
             self.up_laid.add((*cell, "dug"))      # on its tile first - seed 7's tunnel took the rock for the cell under it)
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)

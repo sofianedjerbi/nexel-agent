@@ -12,7 +12,7 @@ from nexel_worlds.sim.constants import FOOD_MAX
 from .chars import VIEW_R
 from nexel_worlds.sim.entities import CREATURES
 from .chars import HIGH, ITEMS, LOW, WATER, YOU, height_char
-from . import bed, ring, vocab, works
+from . import bed, held, ring, vocab, works
 from .facts import short
 from .verbs import held_tool
 from nexel_worlds.tiles import ARMOR, BLOCKS, FEED, FILLERS, FOOD, GROUNDS, PLACEABLE, RECIPES, REACH, WEAPONS, WEAR
@@ -140,7 +140,7 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
     if kind == "sleep":                                     # (the bed in reach the mask saw, by where it is: rl/bed.py)
         return "sleep", bed.in_reach(obs) or {"dir": facing}
     if kind in ("feed", "milk"):
-        near = _near(obs, FARM if kind == "feed" else ("cow",))
+        near = _near(obs, FARM) if kind == "feed" else held.cows(obs, social)
         food = next((f for f in FEED if inv.get(f)), None)
         return kind, {"target": near[0]["id"] if near else -1, **({"item": food} if kind == "feed" and food else {})}
     if kind == "wear":
@@ -373,7 +373,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
         elif kind == "feed":
             m[i] = bool(_near(obs, FARM)) and any(inv.get(f) for f in FEED)
         elif kind == "milk":
-            m[i] = bool(_near(obs, ("cow",)))
+            m[i] = bool(held.cows(obs, social))
         elif kind == "wear":
             m[i] = any(inv.get(w) and w not in worn for w in WEAR)
         elif kind == "say":

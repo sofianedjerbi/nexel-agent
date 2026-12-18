@@ -679,7 +679,7 @@ def test_an_act_the_game_refuses_is_logged_with_its_words():
     body = SimpleNamespace(results=[], refused=[], log=True, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
                            crafts=set(), obs_entities=[], tick=0, social_done=set(),
                            ledger=SimpleNamespace(result=lambda *a: None),
-                           social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
+                           social=SimpleNamespace(achieved=lambda *a, **kw: ()), game=live_game())
     LiveBody.done(body, "climb", {"dir": "S"}, {"ok": False, "error": "blocked", "detail": "S is a wall"}, 42)
     LiveBody.done(body, "step", {"dir": "N"}, {"ok": True, "result": {}})
     assert body.refused == [["climb", {"dir": "S"}, "blocked", "S is a wall", 42]]
