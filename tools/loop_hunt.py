@@ -50,6 +50,37 @@ def loops_of(out: str) -> list:
     return report_of(run_of(out)).get("loops", [])
 
 
+STALL = 100                   # the same act this many decisions in a row, nothing crafted or laid meanwhile: a loop
+#                               with no refusal (qa2: pursue x165 for 8 min; qa: jump_S x424 on one tile, #298) - the
+#                               longest such streak in a good session's build is 113, but it lays pieces all along
+
+
+def stalls(run: Path | None) -> list:
+    """The streaks of one act, STALL decisions or more, during which the session's reports (rl.jsonl's minute lines,
+    then report.json) show nothing more crafted or placed: [loop dict, as the report's, error 'no refusal']."""
+    try:
+        lines = [json.loads(x) for x in (run / "Rook" / "rl.jsonl").read_text().splitlines() if x.strip()]
+    except (OSError, ValueError, TypeError):
+        return []
+    made = lambda r: (r.get("crafted") or 0) + (r.get("placed") or 0)
+    reps = [(r["t"], made(r)) for r in lines if "fail_pct" in r] + [(float("inf"), made(report_of(run)))]
+    acts = [r for r in lines if "act" in r]
+    t0, out, i = acts[0]["t"] if acts else 0, [], 0
+    while i < len(acts):
+        j = i
+        while j + 1 < len(acts) and acts[j + 1]["act"] == acts[i]["act"]:
+            j += 1
+        if j - i + 1 >= STALL:
+            before = max((m for t, m in reps if t <= acts[i]["t"]), default=0)
+            after = next(m for t, m in reps if t >= acts[j]["t"])
+            if after <= before:
+                out.append({"loop": [acts[i]["act"], {"from": acts[i]["pos"], "to": acts[j]["pos"]}],
+                            "error": "no refusal: nothing crafted or laid", "n": j - i + 1,
+                            "first": round(acts[i]["t"] - t0), "last": round(acts[j]["t"] - t0)})
+        i = j + 1
+    return out
+
+
 def old_schema(world: Path) -> str:
     """Why the QA server cannot load this save ('' if it can): a save from before the game's present creature fields."""
     try:
@@ -81,7 +112,7 @@ def table(rows: list) -> str:
     """rows: (world name, loop dict): one line a loop, the most repeated first; 'no loop' when there is none."""
     if not rows:
         return "no loop found"
-    lines = ["| world | asked | refused | times | first tick | last tick |", "|---|---|---|---|---|---|"]
+    lines = ["| world | asked | refused | times | first | last |", "|---|---|---|---|---|---|"]     # (a refusal's ticks; a stall's seconds in)
     for world, x in sorted(rows, key=lambda r: -r[1]["n"]):
         asked = f"{x['loop'][0]} {json.dumps(x['loop'][1], sort_keys=True)}"
         lines.append(f"| {world} | {asked} | {x['error']} | {x['n']} | {x['first']} | {x['last']} |")
@@ -107,7 +138,7 @@ def main():
                             "--minutes", str(a.minutes), "--port", str(a.port), "--model-url", "", "--stop-loop", str(a.stop_loop),
                             "--no-kpis", "--runs", str(RUNS / w.name), *(["--home"] if a.home else [])], capture_output=True, text=True)
         run = run_of(r.stdout)
-        found = report_of(run).get("loops", [])
+        found = report_of(run).get("loops", []) + stalls(run)
         print(f"{w.name}: {len(found)} loop(s)" + ("" if r.returncode == 0 else f" (the session exited {r.returncode}: {r.stderr[-200:]})"),
               file=sys.stderr, flush=True)
         rows += [(w.name, x) for x in found]
