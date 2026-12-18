@@ -53,3 +53,21 @@ def test_the_scorecard_has_a_stuck_loops_row_from_the_last_report(tmp_path):
     assert S.own(tmp_path)["stuck loops"] == '311x dig {"dir": "S", "z": 12} occupied'
     (tmp_path / "rl.jsonl").write_text(json.dumps({"t": 1, "fail_pct": 0.0, "loops": []}) + "\n")
     assert S.own(tmp_path)["stuck loops"] == "none"
+
+
+def test_a_source_world_with_no_events_log_still_scores_the_copy(tmp_path, monkeypatch, capsys):
+    """The live scorecard passes --humans the source world's events.jsonl; a world copied from a save with no events
+    log (local/live291/w, the live sessions' world) has none. The copy's own log still holds the run: its people killed
+    and first strikes are read from it, never lost to a FileNotFoundError (#298's confirm session lost them)."""
+    import json
+    t = 10 * M
+    events = [{"type": "join", "name": "Rook", "tick": 0}, {"type": "join", "name": "Mira", "tick": 0},
+              {"type": "attack", "who": {"kind": "agent", "id": 1, "name": "Rook"},
+               "whom": {"kind": "agent", "id": 2, "name": "Mira"}, "tick": t},
+              {"type": "death", "name": "Mira", "who": {"kind": "agent", "id": 1, "name": "Rook"}, "tick": t + 1}]
+    (tmp_path / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events))
+    monkeypatch.setattr(sys, "argv", ["scorecard.py", "--events", str(tmp_path / "events.jsonl"), "--who", "Rook",
+                                      "--humans", str(tmp_path / "source" / "events.jsonl"), "--json"])
+    S.main()
+    who = json.loads(capsys.readouterr().out)["who"]
+    assert (who["people killed"], who["first strikes on people / hour"] is not None) == (1, True), who
