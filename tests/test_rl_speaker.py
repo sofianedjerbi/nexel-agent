@@ -175,3 +175,47 @@ def test_a_reply_never_waits_behind_a_thought_in_flight(tmp_path):
         await thought
     asyncio.run(go())
     assert order == ["thought asked", "reply asked", "reply made", "thought made"]
+
+
+class Replies:
+    """A words model that answers each call in turn (the last one again after the list)."""
+    def __init__(self, *replies):
+        self.replies, self.sent = list(replies), []
+
+    async def post(self, url, timeout, json):
+        self.sent.append(json)
+        reply = self.replies[min(len(self.sent), len(self.replies)) - 1]
+
+        class R:
+            def json(self):
+                return {"choices": [{"message": {"content": reply}}]}
+        return R()
+
+
+def test_an_answer_it_said_already_is_asked_again_and_a_question_is_never_left_unanswered(tmp_path):
+    """#352, the live session's own lines: it had said "mira, i still need wood for my house"; to Mira's "want to team
+    up?" the model wrote it again, and the repeat filter left her with no answer for 93 s. Now the model is asked again,
+    told it said that already, and its new line goes out; written again a second time, the answer still goes out."""
+    said_line = "mira, i still need wood for my house"
+    for replies, answer in (((said_line, "sure, lets team up"), "sure, lets team up"), ((said_line,), said_line)):
+        v, said = speaker(tmp_path, near=(person("Mira", 3),))
+        v.http = Replies(*replies)
+        v.mine.append((0.0, said_line))
+        v.last_said = -1e9
+
+        async def go(v=v):
+            v.hear("Mira", "want to team up?")
+            await settle(v)
+        asyncio.run(go())
+        prompts = [m["messages"][-1]["content"] for m in v.http.sent]
+        assert said == [answer], f"said {said}, prompts {prompts}"
+        assert len(prompts) == 2 and f'You wrote "{said_line}", but you said that already' in prompts[1], prompts
+
+
+def test_a_line_of_its_own_said_just_now_is_still_dropped(tmp_path):
+    v, said = speaker(tmp_path)
+    v.mine.append((0.0, "mira, last ask for wood"))
+
+    async def go():
+        return await v.speak("Mira, last ask for wood", "Mira")
+    assert asyncio.run(go()) is None and said == []
