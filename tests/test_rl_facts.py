@@ -142,3 +142,23 @@ def test_a_death_is_told_from_its_code_and_who_did_it():
     assert F.told(F.read({"type": "death", "name": "Mira", "code": "bitten", "who": tusker})) == "Mira died (bitten by a tusker)"
     assert F.told(F.read({"type": "death", "name": "Mira", "code": "starvation"})) == "Mira died (starved)"
     assert F.told(F.read({"type": "death", "name": "Mira", "cause": "killed by Bob"})) == "Mira died (killed by Bob)"
+
+
+# the confirm session's own pack (12-18, Rook, 54 prompts): iron_ore never showed, "can make" never held a smelt
+SESSION_PACK = {"stone block": 639, "fruit": 23, "berries": 19, "coal": 13, "meat": 13, "wood": 12, "dirt": 11, "seed": 11,
+                "mushroom": 10, "shell_plate": 10, "egg": 8, "copper_ore": 4, "iron_ore": 4, "fiber": 3, "flower": 2,
+                "rope": 1, "torch": 1, "glass": 1, "clay": 1, "sand": 1}
+
+
+def test_the_pack_line_keeps_what_something_it_can_make_takes():
+    line = F.pack({"self": {"inventory": SESSION_PACK}})
+    assert "iron ore" in line and "copper ore" in line and "coal" in line
+    assert "iron ore" not in F.most(SESSION_PACK, F.PACK_KINDS)         # (by count alone it was hidden)
+    assert F.pack({"self": {"inventory": {"stone": 5, "wood": 2}}}) == "5 stone, 2 wood"       # (a small pack: unchanged)
+
+
+def test_a_smelt_is_something_the_pack_can_make():
+    made = F.can_make(SESSION_PACK)
+    assert {"iron_ingot", "copper_ingot"} <= set(made)
+    assert "iron_ingot" not in F.can_make({"iron_ore": 4})              # (nothing to burn: not yet)
+    assert "iron_ingot" not in F.can_make({"coal": 4})

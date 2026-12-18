@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from nexel_worlds.sim.entities import CREATURES
 
-from .works import MAKES, WORKED, fact, how
+from .works import FUEL, MAKES, WORKED, fact, how
 
 HOSTILE = tuple(k for k, c in CREATURES.items() if c.get("damage"))      # the creatures that come at you (the game's: they do damage)
 
@@ -91,13 +91,28 @@ def pack(obs: dict) -> str:
     """What it carries, most first (the observation's own inventory: a single wood counts), the PACK_KINDS biggest,
     then how many kinds more."""
     inv = (obs.get("self") or {}).get("inventory") or {}
-    return most(inv, PACK_KINDS) or "nothing"
+    return most(inv, PACK_KINDS, keep=inputs(inv)) or "nothing"
 
 
-def most(items: dict, n: int) -> str:
-    """The n biggest of a pile, counted, most first, and how many kinds more."""
+def can_make(have: dict) -> list:
+    """What the pack holds the inputs of, from the game's recipes and works together (rl/works.py MAKES): a recipe
+    whose inputs are all in it, a work (a smelt, a dish) whose input is and with something in it to burn."""
+    burns = any(have.get(f) for f in FUEL)
+    return [k for k, r in MAKES.items() if not short(r, have) and (k not in WORKED or burns)]
+
+
+def inputs(have: dict) -> set:
+    """What the things it can make take (and what burns, for a work it can make): items the pack line keeps, however few."""
+    out = {k for name in can_make(have) for k in MAKES[name].inputs}
+    return out | (set(FUEL) if any(n in WORKED for n in can_make(have)) else set())
+
+
+def most(items: dict, n: int, keep=()) -> str:
+    """The n biggest of a pile, counted, most first, and how many kinds more; the kinds in `keep` are told whatever
+    their count (after the biggest: they take no place from them)."""
     top = sorted(items.items(), key=lambda kv: -kv[1])
-    return counted(dict(top[:n])) + (f" and {len(top) - n} more kind{'s' if len(top) - n > 1 else ''}" if len(top) > n else "")
+    shown = top[:n] + [kv for kv in top[n:] if kv[0] in keep]
+    return counted(dict(shown)) + (f" and {len(top) - len(shown)} more kind{'s' if len(top) - len(shown) > 1 else ''}" if len(top) > len(shown) else "")
 
 
 def ground(obs: dict) -> list:

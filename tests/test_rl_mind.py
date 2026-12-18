@@ -173,7 +173,7 @@ def test_records_are_outcomes_only(monkeypatch):
 def test_what_lies_about_and_the_pack_are_facts():
     from nexel_agent.rl.voice import Now
     now = Now("Rook")
-    pack = {f"item{i}": 20 - i for i in range(12)} | {"wood": 1}
+    pack = {f"item{i}": 20 - i for i in range(12)} | {"item12": 1}       # (nothing takes them: the cap holds)
     now.see({"self": {"hp": 20, "hunger": 20, "inventory": pack},
              "items": [{"dx": 0, "dy": 5, "items": {"wood": 3}}, {"dx": 2, "dy": 0, "items": {"meat": 2, "fiber": 1}}]})
     s = now.text()
@@ -688,3 +688,11 @@ def test_an_act_the_game_refuses_is_logged_with_its_words():
     body.log, body.refused = None, []                                    # (no log: nothing kept)
     LiveBody.done(body, "give", {"to": "Mira"}, {"ok": False, "error": "out_of_range", "detail": "Mira is too far"})
     assert body.refused == []
+
+
+def test_the_mind_is_told_a_smelt_it_can_make():
+    from nexel_agent.rl.facts import can_make
+    from nexel_agent.rl.works import WORKED
+    from test_rl_facts import SESSION_PACK
+    made = [k for k in can_make(SESSION_PACK) if k in WORKED]
+    assert "iron_ingot" in made
