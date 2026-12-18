@@ -172,8 +172,12 @@ class SocialMemory:
         return self.asked if self.asked and tick - self.asked_at <= ASKED_S else None
 
     def capped(self, x, y, z) -> bool:
-        """A built cell it laid at z with a block it laid over it: the game digs no cell under another (storeys.py)."""
-        return (x, y, z) in self.built and ((x, y, z + 1) in self.built or (x, y, z + 1, "block") in self.up_laid)
+        """A built cell it laid at z with a block it laid over it: the game digs no cell under another (storeys.py).
+        Or a block it laid in its home's own walls, stone too (land, so not in `built`): a climb's dig at head height
+        took two of them out of a closed hut in the w world, and the home read open."""
+        from .build import own
+        return (x, y, z) in self.built and ((x, y, z + 1) in self.built or (x, y, z + 1, "block") in self.up_laid) or (
+            (x, y, z, "block") in self.up_laid and (x, y) in own(self))
 
     def flags(self, obs: dict) -> tuple:
         """(spoken to just now, an ask open for something I carry, given something by someone this episode)"""
