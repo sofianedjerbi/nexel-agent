@@ -359,10 +359,22 @@ class StreamGame:
         self.late = 0                                    # (views that waited past TICK_S for a tick: the watch asked again)
         self.regions, self.observes, self.has_me = 0, 0, True
         self.fresh = asyncio.Event()
+        self.talking = asyncio.Lock()                    # (a line of its own on its way: act)
         self.client._read = self._read                   # (ticks have no id: the client's reader dropped them)
 
     def __getattr__(self, name):
         return getattr(self.client, name)
+
+    async def act(self, tool: str, **args) -> dict:
+        """The client's act; but none goes out while a line it says is on its way. The game takes a moment to say it
+        (0.1 s), and an act of the same body sent meanwhile replaces it: the line is never said (#352, the live session
+        of 12-18: the body's next act cut its answer to Mira)."""
+        if tool in ("say", "shout"):
+            async with self.talking:
+                return await self.client.act(tool, **args)
+        async with self.talking:
+            pass
+        return await self.client.act(tool, **args)
 
     async def __aenter__(self):
         await self.client.connect()

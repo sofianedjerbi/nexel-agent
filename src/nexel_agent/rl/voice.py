@@ -220,8 +220,10 @@ class Voice:
                 out = await self.line(heard, doing())
                 if out and self.said_before(out):    # (a line it said already is no answer: the model is asked again,
                     out = await self.line(heard, doing(), again=out) or out       # told so; and a reply goes out, #352)
-                if out and await self.speak(out, heard[-1][0], reply=True) is not None:
-                    self.write({"kind": "sent", "to": heard[-1][0], "said": out, "total_s": round(time.monotonic() - heard[0][2], 2)})
+                r = await self.speak(out, heard[-1][0], reply=True) if out else None
+                if r is not None:                    # (sent only when the game said it; else what it answered, #352)
+                    self.write({"kind": "sent" if r.get("ok") else "unsaid", "to": heard[-1][0], "said": out,
+                                "total_s": round(time.monotonic() - heard[0][2], 2), **({} if r.get("ok") else {"error": r.get("error")})})
         finally:
             self.answering = False
 
