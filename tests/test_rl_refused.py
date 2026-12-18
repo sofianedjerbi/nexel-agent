@@ -721,7 +721,7 @@ def test_the_live_body_reports_a_refusal_asked_again_and_again_as_a_loop():
     from nexel_agent.rl.loops import LOOP, over
     body = SimpleNamespace(results=[], refused=[], log=None, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
                            crafts=set(), obs_entities=[], tick=0, social_done=set(), loops={},
-                           ledger=SimpleNamespace(result=lambda *a: None), social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
+                           ledger=SimpleNamespace(result=lambda *a: None), social=SimpleNamespace(achieved=lambda *a, **kw: ()), game=live_game())
     no = {"ok": False, "error": "occupied", "detail": "someone is standing there"}
     for i in range(LOOP):
         LiveBody.done(body, "dig", {"dir": "S", "z": 12, "_stand": (i, 0)}, no, 100 + i)
