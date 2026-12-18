@@ -12,6 +12,7 @@ from nexel_agent.rl.goals import Goal, judge
 from nexel_agent.rl.project import PURSUE
 from nexel_agent.rl.works import MAKES, WORKED
 from nexel_agent.rl.stream import look
+from rl_kit import finish
 
 
 def _env(pack, seed=5):
@@ -46,8 +47,7 @@ def _furnace(env, mine=True, holds=None):
     if mine:
         a.inventory["furnace"] = 1
         act = sim.submit(a, "place", {"x": x, "y": y, "item": "furnace"})
-        while act.result is None:
-            sim.step()
+        finish(sim, act)
         assert act.result.get("ok"), act.result
     else:
         sim.set_tile(x, y, block="furnace")

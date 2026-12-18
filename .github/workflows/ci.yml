@@ -41,6 +41,7 @@ jobs:
   tests:
     name: Tests (Python 3.14)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0

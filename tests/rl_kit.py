@@ -4,6 +4,16 @@ from nexel_agent.rl.encode import N_ACTIONS, action_name
 from nexel_agent.rl.stream import look
 
 
+def finish(sim, act, ticks=5000):
+    """Step the world till the action has its result: by the world's ticks, capped, and a cap met names the action and
+    where the world stands (a bare `while act.result is None` held a CI run for 66 minutes, #343)."""
+    t0 = sim.tick
+    while act.result is None:
+        assert sim.tick - t0 < ticks, f"no result after {ticks} ticks: {act!r} {getattr(act, '__dict__', '')}"
+        sim.step()
+    return act.result
+
+
 def idx(name):
     return next(i for i in range(N_ACTIONS) if action_name(i) == name)
 
