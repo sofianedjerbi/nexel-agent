@@ -5,7 +5,7 @@ loop found, per world; exit 1 if there is any.
     .venv/bin/python tools/loop_hunt.py --minutes 10
 
 The sessions are tools/rl_live_scorecard.py's (a QA copy on its own port, never :7777), run at nice 10 one at a time.
-The loops are the body's own count of identical refusals (rl/live.py LiveBody.loops_over): measurement only."""
+The loops are the body's own count of identical refusals (rl/loops.py over): measurement only."""
 
 import argparse
 import contextlib

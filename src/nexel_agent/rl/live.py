@@ -24,6 +24,7 @@ from .core import split
 from .stream import RegionRefused
 from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
 from .facts import HOSTILE, Join, Say, dist, events
+from .loops import counted, over
 from .social import SocialMemory
 from .verbs import cell_of, on_refused, sent
 from .mind import goal_text
@@ -32,7 +33,6 @@ from .project import OWN, PURSUE, Project, played
 from .voice import Voice
 
 POLICY = Path(__file__).resolve().parents[3] / "models/rook.npz"     # (the shipped body: models/README.md)
-LOOP = 10                                    # (a refusal that came back this often is a loop, #339)
 MODEL_URL = "http://127.0.0.1:8080/v1/chat/completions"             # (the shared local model server, as players.py starts it)
 
 MIN_S, IDLE_S, WAIT_MAX_S, POLL_S = 0.2, 0.5, 5.0, 0.25
@@ -46,7 +46,7 @@ class LiveBody:
         self.stats = {"decisions": 0, "acts": 0, "fails": 0, "interrupted": 0, "idle": 0, "crafted": 0, "placed": 0,
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
-        self.loops: dict = {}                                   # (each refusal by what was asked and why: [count, first tick, last tick], loops())
+        self.loops: dict = {}                                   # (each refusal by what was asked and why: [count, first tick, last tick], rl/loops.py)
         self.results: list = []                                 # (the actions that came back since the last look)
         self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
         self.held: list = []                                    # (the pieces held back since: they rest on one refused)
@@ -72,9 +72,7 @@ class LiveBody:
         if not r.get("ok"):
             self.stats["fails"] += 1
             self.fails_by[r.get("error")] = self.fails_by.get(r.get("error"), 0) + 1
-            n = self.__dict__.setdefault("loops", {}).setdefault(json.dumps([tool, {k: v for k, v in args.items() if not k.startswith("_")}, r.get("error")],
-                                                 sort_keys=True, default=str), [0, tick, tick])
-            n[0], n[2] = n[0] + 1, tick                         # (a stand it was sent from is no part of what was asked)
+            counted(self.__dict__.setdefault("loops", {}), tool, args, r.get("error"), tick)   # (a loop: rl/loops.py)
             if self.log:
                 self.refused.append([tool, args, r.get("error"), r.get("detail"), tick])    # (the game's own words, #198)
         elif tool == "craft":
@@ -195,13 +193,6 @@ class LiveBody:
         if self.voice.answering:
             return ""
         return await self.voice.line([], self.doing(ask), kind="start")
-
-    def loops_over(self, n: int = LOOP) -> list:
-        """The refusals that came back at least n times (`loop`: what was asked, `error`, `n`, the game's `first` and `last`
-        tick), most repeated first: a body asking the game the same thing again and again, #339."""
-        out = [{"loop": json.loads(k)[:2], "error": json.loads(k)[2], "n": c[0], "first": c[1], "last": c[2]}
-               for k, c in self.loops.items() if c[0] >= n]
-        return sorted(out, key=lambda x: -x["n"])
 
     async def play(self):
         self._mind_up()
@@ -365,7 +356,7 @@ class LiveBody:
                              allies=sorted(n for n, r in self.mind.relations.items() if r.get("ally")), aims=self.mind.aims)
         if (g := getattr(self, "game", None)) is not None:     # (how its view was made: rl/stream.py)
             s["view"] = {"observes": g.observes, "regions": g.regions, "late": g.late}
-        s["loops"] = self.loops_over()
+        s["loops"] = over(self.loops)
         s["fail_pct"] = round(100 * s["fails"] / max(1, s["acts"]), 1)
         s["idle_pct"] = round(100 * s["idle"] / max(1, s["decisions"]), 1)
         return {"t": time.time(), **s, "reactions": self.reactions, "fails_by": self.fails_by,
