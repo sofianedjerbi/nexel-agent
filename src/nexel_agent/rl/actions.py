@@ -330,9 +330,9 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
                 from .site import let_go                                                      # TRIES times from here: no climb
                 m[i] = (at[0], at[1]) not in let_go(social, me)                                # starts with it - #257)
             if m[i] and social is not None and at[0] is not None:    # (its jump there only hopped REFUSED times from this
-                from .social import hopped                            # height: the climb goes nowhere - under an overhang the
-                m[i] = not hopped(social, at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z"))   # heights show its top, 2680
-                #   climbs in place live, #330)
+                from .social import hopped, shut                      # height: the climb goes nowhere - under an overhang the
+                ahead = (at[0] + STEP[d][0], at[1] + STEP[d][1], me.get("z"))     # heights show its top, #330; or blocked, #299)
+                m[i] = not (hopped(social, *ahead) or shut(social, *ahead))
         elif kind == "dig":
             bare = ch in GROUND_CH
             if (arg and not held_tool(inv, arg)) or ch == "P":         # (someone on it, "P": tilling under them, refused)

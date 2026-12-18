@@ -389,6 +389,21 @@ def test_among_equal_lacks_the_name_last_is_gathered_first_as_measured(monkeypat
     assert p.act({"self": {"inventory": {}}, "tick": 0}, SimpleNamespace(plan=object(), home=(0, 0), stored=False), False) == ("go", "stone")
 
 
+def test_the_default_hut_without_a_drawn_plan_is_gathered_for_too(monkeypatch):
+    """#299 (hunt after #346: islands lit, qa2 lit, qa bed - no stone, no wood): with no drawn plan (social.plan None, the
+    silent --home session) the project returned at once, nothing was gathered for the hut's campfire and bed, and the
+    build ended on 'nothing more it can lay or make here now' 299 times. The hut is the plan then (plan_of)."""
+    import nexel_agent.rl.project as project
+    seen = []
+    monkeypatch.setattr(project, "lacking", lambda plan, is_laid, inv: (seen.append(plan), project.Counter({"stone": 2}))[1])
+    monkeypatch.setattr("nexel_agent.rl.build.laid_by", lambda obs, social, plan: (lambda c: False))
+    monkeypatch.setattr(Project, "gather", lambda self, obs, social, build_ok=False: ("go", self.item))
+    p = Project()
+    assert p.act({"self": {"inventory": {}}, "tick": 0}, SimpleNamespace(plan=None, home=(0, 0), stored=False), False) == ("go", "stone")
+    from nexel_agent.rl.build import HUT
+    assert seen == [HUT]
+
+
 def test_with_played_the_sim_draws_no_free_filler_as_the_planner_does_not():
     """The planner chose free once in 1266 thoughts over 8 live trials (#181); the sim drew it 4 times in 6 and its
     body spent 63% of its decisions walking free. With played no goal drawn is free (a spell of free play still

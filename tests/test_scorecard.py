@@ -42,3 +42,14 @@ def test_a_person_is_told_from_a_creature_by_kind():
           {"tick": 8, "type": "death", "name": "Rook", "by": "a_tusker", "code": "killed", "who": odd}]
     P = S.players(ev)
     assert "a tusker" not in P and P["a_tusker"]["first_strikes"] == 1 and P["a_tusker"]["people_killed"] == 1
+
+
+def test_the_scorecard_has_a_stuck_loops_row_from_the_last_report(tmp_path):
+    """#339: the refusals asked LOOP times or more, as the live body's report lists them, are one row; none is told too."""
+    import json
+    loop = {"loop": ["dig", {"dir": "S", "z": 12}], "error": "occupied", "n": 311, "first": 5, "last": 400}
+    (tmp_path / "rl.jsonl").write_text(json.dumps({"t": 1, "fail_pct": 6.0, "loops": []}) + "\n" +
+                                       json.dumps({"t": 2, "fail_pct": 6.1, "loops": [loop]}) + "\n")
+    assert S.own(tmp_path)["stuck loops"] == '311x dig {"dir": "S", "z": 12} occupied'
+    (tmp_path / "rl.jsonl").write_text(json.dumps({"t": 1, "fail_pct": 0.0, "loops": []}) + "\n")
+    assert S.own(tmp_path)["stuck loops"] == "none"

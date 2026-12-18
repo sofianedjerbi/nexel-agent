@@ -575,6 +575,25 @@ def test_under_its_own_home_roof_the_climb_is_masked():
     assert not env.encoded()["mask"][idx("climb_N")]
 
 
+def test_the_climb_does_not_dig_through_a_wall_of_its_own_home():
+    """Loop hunt on the w world: inside its stone hut, the body chose climb_E and climb_N, whose dig at head height took
+    the wall's upper block out of the home it had just laid (two holes at z 2, so the judge read the home 0 of 6 and the
+    build laid them again no more, as it counted them laid). A block the game said it laid (stone is land too, so social.built
+    does not keep it) is not a climb's dig either."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)
+    env.obs = look(sim, a)
+    assert env.encoded()["mask"][idx("climb_N")]                        # (a ledge, nobody's home: climbed as ever)
+    env.social.up_laid.add((a.x, a.y - 1, z0 + 2, "block"))            # (it laid a block there, as the game answered)
+    assert env.encoded()["mask"][idx("climb_N")]                        # (off its home: a block laid is land, climbed)
+    env.social.home = (a.x, a.y - 1)                                    # (on its home: its wall's block, not dug)
+    assert not env.encoded()["mask"][idx("climb_N")]
+
+
 @pytest.mark.parametrize("up, roofed, can", [(0, False, True), (1, False, True), (1, True, False), (2, False, False)])
 def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
     """#208: the plain jump had no mask: onto a step two layers high, or one with a block over its head, the game
@@ -720,6 +739,41 @@ def test_a_climb_whose_jump_only_hops_there_is_not_offered_from_that_height():
         assert offered(), (k, env.social.__dict__.get("refused"))
         env.step(idx("climb_N"))
         assert (a.x, a.y) == (x0, y0), (k, a.x - x0, a.y - y0)          # (the game's answer: a hop, no move)
+    assert not offered(), env.social.__dict__.get("refused")
+
+
+def test_a_climb_whose_jump_the_game_refuses_blocked_is_not_offered_from_that_height():
+    """#299 (hunt, world w): `jump dir=E` refused `blocked` ("a wall, too high to jump") 30 times, climb_E offered each
+    tick: the climb's jump was refused and held as a shut way (social.shut) but only a hop (#333) masked the climb.
+    A jump there refused REFUSED times from this height: the climb is not offered."""
+    from nexel_worlds.cells import runs_col
+    from nexel_agent.rl.social import REFUSED
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    a.inventory["wood_pickaxe"] = 1
+    x0, y0, z0 = a.x, a.y, sim.height(a)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            sim.set_tile(x0 + dx, y0 + dy, block="none")
+            sim.world.set(x0 + dx, y0 + dy, level=z0)
+    x, y = x0, y0 - 1
+    sim.raze(x, y)
+    sim.world.chunk(x >> 5, y >> 5).cols[(y & 31) * 32 + (x & 31)] = runs_col([z0, z0 + 2, z0 + 3])
+    sim.world.relay(x, y)
+    sim.set_tile(x, y, cause="dev", ores=True)
+
+    def offered():
+        a.x, a.y, a.z = x0, y0, z0
+        env.obs = look(sim, a)
+        env.obs["self"].pop("step_in", None)
+        env.social.see(env.obs)
+        return bool(env.encoded()["mask"][idx("climb_N")])
+
+    for k in range(REFUSED):
+        assert offered(), (k, env.social.__dict__.get("refused"))
+        env.social.achieved("jump", {"dir": "N"}, False, k, 0.0, code="blocked", stand=(x0, y0),
+                            why="N is a wall, too high to jump")
     assert not offered(), env.social.__dict__.get("refused")
 
 

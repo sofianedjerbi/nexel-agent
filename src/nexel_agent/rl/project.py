@@ -121,8 +121,6 @@ class Project:
     def act(self, obs: dict, social, build_ok: bool):
         from .build import laid_by, plan_of
         self.stuck = None                       # (what it lacks out of reach: this decision's, never an old one)
-        if getattr(social, "plan", None) is None:
-            return None
         inv = obs["self"].get("inventory", {})
         if self.item and inv.get(self.item, 0) < self.until and (step := self.gather(obs, social, build_ok)) is not None:
             return step                         # (on its trip; that item out of reach now: what it lacks, chosen again)

@@ -710,3 +710,67 @@ def test_a_dig_refused_for_someone_standing_there_waits_till_they_are_gone():
     env.obs = look(sim, a)
     s.see(env.obs)
     assert not refused(s, X, Y, z, 0, items=("dig",)), state()
+
+
+def test_the_live_body_reports_a_refusal_asked_again_and_again_as_a_loop():
+    """#339: fails_by counts the error only; the same ask refused the same way LOOP times is one loop in the stats, by what
+    was asked (not by where it was sent from), with its count and first and last tick; fewer times, none."""
+    from types import SimpleNamespace
+    from collections import Counter
+    from nexel_agent.rl.live import LOOP, LiveBody
+    body = SimpleNamespace(results=[], refused=[], log=None, foes={}, me={"hp": 20}, made={}, stats=Counter(), fails_by={},
+                           crafts=set(), obs_entities=[], tick=0, social_done=set(), loops={},
+                           ledger=SimpleNamespace(result=lambda *a: None), social=SimpleNamespace(achieved=lambda *a: ()), game=live_game())
+    no = {"ok": False, "error": "occupied", "detail": "someone is standing there"}
+    for i in range(LOOP):
+        LiveBody.done(body, "dig", {"dir": "S", "z": 12, "_stand": (i, 0)}, no, 100 + i)
+    for i in range(LOOP - 1):
+        LiveBody.done(body, "dig", {"dir": "N", "z": 12}, no, 200 + i)
+    assert LiveBody.loops_over(body) == [{"loop": ["dig", {"dir": "S", "z": 12}], "error": "occupied", "n": LOOP, "first": 100,
+                                          "last": 100 + LOOP - 1}]
+
+
+def test_a_walk_the_game_finds_no_path_for_is_held_by_where_it_goes_not_by_where_it_was_sent_from():
+    """#299 (islands): a build's walk to (-6,23) was refused 'no_path' from (2,24), (2,23) ... (-2,31): the body moved a tile
+    between tries, so the per-stand count never filled. Counted by its target, REFUSED times hold it as a way found shut."""
+    from nexel_agent.rl.achieve import Ledger
+    from nexel_agent.rl.live import LiveBody
+    from nexel_agent.rl.site import no_way
+    b = LiveBody.__new__(LiveBody)
+    b.results, b.ledger, b.made, b.foes, b.stats, b.social_done = [], Ledger(), {}, {}, {"placed": 0, "interrupted": 0, "acts": 0, "fails": 0}, set()
+    b.fails_by, b.refused, b.held, b.last_ok, b.log, b.fighting, b.loops = {}, [], [], 0.0, None, False, {}
+    b.social, b.obs_entities, b.tick = SocialMemory("Rook", ("plank",)), [], 0
+    b.game = live_game()
+    no = {"ok": False, "error": "no_path", "detail": "no walkable path to (-6,23)"}
+    for i in range(REFUSED - 1):
+        b.me = {"x": 2, "y": 24 - i, "hp": 20}
+        b.done("move_to", {"x": -6, "y": 23}, no)
+    assert (-6, 23) not in no_way(b.social)
+    b.me = {"x": -2, "y": 31, "hp": 20}
+    b.done("move_to", {"x": -6, "y": 23}, no)
+    assert (-6, 23) in no_way(b.social)
+    b.done("move_to", {"x": 5, "y": 5}, {"ok": True, "result": {}})
+    assert (5, 5) not in no_way(b.social)
+
+
+def test_a_wall_dig_the_game_refused_out_of_range_from_this_stand_is_not_the_way_out_again():
+    """#299 (hunt after #346, w 6/6 -> 0/6): walled in, way_out dug the rim at (-24, 93) and the game answered out_of_range
+    ("height counted"), 30 times from the same tile: the rim filter asked refused() with no stand, and an out-of-range
+    refusal counts only for its stand. It is asked of the stand it will be dug from."""
+    from nexel_agent.rl.chars import YOU
+    from nexel_agent.rl.site import way_out
+    n = 2 * VIEW_R + 1
+    grid = ["#" * n for _ in range(n)]
+    grid[VIEW_R] = "#" * VIEW_R + YOU + "#" * VIEW_R
+    obs = {"self": {"x": 10, "y": 20, "z": 10}, "grid": grid}
+    dirs = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
+    s = SocialMemory("Rook", ("plank",))
+    ask = lambda: way_out(obs, {"."}, frozenset(), dirs, lambda *a: None, clearable=frozenset("#"), social=s)   # noqa: E731
+    first = ask()
+    assert first and first[0] == "dig", first
+    x, y = 10 + dirs[first[1]["dir"]][0], 20 + dirs[first[1]["dir"]][1]
+    for _ in range(REFUSED):
+        s.achieved("dig", first[1], False, 0, 99.0, why="out of reach", code="out_of_range", stand=(10, 20))
+    assert refused(s, x, y, first[1]["z"], 1, stand=(10, 20), items=("dig",))
+    again = ask()
+    assert not again or (again[0] == "dig" and again[1]["dir"] != first[1]["dir"]), again

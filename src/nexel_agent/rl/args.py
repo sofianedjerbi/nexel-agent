@@ -15,6 +15,8 @@ def parser(policy, model_url) -> argparse.ArgumentParser:
                    "4-bit), or voice.FALLBACK_MODEL")
     p.add_argument("--minutes", type=float, default=None)
     p.add_argument("--log", default="")
+    p.add_argument("--home", action="store_true", help="with no model: the goal 'build' set through the mind's apply, once (tools/loop_hunt.py, #339)")
+    p.add_argument("--stop-loop", type=int, default=0, help="end the session once one refusal came back this often (0: never), #339")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--mask", type=int, default=1, help="the policy was trained with the legal-action mask")
     p.add_argument("--teleport", default="", help="x,y,z: on a --dev server, start there")

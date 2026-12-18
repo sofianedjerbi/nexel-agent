@@ -172,8 +172,12 @@ class SocialMemory:
         return self.asked if self.asked and tick - self.asked_at <= ASKED_S else None
 
     def capped(self, x, y, z) -> bool:
-        """A built cell it laid at z with a block it laid over it: the game digs no cell under another (storeys.py)."""
-        return (x, y, z) in self.built and ((x, y, z + 1) in self.built or (x, y, z + 1, "block") in self.up_laid)
+        """A built cell it laid at z with a block it laid over it: the game digs no cell under another (storeys.py).
+        Or a block it laid in its home's own walls, stone too (land, so not in `built`): a climb's dig at head height
+        took two of them out of a closed hut in the w world, and the home read open."""
+        from .build import own
+        return (x, y, z) in self.built and ((x, y, z + 1) in self.built or (x, y, z + 1, "block") in self.up_laid) or (
+            (x, y, z, "block") in self.up_laid and (x, y) in own(self))
 
     def flags(self, obs: dict) -> tuple:
         """(spoken to just now, an ask open for something I carry, given something by someone this episode)"""
@@ -254,6 +258,14 @@ class SocialMemory:
                     if e.get("item") == "dig":
                         e["item"] = next(iter(by))
                         e["tries"] = by[e["item"]]
+        if tool == "move_to" and "x" in args and code == "no_path":    # (a walk the game finds no way for, from wherever the body
+            tx, ty = args["x"], args["y"]                              # stood: counted by where it goes, not by the tile it was
+            np = self.__dict__.setdefault("no_path", {})               # sent from - each try of a build moved it a tile and the
+            np[(tx, ty)] = np.get((tx, ty), 0) + 1                     # per-stand count never filled: 25 walks to (-6,23), #299)
+            if np[(tx, ty)] >= REFUSED:
+                self.__dict__.setdefault("no_way", set()).add((tx, ty))   # (held as a way found shut: site.no_way, the builder looks past)
+        elif tool == "move_to" and ok and "x" in args:
+            self.__dict__.setdefault("no_path", {}).pop((args["x"], args["y"]), None)    # (it went: the way is open)
         if tool == "place" and at:                          # (what the game refused where, and why, in its words: the
             k, rf = (*at, args.get("z")), self.__dict__.setdefault("refused", {})   # planner is told;
             if ok:                                          # laid since: no longer refused
