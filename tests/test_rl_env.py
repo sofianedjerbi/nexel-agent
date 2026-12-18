@@ -575,6 +575,25 @@ def test_under_its_own_home_roof_the_climb_is_masked():
     assert not env.encoded()["mask"][idx("climb_N")]
 
 
+def test_the_climb_does_not_dig_through_a_wall_of_its_own_home():
+    """Loop hunt on the w world: inside its stone hut, the body chose climb_E and climb_N, whose dig at head height took
+    the wall's upper block out of the home it had just laid (two holes at z 2, so the judge read the home 0 of 6 and the
+    build laid them again no more, as it counted them laid). A block the game said it laid (stone is land too, so social.built
+    does not keep it) is not a climb's dig either."""
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    sim, a = env.sim, env.a
+    z0 = sim.height(a)
+    sim.set_tile(a.x, a.y - 1, block="none")
+    sim.world.set(a.x, a.y - 1, level=z0 + 1)
+    env.obs = look(sim, a)
+    assert env.encoded()["mask"][idx("climb_N")]                        # (a ledge, nobody's home: climbed as ever)
+    env.social.up_laid.add((a.x, a.y - 1, z0 + 2, "block"))            # (it laid a block there, as the game answered)
+    assert env.encoded()["mask"][idx("climb_N")]                        # (off its home: a block laid is land, climbed)
+    env.social.home = (a.x, a.y - 1)                                    # (on its home: its wall's block, not dug)
+    assert not env.encoded()["mask"][idx("climb_N")]
+
+
 @pytest.mark.parametrize("up, roofed, can", [(0, False, True), (1, False, True), (1, True, False), (2, False, False)])
 def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
     """#208: the plain jump had no mask: onto a step two layers high, or one with a block over its head, the game
