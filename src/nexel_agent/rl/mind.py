@@ -15,14 +15,14 @@ from pathlib import Path
 
 from nexel_worlds.sim.constants import sec
 from nexel_worlds.tiles import FOOD
-from .facts import Attack, Give, Say, dist, events, named, needs, people, short
+from .facts import Attack, Give, Say, can_make, dist, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
 from .notes import Notes
 from .building import BUILD, Building
 from .goals import KINDS, Goal, account, judge, whole
 from .pursue import DROPS
-from .works import FUEL, MAKES
+from .works import FUEL, MAKES, WORKED
 from . import home, mine, pile, site, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
@@ -182,8 +182,10 @@ class Mind(Building):
         if self.tried:
             lines.append("Your goals so far, and how often done: " + "; ".join(
                 f"{t}: {d} of {n}" for t, (n, d) in sorted(self.tried.items(), key=lambda kv: -kv[1][0])[:5]) + ".")
-        if me.get("craftable"):
-            lines.append("Your pack has enough to make: " + ", ".join(list(me["craftable"])[:8]) + ".")
+        made = list(me.get("craftable") or ())[:8]       # (the game's list: its recipes; the works, a smelt, a dish, it does not list)
+        made += [k for k in can_make(have) if k in WORKED and k not in made]
+        if made:
+            lines.append("Your pack has enough to make: " + ", ".join(made) + ".")
         if close:
             lines.append("Things you could make with a little more: " + "; ".join(close) + ".")
         if self.told:
