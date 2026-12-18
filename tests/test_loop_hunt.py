@@ -66,3 +66,29 @@ def test_a_silent_home_session_chooses_build_again_when_its_build_ended_and_it_i
     assert not b.mind.building and b.mind.due()
     silent_home(b.mind, b.social)
     assert b.mind.building and not b.mind.due() and time.monotonic() - b.mind.last < 5
+
+
+def _run(tmp_path, acts, reports, placed_end):
+    (tmp_path / "Rook").mkdir()
+    lines = [{"t": float(t), "pos": pos, "hp": 20, "act": a} for t, a, pos in acts] + \
+            [{"t": float(t), "fail_pct": 0.0, "crafted": 0, "placed": p} for t, p in reports]
+    (tmp_path / "Rook" / "rl.jsonl").write_text("\n".join(json.dumps(x) for x in sorted(lines, key=lambda x: x["t"])))
+    (tmp_path / "Rook" / "report.json").write_text(json.dumps({"crafted": 0, "placed": placed_end, "loops": []}))
+    return tmp_path
+
+
+def test_the_same_act_again_and_again_with_nothing_made_is_a_loop_with_no_refusal(tmp_path):
+    """qa2 under argmax (#298): pursue x165 for 8 min, the game refusing nothing, nothing crafted or laid - the
+    refusal count never saw it; jump_S x142 on one tile in qa."""
+    walk = [(t, "pursue", [t, 0]) for t in range(165)]
+    found = H.stalls(_run(tmp_path, walk, [(60, 0), (120, 0)], 0))
+    assert [(x["loop"][0], x["n"], x["error"]) for x in found] == [("pursue", 165, "no refusal: nothing crafted or laid")], found
+
+
+def test_a_long_build_that_lays_pieces_all_along_is_no_loop(tmp_path):
+    build = [(t, "build", [0, 0]) for t in range(113)]          # (the longest build streak of a good session: 113)
+    assert H.stalls(_run(tmp_path, build, [(60, 20), (120, 45)], 58)) == []
+
+
+def test_a_short_streak_is_no_loop(tmp_path):
+    assert H.stalls(_run(tmp_path, [(t, "pursue", [t, 0]) for t in range(H.STALL - 1)], [], 0)) == []
