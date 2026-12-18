@@ -2,6 +2,11 @@
 
 from nexel_worlds.ores import best_tool
 
+# A bed takes the one tile its plan gives it: its head to the north, on its own tile (the game's "bed"). Said with no
+# face, the game turns it away from who lays it, and east or west it lies on two tiles (nexel-worlds #542, #705): its
+# head on the plan's next cell, a wall or a chest, and refused (#355).
+ONE_TILE = {"bed": {"face": "N"}}
+
 
 def split(cmd) -> list:
     """The tool calls of one action: itself; or, climb, the game's own way up a step: the block over your head dug
@@ -18,8 +23,10 @@ def split(cmd) -> list:
         stand = {"_stand": (args["go"]["x"], args["go"]["y"])} if args.get("go") else {}   # (where it plans to lay them from:
         #   a walk that stops short does not make the stand the refusal is kept by, #218)
         return go + [("dig", {"dir": p[4], "z": p[3], "x": p[0], "y": p[1], **stand, **({"with": p[5]} if p[5] else {})})
-                     if p[2] == "dig" else ("dig", {"x": p[0], "y": p[1], "with": p[3]}) if p[2] == "till" else ("place", {"x": p[0], "y": p[1], "item": p[2], **stand, **({"z": p[3]} if len(p) > 3 and p[3] is not None else {}), **(p[4] if len(p) > 4 else {})})
+                     if p[2] == "dig" else ("dig", {"x": p[0], "y": p[1], "with": p[3]}) if p[2] == "till" else ("place", {"x": p[0], "y": p[1], "item": p[2], **stand, **({"z": p[3]} if len(p) > 3 and p[3] is not None else {}), **(p[4] if len(p) > 4 else {}), **ONE_TILE.get(p[2], {})})
                      for p in args["pieces"]] or [("noop", {})]
+    if tool == "place" and args.get("item") in ONE_TILE:      # (the policy's place in front: the same bed)
+        return [(tool, {**args, **ONE_TILE[args["item"]]})]
     return [cmd]
 
 
