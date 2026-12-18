@@ -7,6 +7,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.held import ready
 from nexel_agent.rl.social import SocialMemory
 from nexel_worlds.sim import Creature
+from nexel_worlds.sim.constants import MILK_EVERY, sec
 from rl_kit import idx
 
 
@@ -33,6 +34,10 @@ def test_a_cow_refused_not_ready_in_the_game_is_not_offered_again():
     assert _milk_offered(env), "the cow in reach: offered (the game refuses the next one)"
     env.step(idx("milk"))                                    # (refused: milked recently)
     assert not _milk_offered(env), "a cow refused not_ready is still offered (the 31 milks)"
+    at = env.social.not_ready[("milk", cow.id)]              # (the game's ready_at, nexel-worlds #709)
+    assert at == cow.milked + sec(MILK_EVERY), (at, cow.milked)
+    env.obs["tick"] = at
+    assert _milk_offered(env), "the cow ready again at the game's tick: offered again"
 
 
 def test_a_not_ready_hold_ends_at_the_tick_the_refusal_gives():
