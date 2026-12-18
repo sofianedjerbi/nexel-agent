@@ -158,11 +158,11 @@ def main():
     ap.add_argument("--events", required=True, help="the world's events.jsonl the run played in")
     ap.add_argument("--who", default="Rook")
     ap.add_argument("--logs", default="", help="the AI player's own log directory (mind.jsonl, latency.jsonl, the --log file)")
-    ap.add_argument("--humans", default="", help="an events.jsonl with real people in it (default: --events)")
+    ap.add_argument("--humans", default="", help="an events.jsonl with real people in it (default, or when there is none: --events)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     P = players(read(a.events))
-    H = players(read(a.humans)) if a.humans else P
+    H = players(read(a.humans)) if a.humans and Path(a.humans).exists() else P     # (a world saved with no events log)
     humans = [row(p) for n, p in H.items() if not p["bot"] and p["lines"] and len(p["active"]) >= 5 and n != a.who]
     mine = row(P[a.who]) if a.who in P else {}
     extra = own(Path(a.logs)) if a.logs else {}
