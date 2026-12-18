@@ -5,7 +5,7 @@ import numpy as np
 
 from nexel_agent.rl.achieve import Ledger
 from nexel_agent.rl.core import SimEnv
-from rl_kit import idx, neighbour_beside
+from rl_kit import finish, idx, neighbour_beside
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC, legal
 from nexel_agent.rl import folk
 from nexel_agent.rl.stream import look
@@ -206,8 +206,7 @@ def test_every_dig_swings_the_right_tool_from_the_pack_and_it_is_faster():
         cmd = to_command(idx("dig_down"), obs, "S")
         assert cmd == ("dig_down", {"with": "pickaxe"} if tool else {})
         act, t0 = env.sim.submit(env.a, *cmd), env.sim.tick
-        while act.result is None:
-            env.sim.step()
+        finish(env.sim, act)
         assert act.result["ok"]
         times[tool] = env.sim.tick - t0
     assert times["pickaxe"] < times[None]

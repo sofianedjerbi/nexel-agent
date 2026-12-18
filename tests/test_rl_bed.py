@@ -82,7 +82,7 @@ def test_a_bed_set_down_any_way_is_read_laid_and_slept_in(face):
     from nexel_agent.rl.build import laid
     from nexel_agent.rl.core import SimEnv
     from nexel_agent.rl.encode import CHAR_ID, SIDE, encode
-    from rl_kit import idx
+    from rl_kit import finish, idx
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
     sim, a = env.sim, env.a
@@ -92,8 +92,7 @@ def test_a_bed_set_down_any_way_is_read_laid_and_slept_in(face):
                 sim.set_tile(a.x + i, a.y + j, block="none")
     a.inventory["bed"] = 1
     act = sim.submit(a, "place", {"x": a.x + 2, "y": a.y + 1, "item": "bed", "face": face})
-    while act.result is None:
-        sim.step()
+    finish(sim, act)
     assert act.result.get("ok") and sim.world.block(a.x + 2, a.y + 1) == BEDS[face], (act.result, sim.world.block(a.x + 2, a.y + 1))
     sim.items[(a.x - 1, a.y)] = {"wood": 1}                       # (a pile: "$" on the grid; a bed any way is no "$", #193)
     env.obs = obs = look(sim, a)
