@@ -7,7 +7,7 @@ import pytest
 
 from nexel_agent.rl.achieve import ACHIEVEMENTS, Ledger, crafter_score
 from nexel_agent.rl.core import HURT, SimEnv
-from rl_kit import during_next_tick, idx
+from rl_kit import during_next_tick, finish, idx
 from nexel_agent.rl.encode import ACTIONS, N_ACTIONS, N_CHARS, SIDE, VEC
 from nexel_agent.rl.stream import look
 
@@ -397,8 +397,7 @@ def _lay(env, x, y, z, item):
     a, args = env.a, {"x": x, "y": y, "z": z, "item": item}
     a.inventory[item] = a.inventory.get(item, 0) + 1
     act = env.sim.submit(a, "place", dict(args))
-    while act.result is None:
-        env.sim.step()
+    finish(env.sim, act)
     assert act.result.get("ok"), (args, act.result)
     env.social.achieved("place", args, True, env.sim.tick, 99.0)
 
@@ -433,8 +432,7 @@ def _do(env, tool, args):
     sim, a = env.sim, env.a
     env.social.see(look(sim, a))
     act = sim.submit(a, tool, dict(args))
-    while act.result is None:
-        sim.step()
+    finish(sim, act)
     res = act.result
     env.social.achieved(tool, args, bool(res.get("ok")), sim.tick, 99.0, res.get("to"), res.get("cell"), res.get("error"))
     env.obs = look(sim, a)
@@ -514,8 +512,7 @@ def test_a_wall_it_did_not_lay_is_climbed_as_the_game_shows_it(land, planks, cli
     assert (sim.height(a) > z0) == climbs and (env.ledger.counts["fails"] > fails) != climbs, (sim.height(a), z0)
     if not climbs:                                                       # (the wall stands: the plain dig asked too)
         act = sim.submit(a, "dig", {"dir": "N", "with": "pickaxe"})
-        while act.result is None:
-            sim.step()
+        finish(sim, act)
         assert act.result.get("error") == "bad_target", act.result
 
 
@@ -609,8 +606,7 @@ def test_a_jump_is_masked_as_the_game_lands_it(up, roofed, can):
     env.obs = look(sim, a)
     assert bool(env.encoded()["mask"][idx("jump_N")]) == can, (up, roofed, env.obs["self"].get("over_head"))
     act = sim.submit(a, "jump", {"dir": "N"})
-    while act.result is None:
-        sim.step()
+    finish(sim, act)
     assert bool(act.result.get("ok")) == can, act.result
 
 
@@ -866,8 +862,7 @@ def test_a_bed_someone_else_lies_in_is_not_offered_till_they_get_up():
     env.obs = sight.observe()
     assert env.obs.get("beds_taken") == [[1, 0, 0]] and not take(), (env.obs.get("beds_taken"), sim.lying)
     mine = sim.submit(a, "sleep", {"x": a.x + 1, "y": a.y})         # (the game says so too)
-    while mine.result is None:
-        sim.step()
+    finish(sim, mine)
     assert mine.result.get("error") == "bed_taken", mine.result
     from nexel_agent.rl.stream import SimSight
     late = SimSight(sim, a)                                         # (a view made after she lay down: no "down" heard)
