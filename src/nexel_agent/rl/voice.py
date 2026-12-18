@@ -126,9 +126,14 @@ class Voice:
             out.append(f"You are after: {doing}.")
         return "\n".join(out)
 
-    async def line(self, heard: list, doing: str = "", kind="reply") -> str:
-        """The model's line to the lines `heard` (or, none, to start talk); '' when it says nothing."""
-        user = self.facts(heard, doing) + "\n/no_think"
+    def said_before(self, line: str) -> bool:
+        return any(x.lower() == line.lower() for _, x in self.mine)
+
+    async def line(self, heard: list, doing: str = "", kind="reply", again: str = "") -> str:
+        """The model's line to the lines `heard` (or, none, to start talk); '' when it says nothing. `again`: the line
+        it wrote and had said already, told to it so its answer is to what was said, in new words."""
+        user = self.facts(heard, doing) + (f'\nYou wrote "{again}", but you said that already: answer what was just said '
+                                           "to you, in new words." if again else "") + "\n/no_think"
         try:
             out, t = await self.post([{"role": "system", "content": self.system}, {"role": "user", "content": user}],
                                      WORDS_TOKENS, words=True)
@@ -174,8 +179,8 @@ class Voice:
 
     async def speak(self, line: str, to: str | None = None, reply: bool = False):
         """The one way a line goes out. Held back (None) when it is too soon after its last line, when it is a line
-        of its own and it was not spoken to since its last one and OPEN_S has not passed, or when it said it just now;
-        else sent (the game's result)."""
+        of its own and it was not spoken to since its last one and OPEN_S has not passed, or when it is a line of its own
+        it said just now; else sent (the game's result)."""
         line, t = (line or "").strip(), time.monotonic()
         spoken_to = reply and self.heard_at > self.last_said       # (an answer to what was said since its last line goes at once, #11)
         if reply and not spoken_to and t - self.last_said < GAP_S:      # (another answer waits its turn; a line of its own is dropped)
@@ -185,8 +190,8 @@ class Voice:
             return None
         if not reply and t - self.last_said < OPEN_S and self.heard_at <= self.last_said:
             return None
-        if any(x.lower() == line.lower() for _, x in self.mine):
-            return None
+        if not reply and self.said_before(line):       # (a line of its own said again: dropped; an answer is never dropped
+            return None                                # for it: answer() asks again first, #352)
         if acts.pack_dump(line, self.now.items, (self.now.obs.get("self") or {}).get("inventory")) and not (reply and self.asked_pack):
             self.write({"kind": "dropped", "said": line, "why": "reads out the pack"})
             return None
@@ -213,6 +218,8 @@ class Voice:
             while self.inbox:
                 heard, self.inbox = self.inbox, []
                 out = await self.line(heard, doing())
+                if out and self.said_before(out):    # (a line it said already is no answer: the model is asked again,
+                    out = await self.line(heard, doing(), again=out) or out       # told so; and a reply goes out, #352)
                 if out and await self.speak(out, heard[-1][0], reply=True) is not None:
                     self.write({"kind": "sent", "to": heard[-1][0], "said": out, "total_s": round(time.monotonic() - heard[0][2], 2)})
         finally:
