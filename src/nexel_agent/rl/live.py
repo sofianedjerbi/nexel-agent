@@ -41,7 +41,7 @@ MIN_S, IDLE_S, WAIT_MAX_S, POLL_S = 0.2, 0.5, 5.0, 0.25
 class LiveBody:
     def __init__(self, a):
         from .npolicy import NumpyPolicy
-        self.a, self.pol, self.rng = a, NumpyPolicy(a.policy), np.random.default_rng(a.seed)
+        self.a, self.pol, self.rng = a, NumpyPolicy(a.policy), np.random.default_rng(a.seed) if a.sample else None
         self.facing, self.last, self.last_ok, self.hurt = "S", 0, 0.0, 0.0
         self.stats = {"decisions": 0, "acts": 0, "fails": 0, "interrupted": 0, "idle": 0, "crafted": 0, "placed": 0,
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}

@@ -17,7 +17,9 @@ def parser(policy, model_url) -> argparse.ArgumentParser:
     p.add_argument("--log", default="")
     p.add_argument("--home", action="store_true", help="with no model: the goal 'build' set through the mind's apply, once (tools/loop_hunt.py, #339)")
     p.add_argument("--stop-loop", type=int, default=0, help="end the session once one refusal came back this often (0: never), #339")
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--sample", action="store_true", help="act on a draw from the policy, as in training (experiments); "
+                   "default: its most likely legal action, so a rare draw is never played live (#298)")
+    p.add_argument("--seed", type=int, default=0, help="the --sample draws' seed")
     p.add_argument("--mask", type=int, default=1, help="the policy was trained with the legal-action mask")
     p.add_argument("--teleport", default="", help="x,y,z: on a --dev server, start there")
     p.add_argument("--brain", type=int, default=0, help="serve what it sees and thinks on 127.0.0.1:PORT/feed (rl/brain.py)")
