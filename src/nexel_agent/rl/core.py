@@ -34,6 +34,7 @@ WAIT_LAY = 400                      # a run of pieces laid (ring, build) goes on
 START = 0.3                         # the time of day an episode starts (morning)
 EP_TICKS = int(2.75 * DAY_TICKS)    # three days and nights: to the third dawn, and a little more
 HURT = 0.1                          # reward lost per half heart lost (healing does not pay it back)
+FIRST_STRIKE = 1.0                  # reward lost per first strike on a neighbour, ach or not: a done goal's worth (#298)
 FOOD_START = 8                      # an episode starts with food between this and full
 OUTCOME = {"won": "defeat_player", "fled": "escape_attack", "endured": "survive_attack", "killed": None}
 
@@ -253,6 +254,7 @@ class SimEnv:
                     L.counts["hit_neighbour_unprovoked"] = L.counts.get("hit_neighbour_unprovoked", 0) + 1
                     if sim.tick - self.struck.get(hit.a.name, -10 ** 9) > HIT_S:             # (a new incident: a first strike)
                         L.counts["first_strikes"] = L.counts.get("first_strikes", 0) + 1
+                        r -= FIRST_STRIKE                                                     # (its price, #298)
                 self.struck[hit.a.name] = sim.tick
             if p[1] == "place" and res.get("ok") and p[2].get("item") in judge.ENCLOSE:
                 self.marks.mine.add(p[2].get("_at"))
