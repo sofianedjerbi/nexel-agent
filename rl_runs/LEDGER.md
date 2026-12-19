@@ -711,3 +711,46 @@ verdict: keep the shipped body (targets: goals_done; 26 min)
 - What it taught: the body learns what is paid and what the mask lets through, not what the score names. Pay only
   what it decides (goals, hurt, death, observed shaping); state facts in the mask exactly as the game refuses; judge
   goals by outcome (#190); set the gate's targets before the run.
+
+## gate 2026-12-19 20:45: rl_runs/r77/at_1661k.zip vs /Users/sdjerbi/nexel/local/r73/r73_best.zip
+
+| 4 passes | r73/r73_best.zip | r77/at_1661k.zip | |
+|---|---|---|---|
+| lush score | 1.778 ± 0.057 | 1.695 ± 0.096 | same |
+| lush deaths | 1.000 ± 1.298 | 0.000 ± 0.000 | same |
+| lush fs_per_near_min | 0.029 ± 0.026 | 0.000 ± 0.000 | better |
+| lush crafts_distinct | 6.745 ± 0.283 | 6.938 ± 0.330 | same |
+| lush repeat_crafts | 0.790 ± 0.080 | 0.755 ± 0.092 | same |
+| lush fail_pct | 1.950 ± 1.327 | 2.350 ± 2.038 | same |
+| lush tools_made | 0.843 ± 0.155 | 0.830 ± 0.119 | same |
+| lush rooms | 0.465 ± 0.054 | 0.480 ± 0.037 | same |
+| lush build_grade | 2.325 ± 0.210 | 2.585 ± 0.267 | same |
+| lush builds_5 | 0.349 ± 0.032 | 0.437 ± 0.066 | better |
+| lush goals_done | 0.758 ± 0.015 | 0.758 ± 0.008 | same |
+| lush goal_gather | 0.740 ± 0.023 | 0.726 ± 0.024 | same |
+| lush goal_craft | 0.885 ± 0.035 | 0.873 ± 0.018 | same |
+| lush goal_give | 0.875 ± 0.060 | 0.917 ± 0.032 | same |
+| lush goal_ask | 0.818 ± 0.063 | 0.847 ± 0.068 | same |
+| lush goal_stay | 0.454 ± 0.032 | 0.595 ± 0.054 | better |
+| lush goal_help | 0.695 ± 0.233 | 0.683 ± 0.186 | same |
+| lush goal_avoid | 0.400 ± 0.109 | 0.325 ± 0.030 | same |
+| live-like score | 1.546 ± 0.093 | 1.526 ± 0.126 | same |
+| live-like deaths | 0.000 ± 0.000 | 0.000 ± 0.000 | same |
+| live-like fs_per_near_min | 0.011 ± 0.034 | 0.000 ± 0.000 | same |
+| live-like crafts_distinct | 6.010 ± 0.520 | 6.168 ± 0.279 | same |
+| live-like repeat_crafts | 0.672 ± 0.024 | 0.705 ± 0.079 | same |
+| live-like fail_pct | 3.750 ± 5.731 | 3.125 ± 2.578 | same |
+| live-like tools_made | 0.725 ± 0.140 | 0.920 ± 0.196 | same |
+| live-like rooms | 0.355 ± 0.046 | 0.280 ± 0.032 | worse |
+| live-like build_grade | 1.365 ± 0.225 | 1.113 ± 0.166 | same |
+| live-like builds_5 | 0.073 ± 0.099 | 0.032 ± 0.033 | same |
+| live-like goals_done | 0.739 ± 0.014 | 0.751 ± 0.024 | same |
+| live-like goal_gather | 0.734 ± 0.059 | 0.731 ± 0.070 | same |
+| live-like goal_craft | 0.874 ± 0.053 | 0.893 ± 0.036 | same |
+| live-like goal_give | 0.987 ± 0.042 | 0.974 ± 0.048 | same |
+| live-like goal_ask | 0.876 ± 0.126 | 0.805 ± 0.182 | same |
+| live-like goal_stay | 0.400 ± 0.125 | 0.489 ± 0.033 | same |
+| live-like goal_help | 0.627 ± 0.123 | 0.668 ± 0.244 | same |
+| live-like goal_avoid | 0.338 ± 0.090 | 0.306 ± 0.054 | same |
+
+verdict: keep the shipped body (targets: fs_per_near_min; 61 min)
