@@ -239,23 +239,24 @@ def test_the_ores_and_tool_tiers_have_their_own_block_at_the_end():
     assert v[V4 - 1] == 1 and o["vec"].shape == (VEC,)                       # (build, the last action r57 knew: the last slot before the block)
 
 
-def test_who_began_a_fight_is_a_block_after_every_input_r73_reads_and_r73_acts_as_before():
+def test_who_began_a_fight_is_a_block_after_every_input_r73_read_and_the_shipped_body_reads_it():
     """#298: the body's input says, per nearest being, that they struck the incident's first blow (a blow back at them
-    is defence, not a feud it began). A block after the 728 inputs models/rook.npz (r73) reads, its last actions where
-    they were: the shipped policy sees none of it and chooses as before."""
+    is defence, not a feud it began). A block after the 728 inputs r73 read, its last actions where they were; the
+    shipped body (r77, trained from r73 with it) reads all 731 and has learned weights on the block."""
     from nexel_agent.rl.encode import ACTIONS_V4, ACTIONS_V5, BEGAN, V5, encode
     from nexel_agent.rl.npolicy import NumpyPolicy
     from pathlib import Path
     pol = NumpyPolicy(str(Path(__file__).resolve().parents[1] / "models" / "rook.npz"))
-    assert pol.p["features_extractor.vec.0.weight"].shape[1] == V5 == 728 and BEGAN == 3
+    W = pol.p["features_extractor.vec.0.weight"]
+    assert W.shape[1] == V5 + BEGAN and V5 == 728 and BEGAN == 3
+    assert (np.abs(W[:, V5:V5 + BEGAN]).sum(axis=0) > 0).all()            # (r77 learned them: r73 had none)
     o = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0).reset(5)
     obs = {"tick": 0, "grid": ["." * SIDE] * SIDE, "self": {"hp": 20, "hunger": 20, "inventory": {"wood": 1}}}
     for last in (ACTIONS_V4, ACTIONS_V5 - 1):
         a, b = encode(obs, last_action=last)["vec"], encode(obs, last_action=last, began=[1.0, 0.0, 1.0])["vec"]
         assert np.array_equal(a[:V5], b[:V5]) and a[{200: 688, 239: 727}[last]] == 1   # (r73's slots, pinned)
         assert list(b[V5:V5 + BEGAN]) == [1.0, 0.0, 1.0] and not a[V5:].any()
-    enc = {**o, "vec": encode(obs, began=[1.0, 1.0, 1.0])["vec"]}
-    assert np.allclose(pol.logits(enc), pol.logits({**o, "vec": encode(obs)["vec"]}))
+    assert np.isfinite(pol.logits({**o, "vec": encode(obs, began=[1.0, 1.0, 1.0])["vec"]})).all()
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0)   # (the sim's encoding carries the body's flags)
     env.reset(5)
     env.social.began_flags = lambda obs, n: [0.0, 1.0, 0.0]
