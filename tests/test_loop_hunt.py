@@ -92,3 +92,28 @@ def test_a_long_build_that_lays_pieces_all_along_is_no_loop(tmp_path):
 
 def test_a_short_streak_is_no_loop(tmp_path):
     assert H.stalls(_run(tmp_path, [(t, "pursue", [t, 0]) for t in range(H.STALL - 1)], [], 0)) == []
+
+
+def _events(tmp_path, rows):
+    q = tmp_path / "saves" / "qa"
+    q.mkdir(parents=True, exist_ok=True)
+    (q / "events.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return tmp_path
+
+
+def _tile(tick, cause, block, by="Rook", x=-5, y=-12):
+    return {"tick": tick, "type": "tile", "x": x, "y": y, "block": block if cause == "place" else "none", "by": by, "cause": cause}
+
+
+def test_a_thing_laid_and_dug_back_up_again_and_again_is_a_loop_with_no_refusal(tmp_path):
+    """#365: a workbench put down and dug up 130 times on one tile, `placed` climbing all along: no stall of #360."""
+    rows = [r for k in range(H.UNDONE) for r in (_tile(100 + 23 * k, "place", "workbench"), _tile(118 + 23 * k, "dig", "workbench"))]
+    found = H.undone(_events(tmp_path, rows))
+    assert found == [{"loop": ["place then dig", {"at": [-5, -12], "block": "workbench"}], "error": "no refusal: laid and dug back",
+                      "n": H.UNDONE, "first": 118, "last": 118 + 23 * (H.UNDONE - 1)}]
+
+
+def test_a_thing_moved_a_few_times_or_dug_by_someone_else_is_no_loop(tmp_path):
+    rows = [r for k in range(H.UNDONE - 1) for r in (_tile(10 * k, "place", "workbench"), _tile(10 * k + 5, "dig", "workbench"))]
+    rows += [r for k in range(H.UNDONE) for r in (_tile(500 + 10 * k, "place", "door", x=0, y=0), _tile(505 + 10 * k, "dig", "door", by="Mira", x=0, y=0))]
+    assert H.undone(_events(tmp_path, rows)) == [] and H.undone(None) == []
