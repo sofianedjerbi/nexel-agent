@@ -35,6 +35,7 @@ START = 0.3                         # the time of day an episode starts (morning
 EP_TICKS = int(2.75 * DAY_TICKS)    # three days and nights: to the third dawn, and a little more
 HURT = 0.1                          # reward lost per half heart lost (healing does not pay it back)
 FIRST_STRIKE = 1.0                  # reward lost per first strike on a neighbour, ach or not: a done goal's worth (#298)
+DEATH = FIRST_STRIKE                # and per death, on top of its hearts: holding back in a fight costs as much (#298)
 FOOD_START = 8                      # an episode starts with food between this and full
 OUTCOME = {"won": "defeat_player", "fled": "escape_attack", "endured": "survive_attack", "killed": None}
 
@@ -149,6 +150,7 @@ class SimEnv:
         r += self.ach * L.gained(inv0, a.inventory if not died else {}, made)
         lost = self._pain(hp0, died)
         r -= HURT * lost
+        r -= DEATH if died else 0.0
         if self.goals:
             r += self.goals.step(results, self.social.got_by, self.rival)
         r += self._rival_ended(died)
