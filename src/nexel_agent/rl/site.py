@@ -344,12 +344,14 @@ def way_out(obs, ground_ch, keep, dirs, tool_for, clearable=frozenset(), passabl
     (the T on seed 7: every walk "no path", 199 times; live trial 12: a hut's stone walls begun before the design came
     and the garden's fence laid across their open side, 50 minutes of walks to stands outside) - a dig through what
     is not the home's, the nearest way out, walked to inside the pocket; None when the ground it stands on goes on
-    out of view. A door or a gate is a way through (`passable`)."""
-    from .social import refused
+    out of view. A door or a gate is a way through (`passable`), and so is a tile someone stands on."""
+    from .social import BODY_CH, refused
     me, grid = obs["self"], obs.get("grid") or []
     if not grid:
         return None
-    here, open_ = (me["x"], me["y"]), ground_ch | LIQUID_CH | set(passable) | {YOU}   # (water is swum: no wall)
+    here, open_ = (me["x"], me["y"]), ground_ch | LIQUID_CH | set(passable) | BODY_CH   # (water is swum: no wall;
+    #   someone standing there stands on ground - Mira in the one gap left read as a wall, the bench it had just put
+    #   down dug back up to get out, put down again, 130 times on one tile, #365)
     lv = (lambda p: level_at(obs, *p)) if obs.get("heights") else (lambda p: 0)   # noqa: E731  (blocks put two high
     pocket, todo = {here}, [here]                            # over the ground are a wall too: walls are blocks, #141)
     while todo:
