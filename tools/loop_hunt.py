@@ -81,6 +81,36 @@ def stalls(run: Path | None) -> list:
     return out
 
 
+UNDONE = 10                   # the same tile laid and dug back this many times by the player: a loop that makes
+#                               nothing (qa, #365: a workbench put down and dug up 130 times, `placed` climbing to 162)
+
+
+def undone(run: Path | None) -> list:
+    """The tiles the player laid a thing on and dug it back up from, UNDONE times or more (the QA save's events.jsonl,
+    the game's own log of each tile changed): [loop dict, as the report's, error 'no refusal: laid and dug back'].
+    The counts of #360 miss it: something is placed all along."""
+    try:
+        lines = (run / "saves" / "qa" / "events.jsonl").read_text().splitlines()
+    except (OSError, TypeError):
+        return []
+    laid, back = {}, {}                 # (x, y) -> the block it laid there last; (x, y) -> [times, first tick, last tick, the block]
+    for raw in lines:
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if e.get("type") != "tile" or e.get("by") != "Rook":
+            continue
+        at = (e.get("x"), e.get("y"))
+        if e.get("cause") == "place":
+            laid[at] = e.get("block")
+        elif e.get("cause") == "dig" and (block := laid.pop(at, None)) is not None:
+            n = back.setdefault(at, [0, e.get("tick"), e.get("tick"), block])
+            n[0], n[2] = n[0] + 1, e.get("tick")
+    return [{"loop": ["place then dig", {"at": list(at), "block": block}], "error": "no refusal: laid and dug back", "n": n,
+             "first": first, "last": last} for at, (n, first, last, block) in sorted(back.items()) if n >= UNDONE]
+
+
 def old_schema(world: Path) -> str:
     """Why the QA server cannot load this save ('' if it can): a save from before the game's present creature fields."""
     try:
@@ -138,7 +168,7 @@ def main():
                             "--minutes", str(a.minutes), "--port", str(a.port), "--model-url", "", "--stop-loop", str(a.stop_loop),
                             "--no-kpis", "--runs", str(RUNS / w.name), *(["--home"] if a.home else [])], capture_output=True, text=True)
         run = run_of(r.stdout)
-        found = report_of(run).get("loops", []) + stalls(run)
+        found = report_of(run).get("loops", []) + stalls(run) + undone(run)
         print(f"{w.name}: {len(found)} loop(s)" + ("" if r.returncode == 0 else f" (the session exited {r.returncode}: {r.stderr[-200:]})"),
               file=sys.stderr, flush=True)
         rows += [(w.name, x) for x in found]
