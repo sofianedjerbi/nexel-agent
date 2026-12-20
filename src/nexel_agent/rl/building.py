@@ -45,7 +45,7 @@ class Building:
         """(action, goal) while the planner's build is on: the project carries its choice to the end, the material the
         build lacks gathered first (rl/project.py); with nothing to gather, the build verb (steer). Not building, or
         hurt: the body's own action and goal - the project no longer takes the body over a goal the planner set (#150)."""
-        from .project import BUILD as b
+        from .project import BUILD as b, SEEK
         if self.building and not hurt and getattr(social, "fetch", False):    # (its fetch: the build verb walks and picks)
             if social.pile is not None and (mask is None or mask[b]):
                 return b, goal
@@ -62,6 +62,8 @@ class Building:
             social.store = None
             return i, goal
         p = project.act(obs, social, mask is None or bool(mask[b])) if self.building and not hurt else None
+        if p == SEEK:                           # (its search has no way to look: the body's pick, a look as it learned, #362)
+            return i, goal
         if p is None and self.building and not hurt and getattr(project, "stuck", None) and mask is not None and not mask[b]:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
