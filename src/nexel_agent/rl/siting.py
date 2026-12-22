@@ -5,7 +5,7 @@ Without a planner (the sim's training and its tests), social.site is "nearest": 
 as its scenarios stand in for home or store."""
 
 import time
-from .facts import compass
+from .facts import compass, people
 from .site import site
 
 
@@ -86,7 +86,7 @@ def told(obs, social) -> str | None:
     if why and why not in ("far", "dug") and getattr(social, "site_options", None):
         me, (sx, sy) = obs["self"], plan_of(social).ground[0]      # (measured to its first floor tile, as ranked)
         places = "; ".join(f"place {k} ({compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "")
-                           + f"; {near(obs, x + sx, y + sy)})"
+                           + f"; {near(obs, x + sx, y + sy, social)})"
                            for k, (x, y, n) in enumerate(social.site_options, 1))   # (not '1. 9 tiles E': the planner
         #                                                       took the distance for the number, site 9 of 1, seven times: #222)
         head = "" if why == "choose" else why[0].upper() + why[1:] + ". "
@@ -99,22 +99,33 @@ def told(obs, social) -> str | None:
     return None
 
 
-def near(obs, X, Y) -> str:
-    """What a place has near it, in view: the nearest that gives wood, stone, and water, as far from (X, Y) as each
-    lies (the game's own drops: pursue.DROPS; water as the grid draws it) - #166, facts to choose a place by."""
+def near(obs, X, Y, social=None) -> str:
+    """What a place has near it, in view: the nearest that gives wood, stone, and water (the game's own drops:
+    pursue.DROPS; water as the grid draws it), the nearest person, and the nearest door or bed laid that is not its own
+    home's (someone's home) - each as far from (X, Y) as it lies: #166, facts to choose a place by."""
+    from .bed import BED_CH
+    from .build import DOOR_CH, own
     from .chars import VIEW_R
     from .pursue import DROPS
     from .site import LIQUID_CH
-    me, rows = obs["self"], obs.get("grid") or []
+    me, rows, mine = obs["self"], obs.get("grid") or [], own(social) if social is not None else set()
     found = {}
+
+    def seen(what, dx, dy):
+        if what not in found or dx * dx + dy * dy < found[what][0] ** 2 + found[what][1] ** 2:
+            found[what] = (dx, dy)
     for gy, row in enumerate(rows):
         for gx, ch in enumerate(row):
             dx, dy = me["x"] + gx - VIEW_R - X, me["y"] + gy - VIEW_R - Y
-            for what, chs in (("wood", DROPS["wood"]), ("stone", DROPS["stone"]), ("water", LIQUID_CH)):
-                if ch in chs and (what not in found or dx * dx + dy * dy < found[what][0] ** 2 + found[what][1] ** 2):
-                    found[what] = (dx, dy)
-    return ", ".join(f"{what} {compass(*found[what])}" if what in found else f"no {what} in view"
-                     for what in ("wood", "stone", "water"))
+            for what, chs in (("wood", DROPS["wood"]), ("stone", DROPS["stone"]), ("water", LIQUID_CH),
+                              ("a door or bed", DOOR_CH | BED_CH)):
+                if ch in chs and not (what == "a door or bed" and (X + dx, Y + dy) in mine):
+                    seen(what, dx, dy)
+    who = min(people(obs), key=lambda b: (me["x"] + b["dx"] - X) ** 2 + (me["y"] + b["dy"] - Y) ** 2, default=None)
+    person = f"{who.get('name') or 'someone'} {compass(me['x'] + who['dx'] - X, me['y'] + who['dy'] - Y)}" if who else "no one in view"
+    return ", ".join([f"{what} {compass(*found[what])}" if what in found else f"no {what} in view"
+                      for what in ("wood", "stone", "water")] + [person]
+                     + [f"a door or bed {compass(*found['a door or bed'])}" if "a door or bed" in found else "no door or bed in view"])
 
 
 def silent_home(mind, social):
