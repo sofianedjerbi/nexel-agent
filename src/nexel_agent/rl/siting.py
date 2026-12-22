@@ -41,10 +41,12 @@ def choose(obs, social, ground_ch, plan, clearable):
 
 
 def seen(obs, plan, x, y) -> bool:
-    """Is all of the place's footprint where site() judges places: one ring inside the view's edge (rl/site.py)?"""
+    """Is the place where site() judges places: its box from VIEW_R - 1 west and north of it to VIEW_R - 2 east and
+    south (rl/site.py site's window, its rim's tiles in view)?"""
     from .chars import VIEW_R
-    me = obs["self"]
-    return all(abs(x + dx - me["x"]) < VIEW_R - 1 and abs(y + dy - me["y"]) < VIEW_R - 1 for dx, dy in plan.clear)
+    me, (x0, y0, x1, y1) = obs["self"], plan.box()
+    return -VIEW_R + 1 <= x + x0 - me["x"] <= x + x1 - me["x"] <= VIEW_R - 2 \
+        and -VIEW_R + 1 <= y + y0 - me["y"] <= y + y1 - me["y"] <= VIEW_R - 2
 
 
 def distinct(places, plan) -> list:
