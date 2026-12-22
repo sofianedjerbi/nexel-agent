@@ -24,7 +24,7 @@ from .course import Course, goal_text
 from .goals import KINDS, Goal, account, whole
 from .pursue import DROPS
 from .works import FUEL, MAKES, WORKED
-from . import home, mine, pile, site, siting, social as memory
+from . import home, mine, pile, site, siting
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
@@ -207,14 +207,8 @@ class Mind(Building, Course):
 
     def apply(self, d: dict):
         kind = str(d.get("goal", "free")).split()[0].lower() if d.get("goal") else "free"
-        if self.building and kind not in ("build", "home", "store", "fetch"):
-            self.stop_building("you set another goal")
-        new_home = str(d.get("new_home")).lower() in ("true", "yes")
-        fresh = (not self.building and kind in ("build", "home")) or (new_home and kind == "build")   # (a build chosen
-        #   anew: after another goal, or a new home - not a store or fetch, not the same build reworded: #212)
-        self.building = memory.building_again(self.social, self.body_goal(kind, item_name(d.get("item")) or None,
-                                                                          whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
-                                                                          new_home), fresh)   # (steer)
+        self.set_build(kind, item_name(d.get("item")) or None, whole(d.get("n"), 1, 10 ** 4), whole(d.get("site"), 1, 9),
+                       str(d.get("new_home")).lower() in ("true", "yes"))
         said = str(d.get("build") or "").strip()[:240]          # (the architect's brief, named in any goal: kept till
         self.build_words = None if said.lower() == "none" else said or self.build_words   # another, "none" - trial 6 lost two)
         kind = kind if kind in KINDS else "free"

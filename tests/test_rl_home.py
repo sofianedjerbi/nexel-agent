@@ -135,6 +135,31 @@ def test_the_build_goal_ends_graded_by_how_the_home_stands(tmp_path):
     assert "build your home: 1 of 2" in facts
 
 
+def test_a_build_left_for_another_goal_is_set_aside_as_a_goal_is(tmp_path):
+    """#155: a goal left before it is done goes on the agenda (GOALS_DOC, rl/agenda.py), but the planner's build is no
+    goal the body knows (its goal is free while it steers), so a build left undone was forgotten. Now it is set aside
+    with how the home stood, told in the facts; set again, it comes off. A build left done (5 of 6) is not set aside."""
+    _, at, obs = hut({"wall", "door", "campfire"})
+    m = Mind("Rook", "", "http://x", FakeHTTP("{}"), tmp_path / "memory.json")
+    m.social = SimpleNamespace(home=at)
+    m.see(obs)
+    m.apply({"goal": "build"})
+    m.facts(obs)                                                  # (as think: the planner reads its facts, then sets)
+    m.apply({"goal": "gather", "item": "wood"})
+    saved = m.agenda.saved()
+    assert [(x["kind"], x["how"]) for x in saved] == [("build", "it stands at 4/6, lacking a roof, a bed")], saved
+    facts = m.facts(obs)
+    assert "Goals you set aside, yours to go back to or let go: build (" in facts, facts
+    m.apply({"goal": "build"})
+    assert not [x for x in m.agenda.saved() if x["kind"] == "build"], m.agenda.saved()
+    _, at, obs = hut({"wall", "door", "campfire", "bed"})
+    m.social.home = at
+    m.see(obs)
+    m.facts(obs)
+    m.apply({"goal": "gather", "item": "wood"})
+    assert not [x for x in m.agenda.saved() if x["kind"] == "build"], m.agenda.saved()
+
+
 def test_a_wall_is_read_from_what_the_game_shows_not_from_what_the_body_laid():
     """#220: Seen took a wall from up_laid, the blocks the body remembers laying. A wall broken since still read as
     standing, and one it did not lay (a roof over it hides it) as none. Now its tile is a wall where the game's built
