@@ -2,9 +2,10 @@
 planner set steered to its end (the body lays it: rl/build.py), how the home stands told and graded. A mixin of
 rl/mind.py's Mind (its state: home, social, building, build_end, home_read, tried, ended)."""
 
-from . import home
+from . import home, social as memory
 
 from .facts import counted, needs
+from .goals import Goal
 
 BUILD = "build your home"     # (the build goal: no goal kind the body knows, the mind's own - steer)
 BUILT = 5                    # a home built: the judge's v1 at 5 of its 6 checks or more (rl/judge.py CHECKS)
@@ -65,6 +66,20 @@ class Building:
             self.stop_building(f"it lacks {counted(project.stuck)}, none within its reach", wake=True)   # (the true reason)
             return i, goal
         return (p[0], p[1] or goal) if p else (self.steer(i, mask, hurt), goal)
+
+    def set_build(self, kind: str, item, n, site, new_home: bool):
+        """The planner's goal, for its build (steer): another goal ends a build under way, one left undone set aside as
+        a goal is; a build, a home, a store or a fetch steers the body; a build set again comes off the agenda."""
+        if self.building and kind not in ("build", "home", "store", "fetch"):
+            how, built = self.stands()
+            if self.doing() == BUILD and not built:              # (a build left undone: set aside as a goal is, #155 -
+                self.agenda.set_aside(Goal("build"), how)       #  its goal is free while it steers, rl/agenda.py)
+            self.stop_building("you set another goal")
+        fresh = (not self.building and kind in ("build", "home")) or (new_home and kind == "build")   # (a build chosen
+        #   anew: after another goal, or a new home - not a store or fetch, not the same build reworded: #212)
+        self.building = memory.building_again(self.social, self.body_goal(kind, item, n, site, new_home), fresh)   # (steer)
+        if kind == "build":                                     # (set again: off the agenda)
+            self.agenda.taken_up(Goal("build"))
 
     def body_goal(self, kind: str, item, n, site=None, new_home=False) -> bool:
         """What its build verb is for, from the planner's goal: build or home (its bed, home only), store (a known item,
