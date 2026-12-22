@@ -145,3 +145,41 @@ def test_a_craft_goal_of_a_work_is_done_once_what_it_made_is_taken_out():
     took = [("take", {"x": 0, "y": 0}, {"ok": True, "took": {"iron_ingot": 1}})]
     count = lambda k: 0                                        # noqa: E731
     assert not judge(g, 1, count, stored, {}, 99.0, None) and judge(g, 2, count, took, {}, 99.0, None)
+
+
+def _cook(env, item, n=160):
+    """The skill on a craft of `item` until it is in the pack: the tools it sent."""
+    env.goals.goal = g = Goal("craft", item, None, env.obs["tick"], 0)
+    g.look = True
+    tools = []
+    for _ in range(n):
+        tools.append(to_command(PURSUE, env.obs, env.facing, env.social, env.goals.goal))
+        env.step(PURSUE)
+        if env.a.inventory.get(item):
+            break
+    return tools
+
+
+def test_meat_is_cooked_in_a_campfire_it_makes_from_wood_and_stone():
+    """#194: cooking goes through the smelt's code (a work whose station is a campfire, rl/works.py), with no test of
+    its own. From meat, wood and stone: the campfire made and set down, the meat and a wood put in, the meat taken out
+    cooked; the campfire stays where it stands (a work's station is laid, not carried)."""
+    env = _env({"meat": 1, "wood": 5, "stone": 2})
+    tools = [t and t[0] for t in _cook(env, "cooked_meat")]
+    inv = env.a.inventory
+    assert inv.get("cooked_meat") == 1, (dict(inv), tools[-12:], env.social.__dict__.get("works"))
+    assert "meat" not in inv and "campfire" not in inv and "stone" not in inv and inv.get("wood") == 5 - 3 - 1, dict(inv)
+    assert {"store", "take"} <= set(tools) and "craft" in tools, tools
+
+
+def test_bread_is_baked_in_a_campfire_there_already_one_piece_burnt():
+    """Three wheat and two wood, a campfire beside it (another's): the wheat and one wood go in, the bread comes out,
+    the other wood stays in the pack."""
+    env = _env({"wheat": 3, "wood": 2})
+    sim, a = env.sim, env.a
+    sim.set_tile(a.x + 1, a.y, block="campfire")
+    env.obs = look(sim, a)
+    env.social.see(env.obs)
+    tools = _cook(env, "bread")
+    inv = env.a.inventory
+    assert inv.get("bread") == 1 and "wheat" not in inv and inv.get("wood") == 1, (dict(inv), tools[-12:])
