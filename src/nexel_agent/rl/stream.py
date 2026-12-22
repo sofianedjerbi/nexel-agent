@@ -53,6 +53,7 @@ class View:
         self.foot = {t["name"]: tuple(t["foot"]) for t in rules["tiles"].values() if t.get("foot")}
         self.held, self.stale, self.dirty = None, True, set()   # (the region held; it must be asked whole again; the
         #                                                            tiles of it the land changed on since)
+        self.next = None                                # (the region the watch is on, before it is held: watch())
         self.abed = {}                                  # (who lies in which bed: the game's "sleep" events, as a page hears them)
         self.last_beds = []                             # (the beds its sleep lay in at the last view, x, y, z: answered)
 
@@ -61,7 +62,8 @@ class View:
     def ask(self, x, y) -> tuple[dict, bool] | None:
         """What to ask the game for, the agent at (x, y): (rect, True) a whole region (the one held does not cover its
         view, or the game said its picture may be behind); (rect, False) the tiles of it the land changed on, to
-        patch() in, as a page keeps its land true; None: the one held is true."""
+        patch() in, as a page keeps its land true; None: the one held is true. A whole region is the one watch() set the
+        watch on while it covers the view (the agent a step on since): the watch stays on its square (#238)."""
         need = self.need(x, y)
         if not self.stale and self.covers(x, y):
             if not self.dirty:
@@ -69,15 +71,23 @@ class View:
             xs, ys = [c[0] for c in self.dirty], [c[1] for c in self.dirty]
             self.dirty = set()
             return {"x": min(xs), "y": min(ys), "w": max(xs) - min(xs) + 1, "h": max(ys) - min(ys) + 1}, False
+        held = next((h for h in (self.held, self.next) if self.fits(h, need)), None) or self.around(need)
+        self.held, self.next, self.stale, self.dirty = held, None, False, set()
+        return held, True
+
+    def around(self, need) -> dict:
+        """The region asked for a view's need: SLACK wider each way."""
         k = self.SLACK
-        self.held, self.stale, self.dirty = {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}, False, set()
-        return self.held, True
+        return {"x": need["x"] - k, "y": need["y"] - k, "w": need["w"] + 2 * k, "h": need["h"] + 2 * k}
+
+    @staticmethod
+    def fits(h, need) -> bool:
+        return h is not None and h["x"] <= need["x"] and h["y"] <= need["y"] \
+            and need["x"] + need["w"] <= h["x"] + h["w"] and need["y"] + need["h"] <= h["y"] + h["h"]
 
     def covers(self, x, y) -> bool:
         """Does the region held cover what the view needs, the agent at (x, y)?"""
-        need, h = self.need(x, y), self.held
-        return h is not None and h["x"] <= need["x"] and h["y"] <= need["y"] \
-            and need["x"] + need["w"] <= h["x"] + h["w"] and need["y"] + need["h"] <= h["y"] + h["h"]
+        return self.fits(self.held, self.need(x, y))
 
     def told(self, ev: dict):
         """An event: a change of the land in the region held marks its tiles, and those beside them (an ore shows
@@ -130,12 +140,13 @@ class View:
     def watch(self, x, y) -> dict:
         """The rectangle it watches, the agent at (x, y): the region held less ROUND round it (the game tells an agent's
         socket the land's changes as far as ROUND round what it watches, server.py: so every change in the region held
-        is told), or, before a region covers it, its view and SLACK round it (the region it is about to ask, less ROUND)."""
-        h = self.held
-        if h is not None and self.covers(x, y):
-            return {"x": h["x"] + ROUND, "y": h["y"] + ROUND, "w": h["w"] - 2 * ROUND, "h": h["h"] - 2 * ROUND}
-        r = self.r + self.SLACK
-        return {"x": x - r, "y": y - r, "w": 2 * r + 1, "h": 2 * r + 1}
+        is told), or, before a region covers it, the region it is about to ask (kept as `next`: ask() asks it while it
+        covers the view) less ROUND."""
+        h = self.held if self.covers(x, y) else None
+        if h is None:
+            h = self.next if self.fits(self.next, self.need(x, y)) else self.around(self.need(x, y))
+            self.next = h
+        return {"x": h["x"] + ROUND, "y": h["y"] + ROUND, "w": h["w"] - 2 * ROUND, "h": h["h"] - 2 * ROUND}
 
     def need(self, x, y) -> dict:
         """The region to ask for, the agent at (x, y): its view, and west and south of it as far as a structure reaches
