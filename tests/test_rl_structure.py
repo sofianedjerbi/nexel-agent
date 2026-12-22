@@ -491,3 +491,11 @@ def test_new_words_on_a_build_the_game_will_not_let_be_whole_have_it_drawn_again
         f"no drawing asked for the new words, or what was refused not in its brief: {brief[:800]}"
     assert s.home == home and json.loads((tmp_path / "plan.json").read_text())["spec"] == DESIGNS["round home"], d.last
     assert key not in s.refused, "the old drawing's refusal is not held against the new one's pieces"
+    # (#294: the refused cell by its place in the drawing, as the architect draws places - from the inside's top-left,
+    #  the house's walls at -1 and 3 - and its height; and which pieces stand, by place, not only how many)
+    from nexel_worlds.sim.storeys import STOREY
+    told = " ".join(m["content"] for m in json.loads(brief)[0])
+    place = lambda c: f"[{c[0] - 1}, {c[1] - 1}]"                     # noqa: E731   (the house: a rect, its inside from (1, 1))
+    assert f"the {c[3]} at {place(c)}{f' {c[2]} up' if c[2] else ''}:" in told, (c, told[-900:])
+    stood = [q for q in plan.cells if laid_by(obs, s, plan)(q)]
+    assert stood and all(place(q) in told.split("standing:")[1] for q in stood if q[2] % STOREY in (0, 1)), (stood, told[-900:])

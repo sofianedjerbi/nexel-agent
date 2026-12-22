@@ -209,6 +209,33 @@ def plan_from(kept: dict):
     return plan
 
 
+def places(kept: dict):
+    """cell -> "[x, y]": a plan's cell where the drawing kept puts it (#294), as the architect draws places: from the
+    inside's top-left (a part's own, "of part k" past the first), or a grid's column and row."""
+    from .dug import design_of
+    if not kept.get("spec"):
+        return lambda c: f"[{c[0]}, {c[1]}]"
+    s = design_of(kept["spec"])
+    parts, at = getattr(s, "parts", [s]), getattr(s, "at", [(0, 0)])
+    of = s.part_of() if hasattr(s, "part_of") else {}
+    corner = [(min(x for x, _ in t), min(y for _, y in t)) for t in (getattr(p, "inside", None) or p.clear() for p in parts)]
+
+    def place(c):
+        k = of.get(tuple(c[:4]), 0)
+        x, y = c[0] - at[k][0] - corner[k][0], c[1] - at[k][1] - corner[k][1]
+        return f"[{x}, {y}]" + (f" of part {k + 1}" if k else "")
+    return place
+
+
+def standing(plan, is_laid, at) -> str:
+    """Which of a plan's pieces stand, by place (#294): "wall [-1, 0] [-1, 1]; door [1, 3]", a tile once a piece."""
+    by = {}
+    for c in plan.cells:
+        if is_laid(c):
+            by.setdefault(c[3], dict.fromkeys(()))[at(c)] = None
+    return "; ".join(f"{p} {' '.join(ps)}" for p, ps in by.items()) or "nothing"
+
+
 class Drafting:
     """The live side: when the mind builds, the architect draws first, in a thread, and the body waits for the drawing
     (it would site the hut otherwise). For a home not begun: the mind's words for it, or a home for one. Once what was
@@ -299,10 +326,14 @@ class Drafting:
             return None
         rf, is_laid = social.refused, laid_by(obs, social, plan)
         self.redrawn = [k for k, _ in cells]
-        why = "; ".join(f"the {c[3]}{f' {c[2]} up' if c[2] else ''}: \"{rf[k]['why']}\"" for k, c in cells[:4])
+        at = places(self.kept)
+        frame = "from the inside's top-left" if self.kept.get("spec") else "your grid's column and row"
+        why = "; ".join(f"the {c[3]} at {at(c)}{f' {c[2]} up' if c[2] else ''}: \"{rf[k]['why']}\"" for k, c in cells[:4])
         return ("redraw", f"{words}; it is drawn again in place of a build begun here that the game would not let be laid "
                           f"whole ({sum(map(is_laid, plan.cells))} of its {len(plan.cells)} pieces stand). The game "
-                          f"refused {why}", NAMED)
+                          f"refused {why}. Places as you draw them (x west to east, y north to south, "
+                          f"{frame}); "
+                          f"standing: {standing(plan, is_laid, at)}", NAMED)
 
     def _finish(self, social, stats):
         from .dug import design_of
