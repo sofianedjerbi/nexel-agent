@@ -1,6 +1,6 @@
 {
-  "long_functions": 9,
-  "big_files": 3,
+  "long_functions": 7,
+  "big_files": 2,
   "dead_defs": 0,
-  "patch_comments": 4
+  "patch_comments": 2
 }
