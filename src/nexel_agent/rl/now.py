@@ -13,7 +13,7 @@ from .chars import ITEMS
 from .bed import thing
 from .social import HIT_S
 from .facts import (HOSTILE, PILE_KINDS, Attack, Craft, Death, Drop, Give, Say, Took, compass, counted, dist, events, ground,
-                    handed, most, named, pack, people, plain, told)
+                    handed, most, named, pack, people, plain, told, worn)
 
 SIGHTS = ("water", "deep_water", "tree", "rock", "thicket", "berry_bush", "fruit_tree", "campfire", "workbench",
           "bed", "door", "chest", "well", "cave_floor", "hole", "ladder", "stone_wall", "wood_wall", "fence")
@@ -226,6 +226,8 @@ class Now:
         out = [f"You: health {me.get('hp')}/20" + (f" (was {hp0} {ago})" if hp0 != me.get("hp") else "")
                + f", food {me.get('hunger')}/20" + (f" (was {food0} {ago})" if food0 != me.get("hunger") else "")
                + (f". {obs['time']}." if obs.get("time") else "."), f"You carry {pack(obs)}."]
+        if wear := worn(obs):                                   # (what the tools and armour in use have left, #163)
+            out.append(f"Wearing out: {wear}.")
         beings = sorted(obs.get("entities", []), key=dist)
         near = []
         kinds = list(dict.fromkeys(b["kind"] for b in beings if b.get("kind") != "agent"))      # (nearest kind first)
