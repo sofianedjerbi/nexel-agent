@@ -47,6 +47,7 @@ class SocialMemory:
         self.built = set()                    # (x, y, z) of a plank or roof it laid: a built cell (earth, stone: land)
         self.not_ready = {}                   # (tool, target id): the tick the game said it is ready again (not_ready's ready_at)
         self.stored = False                   # its chest at home holds what it stored there (rl/chest.py)
+        self.chest = None                     # what its chest holds, as the game's last store or take answered (rl/home.py told)
         self.rest, self.store, self.put, self.fetch = False, None, 0, False   # the planner's: home, store, stored, fetch
         self.pile_items, self.pile_end, self.carried = None, None, {}   # its things where it fell; how that ended (rl/pile.py)
         self.site, self.site_options, self.site_wait, self.site_told = "nearest", None, None, False   # (rl/siting.py; live with a planner: its choice)
@@ -202,10 +203,10 @@ class SocialMemory:
         return max(inv, key=inv.get) if inv else None
 
     def achieved(self, tool: str, args: dict, ok: bool, tick: int, near: float, to: str | None = None, cell=None,
-                 why: str | None = None, held=None, code: str | None = None, stand=None, data=None) -> list:
+                 why: str | None = None, held=None, code: str | None = None, stand=None, data=None, chest=None) -> list:
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles). What it came back with is kept first: what it laid, what the game refused."""
-        self._kept(tool, args, ok, cell, code, held, data)
+        self._kept(tool, args, ok, cell, code, held, data, chest)
         note(self, tool, args, ok, tick, why, code, stand, cell)
         if not ok:
             return []
@@ -224,7 +225,7 @@ class SocialMemory:
             out.append("worked_near_player")
         return out
 
-    def _kept(self, tool: str, args: dict, ok: bool, cell, code, held, data):
+    def _kept(self, tool: str, args: dict, ok: bool, cell, code, held, data, chest=None):
         """What an action came back with and is kept of it: a furnace's state, a cow not ready, a cell dug, its chest, what it laid."""
         works.told(self, args, held)               # (a furnace's or a campfire's state, as a store or a take answered)
         if code == "not_ready" and "target" in args:    # (a cow milked lately: held to the game's tick, none: held, ready();
@@ -234,6 +235,8 @@ class SocialMemory:
         if tool in ("store", "take") and ok:                # (its chest: something in it once stored, none once all is taken)
             self.stored = tool == "store" or bool(args.get("item"))
             self.put += int(args.get("n") or 0) if tool == "store" else 0     # (what the game took, for the planner's store)
+            if chest is not None:                           # (the chest's contents, as the game answered: #159)
+                self.chest = {k: n for k, n in chest.items() if n}
         if tool == "place" and ok and "x" in args:          # (what it laid where the view does not show: rl/build.py)
             if args.get("item") == "stairs":
                 self.up_laid.add((args["x"], args["y"], "stairs"))

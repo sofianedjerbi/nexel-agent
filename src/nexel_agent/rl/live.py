@@ -95,7 +95,8 @@ class LiveBody:
         self.social_done |= set(self.social.achieved(tool, args, bool(r.get("ok")), self.tick, near,
                                                      (r.get("result") or {}).get("to"), (r.get("result") or {}).get("cell"), r.get("detail") or r.get("error"), (r.get("result") or {}).get("works"),
                                                      r.get("error") or ("hopped" if tool == "jump" and args.get("dir") and (r.get("result") or r).get("hopped") else None),
-                                                     args.get("_stand") or (self.me.get("x"), self.me.get("y")), data=r.get("data")))     # (a jump that only hopped: no step)
+                                                     args.get("_stand") or (self.me.get("x"), self.me.get("y")), data=r.get("data"),
+                                                     chest=(r.get("result") or {}).get("chest")))     # (a jump that only hopped: no step)
         self.last_ok = 1.0 if r.get("ok") else -1.0
 
     async def call(self, game, cmd):
