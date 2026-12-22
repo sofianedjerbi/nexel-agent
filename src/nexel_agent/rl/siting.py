@@ -42,9 +42,13 @@ def choose(obs, social, ground_ch, plan, clearable):
 
 def seen(obs, plan, x, y) -> bool:
     """Is the place where site() judges places: its box from VIEW_R - 1 west and north of it to VIEW_R - 2 east and
-    south (rl/site.py site's window, its rim's tiles in view)?"""
+    south (rl/site.py site's window, its rim's tiles in view); a build wider than the view, its first floor tile in
+    view (judged on what of it is in view)?"""
     from .chars import VIEW_R
     me, (x0, y0, x1, y1) = obs["self"], plan.box()
+    if plan.wide():
+        sx, sy = plan.ground[0]
+        return abs(x + sx - me["x"]) <= VIEW_R - 1 and abs(y + sy - me["y"]) <= VIEW_R - 1
     return -VIEW_R + 1 <= x + x0 - me["x"] <= x + x1 - me["x"] <= VIEW_R - 2 \
         and -VIEW_R + 1 <= y + y0 - me["y"] <= y + y1 - me["y"] <= VIEW_R - 2
 

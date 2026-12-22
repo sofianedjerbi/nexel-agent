@@ -186,7 +186,7 @@ def site(obs, ground_ch, plan=None, clearable=frozenset(), every=False) -> tuple
     best, found = None, []
     x0, y0, x1, y1 = plan.box()
     sx, sy = plan.ground[0]
-    wide = x1 - x0 > 2 * VIEW_R - 3 or y1 - y0 > 2 * VIEW_R - 3
+    wide = plan.wide()
     wet = _near_water(obs)
     for oy in range(-VIEW_R + 1 - sy, VIEW_R - sy) if wide else range(-VIEW_R + 1 - y0, VIEW_R - 1 - y1):
         for ox in range(-VIEW_R + 1 - sx, VIEW_R - sx) if wide else range(-VIEW_R + 1 - x0, VIEW_R - 1 - x1):
