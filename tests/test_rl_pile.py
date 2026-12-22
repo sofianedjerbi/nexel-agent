@@ -44,6 +44,26 @@ def test_killed_it_goes_back_where_it_fell_and_takes_its_things_up():
     assert env.social.pile_end == "you took your things back up"
 
 
+def test_its_pile_is_what_the_game_says_fell_worn_armour_and_a_last_pickup_too():
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(306)
+    env.folk = []
+    a = env.a
+    a.inventory.clear()
+    a.inventory.update({"wood": 12})
+    a.worn = {"top": "iron_chestplate"}                      # (worn, not in the pack: it falls with the rest)
+    env.obs = look(env.sim, a)
+    env.social.see(env.obs)
+    a.add("stone_block", 5)                                  # (taken up after the last look, before the blow)
+    fell = (a.x, a.y)
+    env.sim.kill_agent(a, "bitten", None)
+    a.x, a.y = fell[0] + 9, fell[1] + 4
+    env.obs = look(env.sim, a)
+    env.social.see(env.obs)
+    assert env.social.pile == fell
+    assert env.social.pile_items == {"wood": 12, "iron_chestplate": 1, "stone_block": 5}, env.social.pile_items
+
+
 def test_the_planner_is_told_where_its_things_lie_till_they_are_taken_up():
     from types import SimpleNamespace
 
