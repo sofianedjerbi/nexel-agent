@@ -139,6 +139,34 @@ def test_each_place_told_names_the_nearest_wood_stone_and_water_in_view_from_it(
     assert want in first, (want, line)
 
 
+def test_each_place_told_names_the_nearest_person_and_door_or_bed_not_its_own():
+    from nexel_agent.rl.facts import compass
+    from nexel_agent.rl.siting import near
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    (x, y, _), *_ = s.site_options
+    sx, sy = HUT.ground[0]
+    fx, fy = x + sx, y + sy
+    door, bed = (fx - 5, fy + 1), (fx + 2, fy - 7)
+    env.sim.set_tile(*door, block="door")
+    env.sim.set_tile(*bed, block="bed")
+    env.obs = env.look()
+    me = env.obs["self"]
+    env.obs["entities"] = [{"kind": "agent", "name": "Mira", "dx": fx + 3 - me["x"], "dy": fy + 3 - me["y"]},
+                           {"kind": "agent", "name": "Bob", "dx": fx - 8 - me["x"], "dy": fy - me["y"]},
+                           {"kind": "tusker", "dx": fx + 1 - me["x"], "dy": fy - me["y"]}]
+    line = told(env.obs, s).split("place 2")[0]
+    want = f"Mira {compass(3, 3)}, a door or bed {compass(door[0] - fx, door[1] - fy)}"
+    assert want in line, (want, line)
+    s.home = (door[0] - 1, door[1] - 3)                            # (its own home's door: not another's)
+    s.home = s.home if door in __import__("nexel_agent.rl.build", fromlist=["own"]).own(s) else None
+    assert s.home is not None, "the door is not on its own home's tiles: the test's own geometry"
+    got = near(env.obs, fx, fy, s)
+    assert f"a door or bed {compass(bed[0] - fx, bed[1] - fy)}" in got, got
+
+
 def test_a_number_before_the_list_was_shown_picks_nothing():
     env = _env()
     s = env.social
