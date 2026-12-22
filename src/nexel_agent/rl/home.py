@@ -129,7 +129,7 @@ def reading(obs: dict, home, social=None) -> dict:
     me, world = obs["self"], Seen(obs, social)
     x, y = home
     r = {"at": [x, y], "where": compass(x - me["x"], y - me["y"]),
-         "far": max(abs(x - me["x"]), abs(y - me["y"])) > VIEW_R - 2}
+         "far": max(abs(x - me["x"]), abs(y - me["y"])) > VIEW_R - 2, "chest": getattr(social, "chest", None)}
     if r["far"]:
         return r
     if plan_of(social) is not HUT:                           # (a build the architect drew: how far it is laid - a
@@ -178,15 +178,17 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
     no sense yet: no chest, no seat; it does not look good: no roof, no path; it lacks 6 wood, 3 fiber". From its
     reading (r), or read now."""
     r = r or reading(obs, home)
+    held = r.get("chest")                                    # (as the game last answered a store or a take, #159)
+    chest = "" if held is None else f" Your chest holds {counted(dict(sorted(held.items())))}." if held else " Your chest is empty."
     lacking = lambda k: f"some {k[3:].replace('_', ' ')}" if k.startswith("no_") else f"no {k.replace('_', ' ')}"   # (no_stray failed: "some stray", not "no no stray")
     if r["far"]:
-        return f"Your home is {r['where']}: too far to see how it stands."
+        return f"Your home is {r['where']}: too far to see how it stands." + chest
     if "pieces" in r:
         n, of = r["pieces"]
         left = counted(r["left"])
         return (f"Your build {r['where']}" + (f" ({r['what']})" if r.get("what") else "") + f": {n} of {of} pieces done" + (f"; left: {left}" if left else ", whole")
                 + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
-                + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal; or describe the build otherwise in build: it is drawn again in its place." if r.get("refused") else ""))
+                + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal; or describe the build otherwise in build: it is drawn again in its place." if r.get("refused") else "") + chest)
     line = f"Your home {r['where']}: {r['told']}"
     if r["closed"]:
         if r["sense"]["failed"]:
@@ -194,7 +196,7 @@ def told(obs: dict, home=None, r: dict | None = None) -> str:
         if r["looks"]["failed"]:
             line += "; it does not look good: " + ", ".join(lacking(k) for k in r["looks"]["failed"])
     return (line + (f"; it lacks {counted(r['lacks'])}." if r["lacks"] else "; you have all it takes.")
-            + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal." if r.get("refused") else ""))
+            + (" The game refused: " + "; ".join(r["refused"]) + "; each is tried again when a piece is laid under or beside it, or when you choose build again after another goal." if r.get("refused") else "") + chest)
 
 
 def inside(home, social=None) -> tuple:
