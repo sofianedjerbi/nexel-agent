@@ -439,7 +439,7 @@ def test_a_place_refused_for_someone_standing_there_waits_till_they_are_gone():
 def test_a_piece_resting_on_one_refused_in_the_same_pick_is_not_sent(monkeypatch):
     """Live 12-05 (#197): one pick of build sent a wall's plank and the plank over it; the first refused "someone is
     standing there", the second was sent anyway and refused "too low over the floor". A piece held by one the game
-    refused in the same pick (`_on`, rl/build.py _run) is not sent."""
+    refused in the same pick (`_on`, rl/lay.py _run) is not sent."""
     from nexel_agent.rl import core
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
     env.reset(5)
