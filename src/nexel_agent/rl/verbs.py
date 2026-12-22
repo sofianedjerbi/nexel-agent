@@ -37,7 +37,7 @@ def cell_of(step) -> tuple:
 
 def on_refused(step, refused) -> bool:
     """A piece of one build pick that rests on a piece the game refused in the same pick (`_on`: the pieces of the
-    pick it is held by, rl/build.py _run): not sent - a plank over a wall block refused "someone is standing there"
+    pick it is held by, rl/lay.py _run): not sent - a plank over a wall block refused "someone is standing there"
     was then refused "too low over the floor" (live 12-05, #197)."""
     return step[0] == "place" and any(tuple(c) in refused for c in step[1].get("_on", ()))
 
