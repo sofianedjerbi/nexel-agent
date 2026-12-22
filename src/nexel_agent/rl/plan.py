@@ -42,6 +42,12 @@ class Plan:
         """The stands on the land, (dx, dy): the first one is where the home is read from (rl/home.py inside)."""
         return [(x, y) for x, y, z in self.stands if z == 0]
 
+    def wide(self) -> bool:
+        """Wider than the view can show with its rim (2 * VIEW_R - 3 tiles): judged on what of it is in view (site.py)."""
+        from .chars import VIEW_R
+        x0, y0, x1, y1 = self.box()
+        return x1 - x0 > 2 * VIEW_R - 3 or y1 - y0 > 2 * VIEW_R - 3
+
     def box(self):
         """(x0, y0, x1, y1) of what must be open ground for it."""
         return min(x for x, _ in self.clear), min(y for _, y in self.clear), max(x for x, _ in self.clear), \

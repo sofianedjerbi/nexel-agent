@@ -167,6 +167,28 @@ def test_each_place_told_names_the_nearest_person_and_door_or_bed_not_its_own():
     assert f"a door or bed {compass(bed[0] - fx, bed[1] - fy)}" in got, got
 
 
+def test_a_wide_builds_place_told_gone_where_it_is_judged_is_not_picked():
+    """A build wider than the view is judged on what of it is in view (site.py site); the place told is checked
+    again there when its number is picked: a rock on it since, it is no longer free (#166)."""
+    from nexel_agent.rl.plan import of_pieces
+    from test_rl_build import flat_round
+    wide = of_pieces([(dx, dy, "floor") for dx in range(22) for dy in range(2)], [(0, 0)])
+    env = _env()
+    flat_round(env, 10)
+    env.social.plan = wide
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, wide, frozenset())
+    assert s.site_options, "no place for the wide build in view"
+    told(env.obs, s)
+    x, y, _ = s.site_options[0]
+    env.sim.set_tile(x + 1, y, block="rock")                         # (on its tiles in view: judged, not free)
+    env.obs = env.look()
+    s.site = 1
+    got = choose(env.obs, s, GROUND_CH, wide, frozenset())
+    assert got is None and s.site_wait == "that place is no longer free", (got, s.site_wait, s.site_options)
+
+
 def test_a_number_before_the_list_was_shown_picks_nothing():
     env = _env()
     s = env.social
