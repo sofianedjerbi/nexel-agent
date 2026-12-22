@@ -59,6 +59,11 @@ def acted(p, env):
     return _scenarios().acted(p, env)
 
 
+def body_look(env) -> int:
+    """The stand-in body's look, the next way of its turn (tools/scenarios.py)."""
+    return _scenarios().body_look(env)
+
+
 def searched(env, i=None):
     """i (pursue by default), or the stand-in body's look when a search asks a way (tools/scenarios.py)."""
     s = _scenarios()

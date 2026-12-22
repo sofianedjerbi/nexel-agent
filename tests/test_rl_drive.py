@@ -2,10 +2,11 @@
 an empty pack, the building kept on across the start where build is masked (nothing to lay yet: the material is
 gathered first), the house standing whole at its end and the building ended then, not before. Each decision as the
 live body makes it (rl/live.py _chosen): the policy's pick (here a noop), the game's mask, the drive, a gather or craft
-goal's skill."""
+goal's skill, and a look when the search asks the body a way (#362)."""
 
 from types import SimpleNamespace
 
+from rl_kit import body_look
 from test_rl_mind import FakeHTTP
 
 from nexel_agent.rl.actions import ACTIONS, legal
@@ -14,7 +15,7 @@ from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.dug import design_of
 from nexel_agent.rl.mind import Mind
 from nexel_agent.rl.plan import of_structure
-from nexel_agent.rl.project import BUILD, PURSUE, Project
+from nexel_agent.rl.project import BUILD, LOOKS, PURSUE, Project
 
 HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable", "eaves": "plank"},
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
@@ -40,6 +41,8 @@ def test_from_an_empty_pack_the_planners_build_stands_through_the_drive(tmp_path
         i, goal = m.drive(project, NOOP, mask, 0.0, obs, env.social, m.goal)
         if ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and mask[PURSUE]:
             i = PURSUE
+        if ACTIONS[i][0] != "build" and mask[LOOKS].any():    # (a search asking a way: the stand-in body's look, #362)
+            i = body_look(env)
         if not m.building:
             break
         kinds.add(ACTIONS[i][0])
