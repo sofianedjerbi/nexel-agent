@@ -1,7 +1,8 @@
 """The agent's view made from the world's stream is observe()'s (#211, nexel-worlds #624): the same world and tick, the
 view built from the hello's rules, a region and a watch's tick (rl/stream.py) against observe(), field by field, then
 what the body is given: encode() and legal() equal, cell for cell. Needs a game whose agent socket streams
-(nexel-worlds #624); skipped on one that does not yet."""
+(nexel-worlds #624) and ships the server's land code for it (stream_land, #635); skipped on one that does not (#372: the
+gate was "view" in the rules, which nexel-worlds #651 took out of the hello, and every test here skipped)."""
 
 import asyncio
 import json
@@ -11,7 +12,7 @@ import pytest
 
 from nexel_worlds.server import RULES_TABLE
 
-pytestmark = pytest.mark.skipif("view" not in RULES_TABLE, reason="the game's agent socket does not stream yet (#624)")
+pytest.importorskip("nexel_worlds.stream_land", reason="the game's agent socket does not stream its land (#624, #635)")
 
 
 AGENT_ONLY = ("view", "lead", "legend", "chars", "height_chars", "ores_seen", "stairs")   # (rules.py FOR_AGENTS)
@@ -56,6 +57,17 @@ def test_its_body_is_read_from_the_game_s_me():
     g.client, g.has_me = Fake(False), True
     assert asyncio.run(g.me()) == ({"id": 3}, 8, []) and not g.has_me
     assert asyncio.run(g.me()) == ({"id": 3}, 8, []) and g.client.asked == ["me"]     # (not asked again)
+
+
+def seen(sim, a):
+    """What the game shows `a` (observe), and where a step of it lands at or under its height (step_in, #334: the
+    agent's view tells it from the land sent, observe does not), by the game's own landing (Bodies.lands) on its world."""
+    from nexel_worlds.tiles import DIRS
+    obs = sim.observe(a, consume_events=False)
+    h = sim.height(a)
+    step_in = [d for d, (dx, dy) in DIRS.items()
+               if (land := sim.lands(h, a.x, a.y, a.x + dx, a.y + dy, climbs=True, jump=False)) is not None and land <= h]
+    return {**obs, "self": {**obs["self"], "step_in": step_in}}
 
 
 def stream(gs, a, ops):
@@ -131,7 +143,7 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     v = View(hello["rules"])
     v.set_region(next(m for m in got if m.get("rows")))
     v.tick = next(m for m in got if m.get("type") == "tick")
-    obs = sim.observe(a, consume_events=False)
+    obs = seen(sim, a)
     mine = v.view(a.id, {k: x for k, x in obs["self"].items() if k not in ("step_up", "jump_up", "sheltered")}, obs["events"])
     assert all(obs.get(k) for k in ("heights", "roofs", "built", "items", "signs")) and {e["kind"] for e in obs["entities"]} == {"agent", "chicken"}
     assert any(e["dz"] for e in obs["entities"]), obs["entities"]          # (Mira on the hill: a height apart)
@@ -145,7 +157,7 @@ def test_the_view_from_the_stream_is_observe_s_and_the_body_reads_the_same(tmp_p
     assert mine["entities"] == obs["entities"], (mine["entities"], obs["entities"])
     assert obs["grid"][R][0] == "Y", obs["grid"][R]           # (the well's part at the view's edge, told as the well)
     from nexel_agent.rl.stream import StreamLand
-    for k in ("x", "y", "z", "in_cave", "over_head", *(("step_up", "jump_up", "sheltered") if StreamLand else ())):
+    for k in ("x", "y", "z", "in_cave", "over_head", *(("step_up", "jump_up", "step_in", "sheltered") if StreamLand else ())):
         assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
     e1, e2 = encode(mine), encode(obs)
     assert e1.keys() == e2.keys() and all(np.array_equal(e1[k], e2[k]) for k in e1), [k for k in e1 if not np.array_equal(e1[k], e2[k])]
@@ -188,7 +200,7 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
         try:
             await game.hello("Ash", "tok")
             a = next(x for x in gs.sim.agents.values() if x.name == "Ash")
-            first = await game.observe(), gs.sim.observe(a, consume_events=False)
+            first = await game.observe(), seen(gs.sim, a)
             await game.observe()
             assert game.regions == 1                     # (nothing changed, it has not moved: the region kept)
             lv = gs.sim.height(a)
@@ -197,10 +209,10 @@ def test_the_live_player_s_stream_view_over_a_real_socket(tmp_path):
             tick = gs.sim.tick
             while gs.sim.tick <= tick + 1:               # (the change's events sent: a tick after it, by the world's ticks)
                 await asyncio.sleep(0)
-            built = await game.observe(), gs.sim.observe(a, consume_events=False)
+            built = await game.observe(), seen(gs.sim, a)
             assert game.regions == 2 and built[0]["built"] == built[1]["built"], (game.regions, built[0].get("built"))
             await game.request("dev_teleport", x=a.x + 200, y=a.y + 200, z=0)   # (a respawn far off: the watch moves)
-            moved = await game.observe(), gs.sim.observe(a, consume_events=False)
+            moved = await game.observe(), seen(gs.sim, a)
             assert game.late == 0
             return first, built, moved
         finally:
@@ -216,7 +228,7 @@ def same(mine, obs):
     assert tiles_told(mine) == tiles_told(obs), (mine["legend"], obs["legend"])
     for k in ("heights", "roofs", "built", "entities", "items", "signs", "ores"):
         assert mine.get(k) == obs.get(k), (k, mine.get(k), obs.get(k))
-    for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "sheltered", "hp", "inventory"):
+    for k in ("x", "y", "z", "in_cave", "over_head", "step_up", "jump_up", "step_in", "sheltered", "hp", "inventory"):
         assert mine["self"][k] == obs["self"][k], (k, mine["self"][k], obs["self"][k])
     assert obs["tick"] >= mine["tick"], (mine["tick"], obs["tick"])     # (a tick as new as its own fields; the reference
     #     is read after, however many ticks a slow machine runs between: nothing in this world moves but the clock)
@@ -244,12 +256,13 @@ def test_the_training_env_sees_what_the_game_would_show_it(tmp_path):
             s, a = env.sim, env.a
             if any(not (s.world.col(x, y) >> (z - LOW) & 1) for x, y, z, *_ in s.floors.within(a.x - 26, a.y - 26, 53, 53)):
                 continue
-            mine, obs = env.look(), s.observe(a, consume_events=False)
+            mine, obs = env.look(), seen(s, a)
             assert mine["grid"] == drawn(obs["grid"]), (seed, step, mine["grid"], obs["grid"])
             for k in ("heights", "roofs", "built", "entities", "items", "signs", "ores"):
                 assert mine.get(k) == obs.get(k), (seed, step, k, mine.get(k), obs.get(k))
             e1, e2 = encode(mine), encode(obs)
             assert all(np.array_equal(e1[k], e2[k]) for k in e1), (seed, step, [k for k in e1 if not np.array_equal(e1[k], e2[k])])
+            assert mine["self"]["step_in"] == obs["self"]["step_in"], (seed, step, mine["self"], obs["self"])
             assert np.array_equal(legal(mine), legal(obs)), (seed, step)
             same_steps += 1
     assert same_steps >= 120, same_steps
