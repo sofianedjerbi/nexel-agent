@@ -18,7 +18,7 @@ def test_one_record_per_event_type():
     assert F.read({"type": "tile"}) is None
     assert [type(ev) for ev in F.events({"events": [{"type": "join", "name": "Mira"}, {"type": "xp"}, {"type": "boss", "what": "wake"}]})] \
         == [F.Join, F.Boss]
-    assert set(F.PARSERS) == {"say", "shout", "attack", "give", "death", "creature_died", "craft", "join", "boss", "pick_up", "drop"}
+    assert set(F.PARSERS) == {"say", "shout", "attack", "give", "death", "creature_died", "craft", "join", "boss", "pick_up", "drop", "broke"}
     assert F.read({"type": "pick_up", "name": "Rook", "items": {"wood": 2}, "x": 3, "y": 4}) == F.Took("Rook", {"wood": 2}, None, (3, 4))
     assert F.read({"type": "death", "name": "Mira", "x": 3, "y": 4, "dropped": {"wood": 1}}) == F.Death("Mira", None, None, (3, 4), {"wood": 1})
 
@@ -162,3 +162,21 @@ def test_a_smelt_is_something_the_pack_can_make():
     assert {"iron_ingot", "copper_ingot"} <= set(made)
     assert "iron_ingot" not in F.can_make({"iron_ore": 4})              # (nothing to burn: not yet)
     assert "iron_ingot" not in F.can_make({"coal": 4})
+
+
+def test_what_a_tool_has_left_and_its_breaking_are_told():
+    """#163: the game wears tools, weapons and armour (nexel-worlds#526): `self.used` is what is gone of the one in use,
+    of the life the game gives it (sim/durability.py LIFE), and a `broke` event says one is gone from the pack. The
+    words get both as facts: what each has left, and that a broken one is gone."""
+    from nexel_worlds.sim.durability import LIFE
+    now = Now("Rook")
+    now.see({"self": {"inventory": {"pickaxe": 1, "wood": 3}, "used": {"pickaxe": 120, "iron_helmet": 20}, "hp": 20},
+             "entities": [], "events": [{"type": "broke", "name": "Rook", "item": "wood_pickaxe"}]})
+    text = now.text()
+    assert f"pickaxe {LIFE['pickaxe'] - 120} of its {LIFE['pickaxe']} left" in text, text
+    assert f"iron helmet {LIFE['iron_helmet'] - 20} of its {LIFE['iron_helmet']} left" in text, text
+    assert "you wore out a wood pickaxe: it broke and is gone" in text, text
+    assert F.read({"type": "broke", "name": "Mira", "item": "spear", "tick": 4}) == F.Broke("Mira", "spear", 4)
+    fresh = Now("Rook")
+    fresh.see({"self": {"inventory": {"pickaxe": 1}, "hp": 20}, "entities": [], "events": []})
+    assert " left" not in fresh.text().split("You carry")[1].split("\n")[0], fresh.text()    # (all new: nothing said)

@@ -14,6 +14,7 @@ import math
 import re
 from typing import NamedTuple
 
+from nexel_worlds.sim.durability import LIFE
 from nexel_worlds.sim.entities import CREATURES
 
 from .works import FUEL, MAKES, WORKED, fact, how
@@ -92,6 +93,13 @@ def pack(obs: dict) -> str:
     then how many kinds more."""
     inv = (obs.get("self") or {}).get("inventory") or {}
     return most(inv, PACK_KINDS, keep=inputs(inv)) or "nothing"
+
+
+def worn(obs: dict) -> str:
+    """What is gone of each thing in use, as the game wears it (self.used, of sim/durability.py LIFE, #163): "pickaxe 180
+    of its 300 left, iron helmet 60 of its 80 left"; "" when all is new."""
+    used = (obs.get("self") or {}).get("used") or {}
+    return ", ".join(f"{k.replace('_', ' ')} {max(0, round(LIFE[k] - n))} of its {LIFE[k]} left" for k, n in used.items() if k in LIFE)
 
 
 def can_make(have: dict) -> list:
@@ -244,6 +252,12 @@ class Boss(NamedTuple):
     tick: int | None = None
 
 
+class Broke(NamedTuple):               # (a tool, a weapon or a piece of armour worn out: gone, nexel-worlds#526)
+    name: str | None
+    item: str | None
+    tick: int | None = None
+
+
 def _say(e):
     return Say(e.get("from"), str(e.get("text", "")), e.get("type") == "shout", e.get("tick"))
 
@@ -271,6 +285,7 @@ PARSERS = {
     "craft": lambda e: Craft(e.get("name"), dict(e.get("made") or {}), e.get("tick")),
     "join": lambda e: Join(e.get("name"), e.get("tick")),
     "boss": lambda e: Boss(e.get("what"), e.get("tick")),
+    "broke": lambda e: Broke(e.get("name"), e.get("item"), e.get("tick")),
 }
 
 
@@ -313,4 +328,6 @@ def told(ev, who=plain) -> str:
             return f"the boss: {ev.what}"
         case Took():
             return f"{who(ev.name)} picked up {counted(ev.items)}"
+        case Broke():
+            return f"{who(ev.name)} wore out a {str(ev.item).replace('_', ' ')}: it broke and is gone"
     raise TypeError(ev)
