@@ -422,7 +422,7 @@ def test_the_planner_names_how_many_and_when_it_thinks_again(tmp_path):
 def test_a_count_or_time_said_again_runs_on_and_a_promise_keeps_its_deadline(tmp_path):
     """The planner repeats its JSON every thought: the same n and minutes change nothing (the goal still ends); a new
     one counts from now; its minutes never move a promise's deadline."""
-    from nexel_agent.rl.mind import PROMISE
+    from nexel_agent.rl.course import PROMISE
     from nexel_agent.rl.goals import sec
     from nexel_agent.rl.voice import Now
     m = Mind("Rook", "calm", "http://x", None, tmp_path / "memory.json", now=Now("Rook", ("wood",)))

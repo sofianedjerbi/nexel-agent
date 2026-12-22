@@ -5,7 +5,8 @@ import asyncio
 import json
 
 from nexel_agent.rl import acts
-from nexel_agent.rl.mind import PROMISE, Mind
+from nexel_agent.rl.course import PROMISE
+from nexel_agent.rl.mind import Mind
 from nexel_agent.rl.now import Now
 from nexel_agent.rl.social import SocialMemory
 from nexel_agent.rl.voice import Voice

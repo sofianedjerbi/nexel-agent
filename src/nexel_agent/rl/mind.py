@@ -15,19 +15,19 @@ from pathlib import Path
 
 from nexel_worlds.sim.constants import sec
 from nexel_worlds.tiles import FOOD
-from .facts import Attack, Give, Say, can_make, dist, events, named, needs, people, short
+from .facts import Attack, Give, Say, can_make, events, named, needs, people, short
 from .actions import BLOCK_NAME
 from .agenda import Agenda
 from .notes import Notes
 from .building import BUILD, Building
-from .goals import KINDS, Goal, account, judge, whole
+from .course import Course, goal_text
+from .goals import KINDS, Goal, account, whole
 from .pursue import DROPS
 from .works import FUEL, MAKES, WORKED
 from . import home, mine, pile, site, siting, social as memory
 from .now import Now
 from .voice import CHAT_STYLE, THOUGHT_TOKENS
 
-PROMISE = sec(120)         # a promise to hand something over is kept within this, or broken
 THINK_S = 20.0             # (till it first says when to think again: its think_in; rl/voice.py MODEL)
 PERSON_KINDS = ("give", "ask", "stay", "help", "avoid")    # goals that are with a person
 HOME = "home"               # an aim that is no item: its home, what it takes its lacks (rl/home.py)
@@ -38,16 +38,14 @@ GOALS_DOC = (f"Goals: gather (an item; an ore is dug where you stand), craft (an
              "another build named is set beside it - the body lays it all, making what it lacks), home (back to your "
              "home: the body walks there, finishes what it lacks and lies in its bed, where you wake after dying; a build alone ends once laid), fetch (back to where you fell, your things taken up), store (an item into the chest laid in your home: n of it, or all of it; a build that lacks something takes it back out), free (no goal). Change it "
              "whenever you see fit: a goal you leave before it is done is kept, set aside, in your facts")
+
+
 def item_name(s) -> str:
     """An item as the game spells it ("Stone Block" is stone_block)."""
     return str(s or "").strip().lower().replace(" ", "_")
 
 
-def goal_text(g: Goal) -> str:
-    return "" if g.kind == "free" else " ".join(str(p) for p in (g.kind, g.item, g.person and f"(with {g.person})") if p)
-
-
-class Mind(Building):
+class Mind(Building, Course):
     def __init__(self, name: str, persona: str, model_url: str, http, path: Path, now: Now | None = None):
         self.name, self.persona, self.url, self.http, self.path = name, persona, model_url, http, Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)      # (its notes, thoughts and timings go there)
@@ -96,52 +94,6 @@ class Mind(Building):
         self.salient |= starving and not self.starving           # starving, nothing to eat: think now)
         self.starving = starving
 
-    def track(self, obs: dict, results: list, got_from: dict):
-        """Judges the goal as the sim does (rl/goals.py judge; the time and count are the planner's own). When it ends, done or not, the goal is
-        free again, as in training, and the planner thinks at once, told how it went."""
-        g, tick = self.goal, obs.get("tick", self.tick)
-        if g.kind == "free":
-            return
-        p = next((b for b in people(obs) if b.get("name") == g.person), None)
-        done = judge(g, tick, lambda k: self.pack.get(k, 0), results, got_from, dist(p) if p else 99.0, p and p.get("id"))
-        if done or tick >= g.until:
-            self.end(g, account(g, tick, "done" if done else "timed out, not done"), kept=bool(done), done=bool(done))
-
-    def commit(self, to: str, item: str, n: int = 1):
-        """Its own line promised `to` the item (rl/acts.py): the promise is its goal now, a give with a deadline. Kept
-        or broken, it goes on the record with that person (rl/now.py), as their gifts and blows do."""
-        if self.goal.promise:
-            self.end(self.goal, "set aside for another promise", kept=False)
-        g = Goal("give", item, to, self.tick, self.pack.get(item, 0), until=self.tick + PROMISE)
-        g.seen, g.promise = self.where.get(to), True
-        self.goal, self.goal_at = g, time.monotonic()
-        self.stats["promises"] = self.stats.get("promises", 0) + 1
-
-    async def speak(self, voice, line: str):
-        """Its own line, through the one speaker. Said to the person of an ask goal, it is the ask: on the record, as
-        the body's own asks are (live trial 4: 25 lines asking Mira for wood went unrecorded, the goal read 'you have
-        not asked yet', and it asked again 96 plans running)."""
-        g = self.goal
-        r = await voice.speak(line, g.person)
-        if r is not None and g.kind == "ask" and g.item and g.person:
-            g.asked += 1
-            self.now.ask(self.name, g.person, g.item)
-        return r
-
-    def end(self, g: Goal, how: str, kept: bool = False, done: bool = False):
-        """The goal ended, `how` told back ("4 s of 180 s, done"); `done`, whether it was (live trial 5: read from how
-        it began, every goal tallied "0 of 27" though done, and the agenda never took one up)."""
-        if g.promise:
-            self.now.remember(g.person, "you kept a promise to them" if kept else "you broke a promise to them")
-            how += "; it was a promise"
-        self.ended = f"{goal_text(g)}: {how}"
-        if done:
-            self.agenda.taken_up(g)
-        if g.kind != "free":                                    # (how each goal it set went, this session)
-            tally = self.tried.setdefault(goal_text(g), [0, 0])
-            tally[0] += 1
-            tally[1] += done
-        self.goal, self.goal_at, self.salient = Goal(start=self.tick), time.monotonic(), True
 
     def due(self) -> bool:                                     # (when it asked to think again; at once when spoken to, hit...)
         return not self.busy and (self.salient or time.monotonic() - self.last >= self.think_s)
