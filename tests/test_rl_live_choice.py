@@ -42,7 +42,7 @@ def body(monkeypatch, pick, *, hurt=0.0, hitter=None, goal=None, drive=None):
     b.mind = None if goal is None and drive is None else SimpleNamespace(
         goal=goal, building=False, build_words=None,
         drive=lambda project, i, mask, under, obs, social, g: (i if drive is None else drive, g))
-    b.stats, b.reactions = {"decisions": 0}, {}
+    b.stats, b.reactions, b.own = {"decisions": 0}, {}, {}
     b.now = SimpleNamespace(did=lambda name: None)
     return b
 
@@ -99,3 +99,18 @@ def test_the_brain_feed_shows_what_the_policy_chose_among(monkeypatch, goal):
     chosen(b)
     shown = [ACTIONS[k] for k in range(len(ACTIONS)) if b.brain.seen[k] and not b.pol.mask[k]]
     assert (b.brain.seen == b.pol.mask).all(), f"shown legal, not the policy's: {len(shown)}, e.g. {shown[:3]}"
+
+
+def test_the_minute_report_tallies_its_own_acts_by_kind_and_how_often_they_stood(monkeypatch):
+    b = body(monkeypatch, EAT, goal=GATHER)                   # (a meal over the gather goal's skill: it stands)
+    chosen(b)
+    chosen(b)
+    b.pol.pick = STEP                                         # (a step: no own act, nothing tallied)
+    chosen(b)
+    b.mind = None
+    b.pol.pick = EAT                                          # (no goal: a meal over nothing)
+    chosen(b)
+    b.crafts, b.social_done, b.loops, b.fails_by = set(), set(), {}, {}
+    b.stats.update(acts=0, fails=0, idle=0)
+    own = b.report({}, "eat")["own"]
+    assert own == {"eat": [3, 2]}, f"own tally: {own}"

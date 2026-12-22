@@ -46,6 +46,7 @@ class LiveBody:
         self.stats = {"decisions": 0, "acts": 0, "fails": 0, "interrupted": 0, "idle": 0, "crafted": 0, "placed": 0,
                       "deaths": 0, "hits": 0, "won": 0, "lost": 0, "kills": 0, "chat": 0, "said": 0, "gave": 0}
         self.crafts, self.reactions, self.foes, self.fails_by = set(), {}, {}, {}
+        self.own: dict = {}                                     # (its own acts by kind: [chosen, stood over the drive or the skill])
         self.loops: dict = {}                                   # (each refusal by what was asked and why: [count, first tick, last tick], rl/loops.py)
         self.results: list = []                                 # (the actions that came back since the last look)
         self.refused: list = []                                 # (the acts the game refused since the last log line, its words)
@@ -318,6 +319,9 @@ class LiveBody:
             i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
             if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
                 i = PURSUE                     # (a goal's skill acts when it has a step: tools/scenarios.py, 2-22x fewer)
+        if OWN[chose]:                                       # (tallied for the minute report, #158)
+            n = self.own.setdefault(ACTIONS[chose][0], [0, 0])
+            n[0], n[1] = n[0] + 1, n[1] + (i != chose)
         i = chose if OWN[chose] else i                      # (the body's own acts stand - a meal: live trial 10, food
         kind = ACTIONS[i][0]                                 # at 1 of 20, 30 fruit carried, a project at the helm)
         steered = bool(self.mind and self.mind.building and kind == "build")    # (the mind's build: rl/mind.py steer)
@@ -359,7 +363,7 @@ class LiveBody:
         s["loops"] = over(self.loops)
         s["fail_pct"] = round(100 * s["fails"] / max(1, s["acts"]), 1)
         s["idle_pct"] = round(100 * s["idle"] / max(1, s["decisions"]), 1)
-        return {"t": time.time(), **s, "reactions": self.reactions, "fails_by": self.fails_by,
+        return {"t": time.time(), **s, "reactions": self.reactions, "own": self.own, "fails_by": self.fails_by,
                 "inventory": me.get("inventory"), "hp": me.get("hp"), "last": last}
 
 
