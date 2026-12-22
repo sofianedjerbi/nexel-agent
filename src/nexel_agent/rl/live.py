@@ -312,8 +312,8 @@ class LiveBody:
         words = self.mind.build_words if self.mind else None                # (named in any goal: drawn)
         held = bool(self.mind and self.draft and self.draft.holds(self.social, self.mind.building or bool(words), obs, self.stats, words))
         drawing = bool(self.draft and self.draft.drawing())    # (a drawing out: the hut waits for it, #270)
-        i = chose = self.pol.act(enc, self.rng, played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under,
-                                                       drawing))
+        among = played(mask, None if held else goal, self.hurt > 0 and hitter is not None, under, drawing)
+        i = chose = self.pol.act(enc, self.rng, among)
         if self.mind and not held:
             i, goal = self.mind.drive(self.project, i, mask, under, obs, self.social, goal)   # (its build, if it chose one)
             if not under and ACTIONS[i][0] != "build" and goal is not None and goal.kind in ("gather", "craft") and (mask is None or mask[PURSUE]):
@@ -328,7 +328,7 @@ class LiveBody:
         self.stats["decisions"] += 1
         self.now.did(action_name(i))
         if self.brain:
-            self.brain.see(obs, self, enc, mask, i)
+            self.brain.see(obs, self, enc, among, i)     # (what the policy chose among, not all that is legal: #168)
         return i, goal, steered
 
     def _logged(self, obs, i, steered, t_report):

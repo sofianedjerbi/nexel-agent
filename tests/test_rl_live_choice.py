@@ -36,7 +36,9 @@ def body(monkeypatch, pick, *, hurt=0.0, hitter=None, goal=None, drive=None):
     b.facing, b.last, b.last_ok, b.hurt = "S", 0, 0.0, hurt
     b.social = SimpleNamespace(flags=lambda obs: None, people_flags=lambda obs, n: None,
                                began_flags=lambda obs, n: None, hitter=lambda obs: hitter)
-    b.ledger, b.project, b.draft, b.brain = SimpleNamespace(done=set()), None, None, None
+    b.ledger, b.project, b.draft = SimpleNamespace(done=set()), None, None
+    b.brain = SimpleNamespace(seen=None)
+    b.brain.see = lambda obs, body, enc, mask, i: setattr(b.brain, "seen", mask)
     b.mind = None if goal is None and drive is None else SimpleNamespace(
         goal=goal, building=False, build_words=None,
         drive=lambda project, i, mask, under, obs, social, g: (i if drive is None else drive, g))
@@ -89,3 +91,11 @@ def test_the_planners_build_takes_over_a_step(monkeypatch):
 def test_its_own_meal_stands_over_the_drive_and_the_skill(monkeypatch, goal, drive):
     i = chosen(body(monkeypatch, EAT, goal=goal, drive=drive))
     assert i == EAT, f"goal {goal.kind}: chose {ACTIONS[i]}"
+
+
+@pytest.mark.parametrize("goal", [None, GATHER])
+def test_the_brain_feed_shows_what_the_policy_chose_among(monkeypatch, goal):
+    b = body(monkeypatch, STEP, goal=goal)                   # (unstruck: CALM; a gather goal: its own acts or the skill)
+    chosen(b)
+    shown = [ACTIONS[k] for k in range(len(ACTIONS)) if b.brain.seen[k] and not b.pol.mask[k]]
+    assert (b.brain.seen == b.pol.mask).all(), f"shown legal, not the policy's: {len(shown)}, e.g. {shown[:3]}"
