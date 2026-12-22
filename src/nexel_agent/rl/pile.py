@@ -6,6 +6,7 @@ it with its goal "fetch" (the build verb walks there and picks it up, nothing el
 
 import math
 
+from .facts import Death, events
 from .site import _at
 
 WALK = 60                     # a pile this near is walked to at once (the game's move_to finds a way up to 64)
@@ -17,9 +18,11 @@ def seen(social, obs):
     me = obs["self"]
     deaths, at = me.get("deaths", 0), (me["x"], me["y"])
     inv = {k: n for k, n in (me.get("inventory") or {}).items() if n}
+    fell = next((ev.dropped for ev in events(obs) if isinstance(ev, Death) and ev.name == getattr(social, "me", None)
+                 and ev.dropped), None)   # (what fell, as the game says it: worn armour, what it took up since its last look)
     if getattr(social, "deaths", None) is not None and deaths > social.deaths and getattr(social, "at", None) \
-            and getattr(social, "carried", None):            # (a death that dropped nothing leaves the old pile be)
-        social.pile, social.pile_items, social.pile_end = social.at, dict(social.carried), None
+            and (fell or getattr(social, "carried", None)):  # (a death that dropped nothing leaves the old pile be)
+        social.pile, social.pile_items, social.pile_end = social.at, dict(fell or social.carried), None
     elif getattr(social, "pile", None) is not None and gone(obs, social.pile):   # (each look: taken, by it or another)
         social.pile, social.pile_end = None, ended(social, inv)
     social.deaths, social.at, social.carried = deaths, at, inv
