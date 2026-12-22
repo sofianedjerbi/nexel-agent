@@ -116,6 +116,29 @@ def test_a_place_told_gone_at_the_west_edge_of_the_view_is_told_anew():
     assert (x, y) not in [p[:2] for p in s.site_options or []], (x, y, s.site_options)
 
 
+def test_each_place_told_names_the_nearest_wood_stone_and_water_in_view_from_it():
+    from nexel_agent.rl.facts import compass
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    (x, y, _), *_ = s.site_options
+    sx, sy = HUT.ground[0]
+    fx, fy = x + sx, y + sy                                        # (measured from its first floor tile, as ranked)
+    for X in range(env.a.x - 10, env.a.x + 11):                   # (the view cleared of what gives wood or stone, and
+        for Y in range(env.a.y - 10, env.a.y + 11):               # of water: only what is set below)
+            if env.sim.world.get(X, Y)[1] or env.sim.world.get(X, Y)[0] != env.sim.world.get(fx, fy)[0]:
+                env.sim.set_tile(X, Y, ground="grass", block="none")
+    tree, rock = (fx + 4, fy - 1), (fx - 2, fy + 6)
+    env.sim.set_tile(*tree, block="tree")
+    env.sim.set_tile(*rock, block="rock")
+    env.obs = env.look()
+    line = told(env.obs, s)
+    first = line.split("place 2")[0]
+    want = f"wood {compass(tree[0] - fx, tree[1] - fy)}, stone {compass(rock[0] - fx, rock[1] - fy)}, no water in view"
+    assert want in first, (want, line)
+
+
 def test_a_number_before_the_list_was_shown_picks_nothing():
     env = _env()
     s = env.social
