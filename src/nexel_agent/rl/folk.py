@@ -82,6 +82,21 @@ class Folk:
             return
         if a.hp <= 0 or sim.tick >= self.until or self.dist() > 30:
             return self.go()
+        self.heard()
+        if self.angry:
+            return self.hit_back()
+        if sim.tick < self.act or a.action is not None:
+            return
+        self.act = sim.tick + self.rng.randint(*ACT)
+        d, r = self.dist(), self.rng.random()
+        if self.kind == "quiet":
+            return self.quiet(d, r)
+        return self.social(d, r)
+
+    def heard(self):
+        """What it heard since its last tick: a gift, a blow by the player (on it or on a neighbour), the rival
+        stood against, an ask."""
+        sim, a = self.sim, self.a
         for ev in events(a.events):
             match ev:
                 case Give(to=to) if to == a.name:
@@ -100,22 +115,24 @@ class Folk:
                     elif it or "spare" in ev.text:
                         sim.submit(a, "say", {"text": self.rng.choice(("sorry, need it", "no, can't", "not now"))})
         a.events = []
-        if self.angry:
-            if sim.tick >= self.angry:
-                return self.go((EVERY[0] * 2, EVERY[1] * 2))
-            if sim.tick >= self.act:
-                self.act = sim.tick + sec(1)
-                if self.dist() <= 2.5:
-                    sim.submit(a, "attack", {"target": self.p.id})
-                else:
-                    sim.submit(a, "move_to", {"x": self.p.x, "y": self.p.y})
-            return
-        if sim.tick < self.act or a.action is not None:
-            return
-        self.act = sim.tick + self.rng.randint(*ACT)
-        d, r = self.dist(), self.rng.random()
-        if self.kind == "quiet":
-            return self.quiet(d, r)
+
+    def hit_back(self):
+        """Hit by the player (or a fight picked): it goes for the player till `angry`, then off, back after twice a
+        visit's wait."""
+        sim, a = self.sim, self.a
+        if sim.tick >= self.angry:
+            return self.go((EVERY[0] * 2, EVERY[1] * 2))
+        if sim.tick >= self.act:
+            self.act = sim.tick + sec(1)
+            if self.dist() <= 2.5:
+                sim.submit(a, "attack", {"target": self.p.id})
+            else:
+                sim.submit(a, "move_to", {"x": self.p.x, "y": self.p.y})
+
+    def social(self, d, r):
+        """A social (or rough) neighbour's turn, d its distance to the player, r its draw: a fight picked (rough), its
+        place beside the player, its distance kept (a grudge), what it said yes to, a team-up, a gift, a word, work."""
+        sim, a = self.sim, self.a
         if self.kind == "rough" and r < ROUGH_HIT:      # (it picks a fight, unasked: goes for the player a few seconds, then off)
             self.angry = sim.tick + ANGRY
             return
