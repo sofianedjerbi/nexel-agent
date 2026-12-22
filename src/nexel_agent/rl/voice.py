@@ -16,10 +16,10 @@ from pathlib import Path
 
 from nexel_worlds.sim.constants import SAY_R, sec
 from . import acts
-from nexel_worlds.tiles import RECIPES
 from .facts import dist, named, needs, people
 from .now import Now
 from .social import TALK_GAP
+from .works import MAKES
 
 # (one style for every line it says: the words here, the planner's line in rl/mind.py)
 CHAT_STYLE = ("Type the way people really type in a game chat: mostly lowercase, capitals only now and then, short "
@@ -117,7 +117,7 @@ class Voice:
             if talk:
                 out.append(f"Your talk with {who} before that: " + " | ".join(
                     f'{"you" if s == self.name else s}: "{x}"' for s, x in talk))
-        asked = [k for _, text, _ in heard for k in named(text, self.now.items) if k in RECIPES]
+        asked = [k for _, text, _ in heard for k in named(text, self.now.items) if k in MAKES]   # (a work too: an ingot, #194)
         for item in dict.fromkeys(asked).keys() if heard else ():      # (a thing named: what the game says it takes)
             out.append(f"What {item} takes (the game's recipe): {needs(item, self.now.obs)}.")
         if self.mine:
