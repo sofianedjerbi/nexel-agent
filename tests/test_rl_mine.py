@@ -112,6 +112,30 @@ def test_the_planner_is_told_its_height_and_the_ores_its_goal_takes(z0):
 
 
 
+def test_while_it_builds_the_planner_is_told_the_ores_its_build_lacks_are_mined_by_its_home():
+    """#246: the build verb's crafts mine an ore by its home (by_home); the planner is told so while its goal is
+    build or home, with the heights of the ores the pieces left take (a torch: coal), and nothing for a build that
+    takes none."""
+    from nexel_agent.rl.build import PLAN
+    from nexel_agent.rl.mine import told
+    from nexel_agent.rl.plan import of_pieces
+    env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0)
+    env.reset(5)
+    env.a.inventory.clear()
+    env.obs = env.look()
+    s = env.social
+    s.home = (env.a.x + 3, env.a.y + 3)
+    assert told(env.obs, s, None, "build") is None                   # (the hut: wood and stone, no ore)
+    s.plan = of_pieces(PLAN + [(0, 1, "torch")], ((1, 1),))
+    for kind in ("build", "home"):
+        line = told(env.obs, s, None, kind)
+        assert line and "coal lies from height 2 down to -80" in line and "your build takes is mined by your home" \
+            in line and "copper" not in line, (kind, line)
+    env.a.inventory["torch"] = 1                                     # (the torch in the pack: no ore left to take)
+    env.obs = env.look()
+    assert told(env.obs, s, None, "build") is None, told(env.obs, s, None, "build")
+
+
 def test_an_ore_a_craft_needs_is_mined_by_its_home_as_the_planner_is_told():
     """#172 made the planner's own gather of an ore mine where it stands; it also mined the ore a recipe needs where
     its search ended: the iron sword took 1240 decisions, not 695 (seeds 2000-2019, old game pin).
