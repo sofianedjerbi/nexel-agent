@@ -100,6 +100,22 @@ def test_the_list_stays_while_the_body_walks_and_the_pick_is_the_place_it_was_sh
     assert choose(env.obs, s, GROUND_CH, HUT, frozenset()) == tuple(first[1][:2])
 
 
+def test_a_place_told_gone_at_the_west_edge_of_the_view_is_told_anew():
+    from nexel_agent.rl.chars import VIEW_R
+    env = _env()
+    s = env.social
+    s.site = None
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    first = list(s.site_options)
+    x, y, _ = first[0]
+    x0, y0, _, _ = HUT.box()
+    env.a.x = x + x0 + VIEW_R - 1                                  # (it walked east: the place's west side at the view's
+    env.sim.set_tile(x + x0 + 1, y + y0 + 1, block="rock")         # edge, where site() still judges it; a rock on it since)
+    env.obs = env.look()
+    choose(env.obs, s, GROUND_CH, HUT, frozenset())
+    assert (x, y) not in [p[:2] for p in s.site_options or []], (x, y, s.site_options)
+
+
 def test_a_number_before_the_list_was_shown_picks_nothing():
     env = _env()
     s = env.social
