@@ -100,3 +100,16 @@ def test_a_reply_cut_short_is_never_said_as_json():
     cut = '{"heard": ["greet", "chat", "ask fiber", "how ITEM", "ask ITEM", "ask IT'
     assert acts.read(cut, 6, ITEMS) == ("", [], None)
     assert acts.read('{"say": "sure, take some", "heard": ["ask wood", "chat"', 2, ITEMS)[0] == "sure, take some"
+
+
+def test_a_named_ingot_or_cooked_food_comes_with_how_the_game_works_it():
+    """#194: an ingot or a cooked food is no recipe but a work (rl/works.py MAKES: smelted or cooked over time), so
+    "how do i get an iron ingot?" got no line of what it takes: the words guessed. Now a work is told as a recipe is."""
+    http = FakeHTTP("smelt some ore")
+    now = Now("Rook", ITEMS + ("iron_ingot", "iron_ore", "cooked_meat", "meat"))
+    now.see({"self": {"inventory": {"wood": 2}}, "entities": [], "events": []})
+    v = Voice("Rook", "", "http://x", http, "/dev/null", now)
+    asyncio.run(v.line([("Mira", "how do i get an iron ingot? and cooked meat?", 0.0)]))
+    facts = http.sent[0]["messages"][1]["content"]
+    for item, made in (("iron_ingot", "1 iron ore in a furnace, over time"), ("cooked_meat", "1 meat in a campfire, over time")):
+        assert f"What {item} takes (the game's recipe): you have 0; made from {made}" in facts, (item, facts)
