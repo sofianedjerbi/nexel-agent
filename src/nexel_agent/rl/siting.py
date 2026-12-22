@@ -85,7 +85,8 @@ def told(obs, social) -> str | None:
     why = getattr(social, "site_wait", None)
     if why and why not in ("far", "dug") and getattr(social, "site_options", None):
         me, (sx, sy) = obs["self"], plan_of(social).ground[0]      # (measured to its first floor tile, as ranked)
-        places = "; ".join(f"place {k} ({compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "") + ")"
+        places = "; ".join(f"place {k} ({compass(x + sx - me['x'], y + sy - me['y'])}" + (f", {n} to clear" if n else "")
+                           + f"; {near(obs, x + sx, y + sy)})"
                            for k, (x, y, n) in enumerate(social.site_options, 1))   # (not '1. 9 tiles E': the planner
         #                                                       took the distance for the number, site 9 of 1, seven times: #222)
         head = "" if why == "choose" else why[0].upper() + why[1:] + ". "
@@ -96,6 +97,24 @@ def told(obs, social) -> str | None:
         return ("Your home is far off" if why == "far" else "Your home's site was dug into before anything was laid") \
             + ": go home (goal home), or build a new home here (goal build with \"new_home\": true)."
     return None
+
+
+def near(obs, X, Y) -> str:
+    """What a place has near it, in view: the nearest that gives wood, stone, and water, as far from (X, Y) as each
+    lies (the game's own drops: pursue.DROPS; water as the grid draws it) - #166, facts to choose a place by."""
+    from .chars import VIEW_R
+    from .pursue import DROPS
+    from .site import LIQUID_CH
+    me, rows = obs["self"], obs.get("grid") or []
+    found = {}
+    for gy, row in enumerate(rows):
+        for gx, ch in enumerate(row):
+            dx, dy = me["x"] + gx - VIEW_R - X, me["y"] + gy - VIEW_R - Y
+            for what, chs in (("wood", DROPS["wood"]), ("stone", DROPS["stone"]), ("water", LIQUID_CH)):
+                if ch in chs and (what not in found or dx * dx + dy * dy < found[what][0] ** 2 + found[what][1] ** 2):
+                    found[what] = (dx, dy)
+    return ", ".join(f"{what} {compass(*found[what])}" if what in found else f"no {what} in view"
+                     for what in ("wood", "stone", "water"))
 
 
 def silent_home(mind, social):
