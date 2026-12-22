@@ -223,11 +223,18 @@ def told(obs, social, item=None, kind="gather") -> str | None:
     """The mine's facts for the planner, while it digs one or when its goal takes an ore: its height, how far under
     where it began, and the heights the goal's ores lie at (the game's ores.py, in the game's own names). Where to
     dig is its call: its own gather of an ore digs where it stands; the ore a thing made takes is mined by its home
-    (pursue.craft), unless it is already down a mine or gathers the ore first. The search below is technique."""
+    (pursue.craft), unless it is already down a mine or gathers the ore first; while it builds, the ores the pieces
+    left take, mined by its home (the build verb's crafts). The search below is technique."""
     from collections import Counter
     from .project import bill
     me, top = obs["self"], getattr(social, "mine_top", None)
     ores = [k for k in bill(Counter({item: 1}), {}) if k in ORE_OF] if item else []
+    building = kind in ("build", "home") and getattr(social, "home", None) is not None
+    if building:                                             # (what the pieces left take: the build's own crafts, #246)
+        from .build import laid_by, plan_of
+        from .project import lacking
+        plan = plan_of(social)
+        ores = [k for k in lacking(plan, laid_by(obs, social, plan), me.get("inventory") or {}) if k in ORE_OF]
     digging = getattr(social, "mine_from", None) is not None
     if not digging and not ores:
         return None
@@ -239,6 +246,8 @@ def told(obs, social, item=None, kind="gather") -> str | None:
     lies = "; ".join(f"{k} lies from height {ORE_OF[k].top} down to {ORE_OF[k].bottom}" for k in ores)
     if digging or getattr(social, "home", None) is None:
         how = "an ore is dug where you stand"
+    elif building:
+        how = "the ore your build takes is mined by your home"                                     # (build.py by_home)
     elif kind == "craft":
         how = "the ore a thing made takes is mined by your home; to mine it elsewhere, gather the ore there first"   # (once down a mine: where it stands)
     else:
