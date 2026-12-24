@@ -11,12 +11,14 @@ from .actions import PLACE
 from .judge import ENCLOSE
 from .facts import HOSTILE  # noqa: F401  (core.py, milestones.py take it from here)
 from .progress import left
+from .works import MAKES, WORKED
 from .social import SOCIAL
 
-_MADE = {k for r in RECIPES.values() for k in r.output} - {"stone", "hay"}      # (stone, hay also come from the land)
+_MADE = {k for r in MAKES.values() for k in r.output} - {"stone", "hay"}        # (stone, hay also come from the land;
+#   an ingot or a dish is made, not collected: #194)
 COLLECT = tuple(sorted(({"dirt", "stone_block"} | set(FOOD) | {k for b in BLOCKS for k in b.drops}
                         | {d[0] for c in CREATURES.values() for d in c["drops"]}) - _MADE))
-CRAFTS = tuple(RECIPES)
+CRAFTS = tuple(MAKES)           # (the game's recipes and its works: an ingot, bread, cooked meat are made too, #194)
 EATS = tuple(FOOD)
 DEFEATS = tuple(k for k, c in CREATURES.items() if not c.get("untouchable"))
 MILESTONES = ("till", "plant", "water_crop", "feed_animal", "milk_cow", "sleep_bed", "wear_any", "wear_armor",
@@ -37,7 +39,7 @@ BY_ACT = ("till", "plant", "water_crop", "feed_animal", "milk_cow", "sleep_bed",
 # A first craft pays as deep as it is: its steps from bare hands (rl/progress.py left) over 4, at least 1. All paid
 # 1, a plank and an axe were worth the same, and the wood of one axe bought several first crafts: r37-r47 made no tool
 # (the policy gave a tool craft 0.2% when it was one action away). An axe or a spear is now worth about 3.
-DEEP = {k: min(4.0, max(1.0, left(k, {}, lambda s: False) / 4)) for k in RECIPES}     # (4 at most: no one craft outweighs a life)
+DEEP = {k: min(4.0, max(1.0, left(k, {}, lambda s: False) / 4)) for k in MAKES}     # (4 at most: no one craft outweighs a life)
 # Another one made while one sits unused in the pack (a mailbox, a chair, a trough, a bench) costs a little: it burned
 # the wood a tool needed, and r47 made 3 in 4 of its crafts again. Free to make again: what recipes take (stone, plank,
 # rope...) and the pieces of a room (the game's ENCLOSE), which are needed by the dozen.
@@ -91,6 +93,12 @@ class Ledger:
             r += self.unlock(f"place_{item}") + (self.unlock("plant") if item == "seed" else 0)
             r += self.unlock("place_5_kinds") if len(self.placed) >= 5 else 0
             r += self.unlock("place_10_kinds") if len(self.placed) >= 10 else 0
+        elif tool == "take" and "works" in res:                  # (what a worker made, taken out: made as a craft is, #194)
+            for item in (res.get("took") or {}):
+                if item in WORKED:
+                    self.counts["crafts"] += 1
+                    self.crafted.add(item)
+                    r += self.unlock(f"craft_{item}") * DEEP.get(item, 1.0)
         elif tool == "eat":
             r += self.unlock(f"eat_{args.get('item')}")
         elif tool == "attack":

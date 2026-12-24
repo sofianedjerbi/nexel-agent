@@ -119,6 +119,7 @@ class Goals:
         self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), {}, 0.0   # (paid, by
         #   skill and person goals apart: with a goal always set, the skill's quick ones took every pay - #181)
         self.counts = {k: [0, 0] for k in KINDS if k != "free"}          # kind: [done, set]
+        self.worked: set = set()        # (the workers it stored into: what they hold is its own still, #194)
 
     def agent(self, name):
         return self.sim.by_name.get(name) if name else None
@@ -151,9 +152,21 @@ class Goals:
         the last look; rival: the sparring partner (help). Returns the goal reward, with the progress shaping: the
         potential's change, discounted (a new goal's starts at 0, so the one that ended is paid back)."""
         r = self.paid_now(results, got_from, rival)
-        phi = potential(self.goal, self.a.inventory, lambda s: self.sim.near_block(self.a, s), GATHER_N)
+        self.worked |= {(args["x"], args["y"]) for t, args, res in results if t == "store" and res.get("ok") and "works" in res}
+        phi = potential(self.goal, self.held(), lambda s: self.sim.near_block(self.a, s), GATHER_N)
         r, self.phi = r + self.gamma * phi - self.phi, phi       # (Ng et al.'s F: rl/progress.py GAMMA)
         return r
+
+    def held(self) -> dict:
+        """The pack, and what its own workers hold of what it stored or what they made of it: ore put in a furnace is
+        not progress lost (#194: the store lowered the potential and the take paid it back, a cost at the store)."""
+        inv = dict(self.a.inventory)
+        for x, y in self.worked:
+            w = self.sim.works_said(x, y)
+            for place in ("in", "out"):
+                for k, n in (w.get(place) or {}).items():
+                    inv[k] = inv.get(k, 0) + n
+        return inv
 
     def paid_now(self, results, got_from: dict, rival) -> float:
         sim, a, g = self.sim, self.a, self.goal

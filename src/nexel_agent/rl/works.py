@@ -72,10 +72,12 @@ def free(r, state: dict | None) -> bool:
     return set(state.get("in", {})) <= set(r.inputs) and set(state.get("out", {})) <= {r.name}
 
 
-def step(r, inv: dict, state: dict | None, at, mine: bool):
+def step(r, inv: dict, state: dict | None, at, mine: bool, tick=None):
     """At the worker: looked into when never heard of; what it made taken out; another input or another thing made in it taken out first (its own
     worker only: `mine`; else None); its input stored, what one work takes; one piece to burn when nothing burns;
-    else, at work, a take (it gives the thing once made: the take is the wait, the game's state says when)."""
+    else, at work: None while the game's state says the work goes (`left` seconds when told, at `tick`), a wait the
+    body chooses, woken by the game's works event once it is made (#194: an empty take each decision, ~30 an
+    ingot); a take once it is due and nothing came (the event unheard, out of hearing)."""
     x, y = at
     if state is None:
         return "take", {"x": x, "y": y, "list": True}       # (what it holds, never heard: looked at first)
@@ -91,6 +93,8 @@ def step(r, inv: dict, state: dict | None, at, mine: bool):
         return "store", {"x": x, "y": y, "item": k, "n": n - inside.get(k, 0)}
     if not state.get("fuel") and state.get("burn", 0) <= 0:
         return "store", {"x": x, "y": y, "item": fuel(inv), "n": 1}
+    if tick is not None and state.get("left") and tick < state.get("told", tick) + state["left"] * TICK_HZ:
+        return None
     return "take", {"x": x, "y": y}
 
 
@@ -103,15 +107,15 @@ def heard(social, obs):
             continue
         at = (me["x"] + ev["dx"], me["y"] + ev["dy"])
         if ev.get("type") == "works":
-            social.__dict__.setdefault("works", {})[at] = ev.get("works") or {}
+            social.__dict__.setdefault("works", {})[at] = {**(ev.get("works") or {}), "told": obs.get("tick")}
         elif ev.get("type") == "tile" and ev.get("by") == me.get("name") and ev.get("cause") == "place" and ev.get("block") in WORKERS:
             social.__dict__.setdefault("workers", set()).add(at)
 
 
-def told(social, args: dict, works):
-    """Keep the worker's state a store or a take answered with (heard or not)."""
+def told(social, args: dict, works, tick=None):
+    """Keep the worker's state a store or a take answered with (heard or not), and the tick it was told at."""
     if works is not None and "x" in args:
-        social.__dict__.setdefault("works", {})[(args["x"], args["y"])] = works
+        social.__dict__.setdefault("works", {})[(args["x"], args["y"])] = {**works, "told": tick}
 
 
 def mine(social, at) -> bool:

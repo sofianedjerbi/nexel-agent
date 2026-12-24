@@ -271,7 +271,7 @@ def craft(obs, item, ground_ch, tool_for, dirs, depth=0, blocked=(), keep=(), lo
                 return ("place", {"dir": d, "item": r.station}) if d else None
             return craft(obs, r.station, ground_ch, tool_for, dirs, depth + 1, blocked, keep, look, social, by_home)
         return _walk(obs, *at, ground_ch)                   # (in view, not in reach: walk to it)
-    return works.step(r, inv, state, at, works.mine(social, at)) if worked else ("craft", {"recipe": item})
+    return works.step(r, inv, state, at, works.mine(social, at), obs.get("tick")) if worked else ("craft", {"recipe": item})
 
 
 def with_person(obs, goal, social, p, wanted, handed, ground_ch):
