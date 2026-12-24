@@ -50,6 +50,7 @@ def _actions():
     acts += [("ring", None, None)]                    # walls round me from the pack (rl/ring.py)
     acts += [("pursue", None, None)]                  # the goal's next step (rl/pursue.py)
     acts += [("build", None, None)]                   # the home's next step (rl/build.py)
+    acts += [("look", d, None) for d in DIRS]         # a view's walk that way, the search's way from now on (#362)
     return tuple(acts)
 
 
@@ -167,8 +168,12 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         from .site import walked_nowhere
         step = pursued(obs, goal, social)
         if step and step[0] == "move_to" and social is not None and walked_nowhere(social, step[1], obs["self"]):
+            from .project import shut_in
             step = shut_in(obs, social) or pursued(obs, goal, social)   # (that way shut: out of a pocket it is shut in,
         return step                                  # else the next way - craft axe, seed 12: 586 walks in place)
+    if kind == "look":
+        from .pursue import looked
+        return looked(obs, STEP[d], social)
     if kind == "build":
         from .site import walked_nowhere
         step = built(obs, social)
@@ -184,15 +189,6 @@ def pursued(obs, goal, social):
     from .pursue import next_step                         # (it reads the goal with the helpers here)
     return next_step(obs, goal, social, person=person, wanted=wanted, handed=handed, tool_for=tool_for,
                      ground_ch=GROUND_CH, dirs=STEP)
-
-
-def shut_in(obs, social):
-    """The way out of a pocket of open ground it is shut in (rl/site.py way_out), the home's own pieces kept; None
-    when the ground goes on (live trial 12: walks to trees outside a pen of its own fence and an old hut's walls)."""
-    from .build import CLEARABLE, DOOR_CH, own
-    from .site import noted, way_out
-    keep = own(social) if getattr(social, "home", None) else set()
-    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
 
 
 def built(obs, social):
@@ -303,6 +299,8 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
     from .build import own
     from .social import refused
     mine, at = own(social) if social is not None else set(), (me.get("x"), me.get("y"))
+    if social is not None:
+        social.seek = None                # (a search's ask for a way: pursue's, below - rl/pursue.py looked)
     for i, (kind, d, arg) in enumerate(ACTIONS):
         if kind in ("dig", "dig_at", "dig_down") and mine:     # (an unconditional guard on its own laid home, sim and live:
             dx, dy = STEP[d or facing] if kind != "dig_down" else (0, 0)      # trial 5 dug its site 463 times; to be an
@@ -389,4 +387,7 @@ def legal(obs: dict, facing: str = "S", social=None, goal=None) -> np.ndarray:
             m[i] = pursued(obs, goal, social) is not None
         elif kind == "build":
             m[i] = built(obs, social) is not None
+        elif kind == "look":
+            from .pursue import asks_way
+            m[i] = asks_way(social)
     return m
