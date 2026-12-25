@@ -110,9 +110,17 @@ def toward(obs, dx, dy, ground_ch, blocked=()):
 def looked(obs, way, social):
     """The look action (rl/actions.py): a view's walk `way`, kept as the way its searches look from now on - the body's
     choice from what it sees, as a player picks a way to go looking (#362)."""
-    if social is not None:               # (for what its search asked a way for: another search asks its own)
-        social.heading = (social.__dict__.get("seek") or social.__dict__.get("project_seek"), way)
+    if social is not None:               # (for what its search asked a way for: another search keeps its own)
+        headings(social)[social.__dict__.get("seek") or social.__dict__.get("project_seek")] = way
     return _walk(obs, way[0] * (VIEW_R - 1), way[1] * (VIEW_R - 1))
+
+
+def headings(social) -> dict:
+    """The ways chosen to look, item: (dx, dy), one per item searched: an axe's stone and the stone block its stone is
+    made of kept apart (#362: one way kept for both, each search found the other's and asked again, every decision)."""
+    if "headings" not in social.__dict__:
+        social.headings = {}
+    return social.headings
 
 
 def asks_way(social) -> bool:
@@ -159,13 +167,13 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
             social.sources.pop((X, Y), None)     # (no way nearer from here - a lake or a cliff between: forgotten, left
             #                                      for the search, learned again when seen; kept, the search walked off
             #                                      and the next look walked back to the shore, for ever)
-        of, way = (social.__dict__.get("heading") if social is not None else None) or (None, None)   # (the way the body chose: its
-        go = _walk(obs, way[0] * (VIEW_R - 1), way[1] * (VIEW_R - 1)) if of == item else None   # look, from what it
+        way = headings(social).get(item) if social is not None else None   # (the way the body chose: its
+        go = _walk(obs, way[0] * (VIEW_R - 1), way[1] * (VIEW_R - 1)) if way else None   # look, from what it
         shut = go is not None and go[1] in ({"x": x, "y": y} for x, y in {*blocked, (me["x"], me["y"])})   # sees - #362;
         if shut or go is None:           # never the world's tick: qa2's home hung on the tick its run began at. That
             go = None                    # way shut, or none chosen yet: the body is asked for one, its own pick standing
             if social is not None:
-                social.heading = None if of == item else social.__dict__.get("heading")
+                headings(social).pop(item, None)
                 social.seek = item
         if keep:                         # (a home: no further than LOOK_R from it - seed 102: 230 tiles off for stone,
             far = math.hypot(ax - me["x"], ay - me["y"])                 # the home given up; its way shut, back
@@ -173,8 +181,8 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
             if far > LOOK_R or (shut and far > VIEW_R):                  # on seed 209: 165 tiles off, all shut)
                 return toward(obs, ax - me["x"], ay - me["y"], ground_ch, blocked)
         return go
-    if social is not None and (social.__dict__.get("heading") or (None,))[0] == item:
-        social.heading = None            # (found in view: its next search's way is the body's to choose again)
+    if social is not None:
+        headings(social).pop(item, None)     # (found in view: its next search's way is the body's to choose again)
     d = next((k for k, v in dirs.items() if v == cell), None)
     if d is None:
         return _walk(obs, *cell, ground_ch)

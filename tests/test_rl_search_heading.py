@@ -51,7 +51,7 @@ def test_with_no_way_chosen_the_search_asks_the_body_and_its_look_is_kept_for_th
     assert not m[PURSUE] and m[LOOKS].all() and not (m & ~(OWN | LOOKS)).any(), state   # (its own acts or a look)
     x0 = env.a.x
     env.step(LOOK_W)                                         # (the body's choice: west)
-    assert env.social.heading == ("fiber", (-1, 0)), env.social.heading
+    assert env.social.headings.get("fiber") == (-1, 0), env.social.headings
     for _ in range(4):                                       # (the search goes on that way, the skill's own steps)
         m = env.mask(g)
         assert m[PURSUE] and not m[LOOKS].any(), (env.a.x, env.a.y, m.nonzero()[0].tolist())
@@ -71,7 +71,7 @@ def test_a_way_chosen_for_one_search_is_not_another_searchs():
     m = legal(env.obs, env.facing, env.social, stone)
     if not m[PURSUE]:                                        # (stone in view here: dug, the look is not asked)
         assert env.social.seek == "stone" and m[LOOKS].all(), env.social.seek
-    assert env.social.heading == ("fiber", (1, 0)), env.social.heading
+    assert env.social.headings.get("fiber") == (1, 0), env.social.headings
 
 
 def test_found_in_view_the_next_search_asks_again():
@@ -82,7 +82,7 @@ def test_found_in_view_the_next_search_asks_again():
     env.sim.set_tile(*bush, block="berry_bush")
     env.obs = env.look()
     env.mask(g)
-    assert env.social.__dict__.get("heading") is None, env.social.heading
+    assert "fiber" not in env.social.__dict__.get("headings", {}), env.social.headings
 
 
 def test_the_builds_search_asks_the_body_its_way_and_the_body_answers_with_a_look():
@@ -108,3 +108,30 @@ def test_the_builds_search_asks_the_body_its_way_and_the_body_answers_with_a_loo
     m = legal(env.obs, env.facing, env.social, None)
     assert m[LOOKS].all() and (played(m, None, False, False) == (m & (OWN | LOOKS))).all()
     assert np.array_equal(LOOKS.nonzero()[0], np.array([ACTIONS.index(("look", d, None)) for d in "NESW"]))
+
+
+def test_an_axes_two_searches_each_keep_their_own_way():
+    """#362, seed 1005015 (r78, live-like): craft axe, its stone and the stone block that stone is made of searched in
+    turn, one way kept for both - each search found the other's way and asked again, 88 asks in 116 decisions though
+    every walk went a view on. Each item keeps the way chosen for it: none is asked a way twice (the wood
+    the bench takes is a new search, its own ask)."""
+    from nexel_worlds.tiles import BLOCKS
+    env, _ = _searching("stone")
+    sim, a = env.sim, env.a
+    gives = {b.name for b in BLOCKS if {"stone", "stone_block"} & set(b.drops)}
+    for x in range(a.x - 60, a.x + 61):
+        for y in range(a.y - 60, a.y + 61):
+            if sim.world.block(x, y) in gives:
+                sim.set_tile(x, y, block="none")
+    a.inventory.update({"wood": 3, "fiber": 2})
+    g = Goal("craft", "axe", None, env.obs["tick"], 0, until=10 ** 12)
+    g.look = True
+    env.goals.goal = g
+    env.obs = env.look()
+    asked = []
+    for k in range(12):
+        m = env.mask(g)
+        asked.append(env.social.__dict__.get("seek"))
+        env.step(LOOK_E if m[LOOKS].any() and not m[PURSUE] else PURSUE)
+    items = [s for s in asked if s is not None]
+    assert len(items) == len(set(items)), f"an item asked again: {asked}, ways kept {env.social.__dict__.get('headings')}"

@@ -350,14 +350,14 @@ def test_it_trains_on_the_choices_it_plays_with():
     env.obs = env.look()
     g = Goal("gather", "wood", None, 0, 0)
     g.look = True                                                   # (as the planner sets it: rl/mind.py)
-    env.social.heading = ("wood", (1, 0))                           # (a way to look chosen: its look east, #362)
+    env.social.headings = {"wood": (1, 0)}                          # (a way to look chosen: its look east, #362)
     env.played = 0
     free = env.mask(g)
     env.played = 1
     m = env.mask(g)
     assert m[PURSUE] and m.sum() >= 1 and not (m & ~(OWN | (np.arange(len(ACTIONS)) == PURSUE))).any()
     assert (m == (free & (OWN | (np.arange(len(ACTIONS)) == PURSUE)))).all()
-    env.social.heading = None                                       # (none chosen: the search asks the body's way)
+    env.social.headings = {}                                        # (none chosen: the search asks the body's way)
     m = env.mask(g)
     assert not m[PURSUE] and m[LOOKS].all() and not (m & ~(OWN | LOOKS)).any(), m.nonzero()[0].tolist()
     assert (played(free, g, False, True) == body_mask(free, False)).all()          # (under attack: as before)
