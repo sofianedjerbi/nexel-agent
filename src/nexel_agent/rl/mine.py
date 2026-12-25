@@ -98,15 +98,17 @@ assert set(LAND_CH) == set(LAND_BLOCKS), "a block the land is made of, with no l
 def land_rows(view, xs, ys) -> list[str]:
     """The view's `land`: what a dig of each tile's top cell gives, by the game's world.py made_of from what it sends -
     "d" earth, "s" stone (a block put there: `mats`, as landblocks.py mat writes it; else earth over the stone line,
-    else stone); "-" none to dig: a block or a floor on it, water, an ore (mine() digs those)."""
+    else stone); "-" none to dig: a ground that is not the land's own (tiles.LAND: grass, earth, ash - not a path, a
+    floor, water, tilled soil), a block or a floor on it, an ore (mine() digs those)."""
     from nexel_worlds.cells import col_top
+    from nexel_worlds.tiles import LAND
     g, rows = view.region, []
     for y in ys:
         row = ""
         for x in xs:
             k, i, j = view._i(x, y)
             top = col_top(view.land_col(x, y))
-            if view.block(x, y) != "none" or k in view.water or view.floors.get(k):
+            if view.name(x, y) not in LAND or k in view.water or view.floors.get(k):
                 row += "-"
             elif mat := (g.get("mats") or {}).get(str(k)):
                 row += mat

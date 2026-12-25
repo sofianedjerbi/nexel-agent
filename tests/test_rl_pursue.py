@@ -233,3 +233,18 @@ def test_gather_dirt_digs_the_land_beside():
     state = f"dirt {env.a.count('dirt')}, at {(env.a.x, env.a.y, env.a.z)} from z {z0}, sent {sent[-8:]}"
     assert env.a.count("dirt") >= 3, state
     assert "dig_down" not in sent and env.a.z == z0, state    # (never under its own feet: no hole it stands in)
+
+
+def test_dirt_is_dug_only_from_the_lands_own_ground():
+    """#400: the game digs the land under grass, earth or ash (tiles.LAND); a path, a floor, a bridge it refuses, and a
+    garden's tilled soil is somebody's work: none of them a source. Paved and tilled all round: no dirt from beside."""
+    env = env_with("gather", "dirt")
+    a = env.a
+    r = len(env.obs["land"]) // 2
+    assert {env.obs["land"][r][r + 1], env.obs["land"][r + 1][r]} == {"d"}, env.obs["land"][r]   # (a meadow: earth)
+    for dx in range(-r, r + 1):
+        for dy in range(-r, r + 1):
+            env.sim.set_tile(a.x + dx, a.y + dy, ground="cobble" if (dx + dy) % 2 else "tilled")
+    env.obs = env.look()
+    near = {ch for row in env.obs["land"] for ch in row}
+    assert near == {"-"}, near
