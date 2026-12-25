@@ -20,6 +20,7 @@ from nexel_worlds.sim.entities import ActionError
 from nexel_worlds.tiles import DIRS
 
 from . import chars
+from .mine import land_rows
 
 try:                                            # (nexel-worlds #635: the server's own step, jump and shelter over a copy)
     from nexel_worlds.stream_land import ROUND, StreamLand
@@ -358,6 +359,7 @@ class View:
                      "over_head": bool(self.col(mx, my) >> (mz + 2 - self.low) & 1)},
             "grid": grid,
             **({"heights": heights} if any(set(h) - {"0"} for h in heights) else {}),
+            "land": land_rows(self, xs, ys),
             **({"roofs": roofs} if any(set(r) - {"0"} for r in roofs) else {}),
             **({"built": built} if any(set(b) - {"-"} for b in built) else {}),
             **({"stands": stands} if stands and stands != heights else {}),     # (read where they differ: dz_of)

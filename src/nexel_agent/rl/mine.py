@@ -11,6 +11,7 @@ What it knows of the cells it dug is the game's answer (social.up_laid "dug", rl
 (the mask asks for the step as the act does)."""
 
 from nexel_worlds.ores import ORE_OF, TOOLS
+from nexel_worlds.landblocks import LAND_BLOCKS
 from nexel_worlds.tiles import BLOCKS
 from . import chars
 from .social import hopped, refused, shut
@@ -88,6 +89,52 @@ def _way(social, me, dirs, home):
         d = next((k for k, v in dirs.items() if v == want), None)
     social.mine_dir = d or next(k for k, v in dirs.items() if v == (1, 0))
     return social.mine_dir
+
+
+LAND_CH = {"dirt": "d", "stone_block": "s"}        # (the view's `land`: the letters landblocks.py mat sends)
+assert set(LAND_CH) == set(LAND_BLOCKS), "a block the land is made of, with no letter here: " + str(LAND_BLOCKS)
+
+
+def land_rows(view, xs, ys) -> list[str]:
+    """The view's `land`: what a dig of each tile's top cell gives, by the game's world.py made_of from what it sends -
+    "d" earth, "s" stone (a block put there: `mats`, as landblocks.py mat writes it; else earth over the stone line,
+    else stone); "-" none to dig: a block or a floor on it, water, an ore (mine() digs those)."""
+    from nexel_worlds.cells import col_top
+    g, rows = view.region, []
+    for y in ys:
+        row = ""
+        for x in xs:
+            k, i, j = view._i(x, y)
+            top = col_top(view.land_col(x, y))
+            if view.block(x, y) != "none" or k in view.water or view.floors.get(k):
+                row += "-"
+            elif mat := (g.get("mats") or {}).get(str(k)):
+                row += mat
+            elif top > ord(g["stones"][j][i]) - g["sea"]:
+                row += "d"
+            else:
+                row += "-" if str(top) in ((g.get("ores") or {}).get(str(k)) or {}) else "s"
+        rows.append(row)
+    return rows
+
+
+def dig_land(obs, item, dirs, blocked=(), keep=()):
+    """The next tool call to get `item` out of the land itself (landblocks.py LAND_BLOCKS: earth, stone), or None: the
+    top cell of a tile beside that the view says gives it (`land`), dug, from its feet to its head; else a walk onto
+    the nearest such tile, to dig beside it. Never the cell under its own feet: no hole it stands in (#398: no skill
+    dug the land, a dirt goal could not be done)."""
+    from .actions import LEVEL
+    rows, me, c = obs.get("land"), obs["self"], LAND_CH.get(item)
+    if not rows or c is None:
+        return None
+    r, hs, h = len(rows) // 2, obs.get("heights"), me.get("z", 0)
+    top = lambda dx, dy: LEVEL.get(hs[r + dy][r + dx], 0) if hs else 0          # noqa: E731
+    gives = lambda dx, dy: rows[r + dy][r + dx] == c and (me["x"] + dx, me["y"] + dy) not in {*blocked, *keep}   # noqa: E731
+    for d, (dx, dy) in dirs.items():
+        if gives(dx, dy) and h <= top(dx, dy) <= h + 2:
+            return "dig", {"dir": d, "z": top(dx, dy), "x": me["x"] + dx, "y": me["y"] + dy}
+    near = min(((abs(dx) + abs(dy), dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if (dx, dy) != (0, 0) and gives(dx, dy)), default=None)
+    return None if near is None else ("move_to", {"x": me["x"] + near[1], "y": me["y"] + near[2]})
 
 
 def mine(obs, item, social, dirs, pick_step=None, keep=(), blocked=()):
