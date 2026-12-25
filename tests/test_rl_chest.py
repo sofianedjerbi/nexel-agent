@@ -6,6 +6,7 @@ from test_rl_project import HOUSE, run
 
 from nexel_agent.rl.actions import built
 from nexel_agent.rl.project import BUILD
+from rl_kit import acted
 
 
 def _store(env, item, keep):
@@ -55,7 +56,7 @@ def test_a_build_lacking_something_takes_it_back_out_of_its_chest_first():
     env.social.see(env.obs)                                             # (the look, as the env takes each: it hears it)
     p, picks = Project(), []
     for _ in range(400):
-        a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+        a = acted(p, env)
         if a is None:
             break
         picks.append(a[0])

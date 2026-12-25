@@ -28,6 +28,42 @@ CALM = np.array([a[0] not in UNASKED for a in ACTIONS])   # (a guard on the pack
                                                           # waited; trial 5: its site dug)
 
 
+def shut_in(obs, social):
+    """The way out of a pocket of open ground it is shut in (rl/site.py way_out), the home's own pieces kept; None
+    when the ground goes on (live trial 12: walks to trees outside a pen of its own fence and an old hut's walls)."""
+    from .actions import GROUND_CH, ITEMS, STEP, WATER, tool_for
+    from .build import CLEARABLE, DOOR_CH, own
+    from .site import noted, way_out
+    keep = own(social) if getattr(social, "home", None) else set()
+    return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
+
+
+def shut_ways(obs, social, goal=None) -> tuple:
+    """The looks' four ways (N, E, S, W), 1 each where its view's walk goes nowhere for the search asking one: the
+    tile it walks to one this search found no way to (site.py no_way), refused from here (let_go), the goal's blocked,
+    or no walk at all; all 0 when no search asks. Facts for the body's pick, not a pick (#150, #399 C)."""
+    from .actions import DIRS, STEP
+    from .pursue import _walk, asks_way
+    from .site import let_go, no_way
+    if not asks_way(social):
+        return (0.0,) * 4
+    me, r = obs["self"], len(obs["grid"]) // 2 - 1
+    blocked = no_way(social) | let_go(social, me) | set(getattr(goal, "blocked", None) or ()) | {(me["x"], me["y"])}
+    walks = [_walk(obs, STEP[d][0] * r, STEP[d][1] * r) for d in DIRS]
+    return tuple(float(w is None or (w[1]["x"], w[1]["y"]) in blocked) for w in walks)
+
+
+def unless_nowhere(step, obs, social, then):
+    """`step`, or `then()` when its walk (a move_to, a ring's walk to its stand) is one ordered again and again from
+    this tile that goes nowhere (rl/site.py walked_nowhere: kept shut in no_way). The one guard of pursue's, a
+    look's and build's walks (rl/actions.py to_command): a look's had none - #362, seed 1005002."""
+    from .site import walked_nowhere
+    walk = step and (step[1] if step[0] == "move_to" else step[1].get("go") if step[0] == "ring" else None)
+    if walk and social is not None and walked_nowhere(social, walk, obs["self"]):
+        return then()
+    return step
+
+
 def body_mask(mask, struck: bool):
     """The policy's own choices live: CALM, unless a being struck it just now (hp lost to hunger, fire or a fall lifts
     nothing - a starving body turned the planner's wood into campfires). None: no mask."""
@@ -42,6 +78,8 @@ def played(mask, goal, struck: bool, under: bool, drawing: bool = False):
     m = body_mask(mask, struck)
     if drawing and m is not None:                            # (a drawing out: no hut of its own, architect.py drawing)
         m = m & ~BUILDS
+    if m is not None and not under and m[LOOKS].any():       # (a search with no way to look: its own acts or a look -
+        return m & (OWN | LOOKS)                             # the way is the body's, from what it sees, #362)
     if m is None or under or goal is None or goal.kind not in ("gather", "craft") or not m[PURSUE]:
         return m
     return m & PLAYED
@@ -53,6 +91,7 @@ OWN = np.array([a[0] in OWN_KINDS or a[:3:2] == ("attack", "back") for a in ACTI
 #                                                          at its feet, a blow back; never a plain attack, a step, or a
 #                                                          gift - who gets what is the planner's call)
 PURSUE = next(k for k, a in enumerate(ACTIONS) if a[0] == "pursue")
+LOOKS = np.array([a[0] == "look" for a in ACTIONS])     # (a view's walk a way: the search's way, rl/actions.py)
 PLAYED = OWN | (np.arange(len(ACTIONS)) == PURSUE)   # (a gather or craft goal's moment: its own acts, or the skill)
 NOT_MADE = ("dig", "till")                   # (the land dug, soil tilled: a tool's work, no material)
 AS_ITEM = {"wall": "plank", "floor": "plank", "stone_floor": "path"}              # (a wall of the pack's choosing: wood, the cheaper, counted)
@@ -109,6 +148,9 @@ def lacking(plan, is_laid, inv: dict) -> Counter:
     return bill(demand, inv)
 
 
+SEEK = ("seek", None)                        # (Project.act: its search waits on the body's look - rl/building.py drive)
+
+
 class Project:
     """The build under way: (action, goal) each decision while the plan stands unfinished, else None. Everything
     the unlaid pieces take is gathered first, in trips (the builder fetching a craft's worth at a time walked from
@@ -122,6 +164,7 @@ class Project:
     def act(self, obs: dict, social, build_ok: bool):
         from .build import laid_by, plan_of
         self.stuck = None                       # (what it lacks out of reach: this decision's, never an old one)
+        social.project_seek = None              # (what its search asks the body a way for: this decision's, rl/pursue.py)
         inv = obs["self"].get("inventory", {})
         if self.item and inv.get(self.item, 0) < self.until and (step := self.gather(obs, social, build_ok)) is not None:
             return step                         # (on its trip; that item out of reach now: what it lacks, chosen again)
@@ -146,13 +189,17 @@ class Project:
     def gather(self, obs, social, build_ok=False):
         """The gather verb after the item, or None when it has no way to it here (Project.act tries the next one);
         shut in a pocket, the build verb, which digs its way out first (rl/site.py way_out - live trial 12)."""
-        from .actions import pursued, shut_in
+        from .actions import pursued
         g = Goal("gather", self.item, None, obs.get("tick", 0), obs["self"].get("inventory", {}).get(self.item, 0))
         g.look, g.by_home = True, True        # (none in view: it walks further; ore for the build: mined by its home)
+        social.seek = None
         if pursued(obs, g, social) is None:
             if build_ok and shut_in(obs, social):
                 self.item = None
                 return BUILD, None
+            if social.seek is not None:         # (no way chosen to look for it: the body's look is asked, Building.drive)
+                social.project_seek = social.seek
+                return SEEK
             if not social.__dict__.pop("freed", False) or pursued(obs, g, social) is None:   # (just out of a pocket: its
                 self.item = None                                                            # walks shut in it, again)
                 return None

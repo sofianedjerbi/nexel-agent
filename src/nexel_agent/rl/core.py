@@ -16,7 +16,7 @@ from . import facts, judge, starts
 from .stream import SimSight
 from .achieve import HOSTILE, Ledger
 from nexel_worlds.tiles import DIRS
-from .encode import ACTIONS, N_NEAR, PACK, encode, legal, to_command
+from .encode import ACTIONS, PACK, legal, seen, to_command
 from .milestones import Milestones
 from .folk import Folk
 from .goals import Goals
@@ -118,9 +118,7 @@ class SimEnv:
 
     def encoded(self):
         goal = self.goals.goal if self.goals else None
-        return {**encode(self.obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(self.obs), goal,
-                         self.social.people_flags(self.obs, N_NEAR), self.ledger.done, self.social.began_flags(self.obs, N_NEAR)),
-                "mask": self.mask(goal)}
+        return {**seen(self.obs, self, goal), "mask": self.mask(goal)}
 
     def mask(self, goal):
         """The legal acts; with played, what it chooses among live (rl/project.py played)."""

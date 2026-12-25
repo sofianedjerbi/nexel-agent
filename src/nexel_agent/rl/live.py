@@ -22,7 +22,7 @@ from .args import parser
 from .brain import Brain
 from .core import split
 from .stream import RegionRefused
-from .encode import ACTIONS, N_NEAR, PACK, action_name, encode, legal, to_command
+from .encode import ACTIONS, PACK, action_name, legal, seen, to_command
 from .facts import HOSTILE, Join, Say, dist, events
 from .loops import counted, over
 from .social import SocialMemory
@@ -306,8 +306,7 @@ class LiveBody:
         """The action: the policy's, the mind's drive and its goal's skill, its own acts standing. -> i, goal,
         steered."""
         goal = self.mind.goal if self.mind else None
-        enc = encode(obs, self.facing, self.last, self.last_ok, self.hurt, self.social.flags(obs), goal,
-                     self.social.people_flags(obs, N_NEAR), self.ledger.done, self.social.began_flags(obs, N_NEAR))
+        enc = seen(obs, self, goal)
         mask = legal(obs, self.facing, self.social, goal) if self.a.mask else None
         hitter = self.social.hitter(obs)
         under = self.hurt > 0 or hitter is not None    # (under attack: hit now, or its hitter still near)

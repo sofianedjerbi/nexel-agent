@@ -3,7 +3,7 @@ chain from the pack and the land, a walk to a person and the ask - with no rule 
 
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.goals import Goal
-from rl_kit import idx
+from rl_kit import idx, searched
 from nexel_agent.rl import folk
 from nexel_agent.rl.stream import look
 
@@ -111,12 +111,11 @@ def test_a_look_walk_with_no_way_turns_to_the_next():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
     from scenarios import env_for
     from nexel_agent.rl.goals import Goal
-    from nexel_agent.rl.project import PURSUE
     env = env_for(12)
     env.goals.goal = Goal("craft", "axe", None, env.obs["tick"], 0)
     env.goals.goal.look = True
     for _ in range(300):
-        env.step(PURSUE)
+        env.step(searched(env))                                     # (asked a way: the stand-in body's, in turn)
         if env.a.inventory.get("axe"):
             break
     assert env.a.inventory.get("axe"), (env.a.x, env.a.y, dict(env.a.inventory))
@@ -176,15 +175,17 @@ def test_a_remembered_bush_with_no_way_nearer_is_forgotten_not_walked_back_to():
     sim.set_tile(*bush, block="berry_bush")
     env.obs = env.look()
     env.social.sources = {bush: chars.ch("berry_bush")}       # (seen once, from the far side)
-    xs = []
+    xs, at = [], (a.x, a.y)
     for _ in range(400):
-        env.step(PURSUE)
+        env.step(searched(env))
         xs.append(env.a.x)
         if env.a.count("fiber"):
             break
-    state = f"at {(env.a.x, env.a.y)}, rock from x {rim}, nearest {rim - max(xs)}, farthest {rim - min(xs)}, fiber {env.a.count('fiber')}"
+    off = max(abs(env.a.x - at[0]), abs(env.a.y - at[1]))
+    state = f"at {(env.a.x, env.a.y)}, rock from x {rim}, nearest {rim - max(xs)}, {off} from its start, fiber {env.a.count('fiber')}"
     assert bush not in env.social.sources, state
-    assert min(xs) < rim - VIEW_R, state                       # (off the rock: a view away and on)
+    assert max(xs) < rim and off > VIEW_R, state            # (never onto the rock; a view away and on, the way its body
+    #                                                         chose - the tick chose west before #362)
     assert env.a.count("fiber") >= 1, state
 
 
@@ -201,6 +202,37 @@ def test_a_remembered_source_seen_gone_is_forgotten():
     env.obs = env.look()
     env.social.see(env.obs)
     assert bush not in env.social.sources
+
+
+def test_shut_in_a_pocket_a_look_that_walks_nowhere_leads_out():
+    """#362, seed 1005002 (r78, live-like): after a torch's tunnel it came up in a pocket, every look's walk refused,
+    the search asked a way again - 1893 times for stone, 873 for wood, two ticks apart, on one tile. A look's walk
+    ordered again and again from where it stands is the same walk to nowhere as pursue's: out of the pocket, dug
+    through (a pocket of walls stands for that one here: its ground is not kept)."""
+    from nexel_worlds.tiles import BLOCKS
+    from nexel_agent.rl.encode import ACTIONS
+    env = env_with("gather", "wood")
+    env.goals.goal.look = True
+    sim, a = env.sim, env.a
+    wood = {b.name for b in BLOCKS if "wood" in b.drops}
+    for x in range(a.x - 40, a.x + 41):
+        for y in range(a.y - 40, a.y + 41):
+            if sim.world.block(x, y) in wood:
+                sim.set_tile(x, y, block="none")
+    x0, y0 = a.x, a.y
+    for dx in range(-2, 3):
+        for dy in range(-2, 3):
+            if max(abs(dx), abs(dy)) == 2:
+                sim.set_tile(x0 + dx, y0 + dy, block="wood_wall")
+    env.obs = env.look()
+    picks = []
+    for _ in range(120):
+        i = searched(env)
+        picks.append(ACTIONS[i][0])
+        env.step(i)
+        if max(abs(a.x - x0), abs(a.y - y0)) > 2:
+            break
+    assert max(abs(a.x - x0), abs(a.y - y0)) > 2, f"still shut in at {(a.x - x0, a.y - y0)} after {len(picks)} picks: {picks[-6:]}"
 
 
 def test_every_item_a_dig_gives_has_a_way_to_be_gathered():

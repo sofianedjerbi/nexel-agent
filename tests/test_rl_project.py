@@ -9,7 +9,8 @@ from nexel_agent.rl.build import laid_by, plan_of
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.dug import design_of
 from nexel_agent.rl.plan import of_structure
-from nexel_agent.rl.project import BUILD, Project, lacking
+from nexel_agent.rl.project import Project, lacking
+from rl_kit import acted
 
 HOUSE = {"width": 3, "depth": 3, "door": "south", "roof": {"style": "gable", "eaves": "plank"},
          "furniture": {"bed": [0, 0], "campfire": [2, 0], "chest": [0, 2], "chair": [2, 2]}}
@@ -25,7 +26,7 @@ def run(spec, seed, steps, pack=None, rest=False):
     env.a.inventory.update(pack or {})
     p, n = Project(), 0
     for n in range(steps):
-        a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+        a = acted(p, env)
         if a is None:
             break
         env.goals.goal = a[1]
@@ -342,19 +343,23 @@ def test_it_trains_on_the_choices_it_plays_with():
     from nexel_agent.rl.core import SimEnv
     from nexel_agent.rl.encode import ACTIONS
     from nexel_agent.rl.goals import Goal
-    from nexel_agent.rl.project import CALM, OWN, PURSUE, body_mask, played
+    from nexel_agent.rl.project import CALM, LOOKS, OWN, PURSUE, body_mask, played
     env = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, played=1)
     env.reset(5)
     env.a.inventory.update({"wood": 9, "fiber": 4, "berries": 3})
     env.obs = env.look()
     g = Goal("gather", "wood", None, 0, 0)
     g.look = True                                                   # (as the planner sets it: rl/mind.py)
+    env.social.headings = {"wood": (1, 0)}                          # (a way to look chosen: its look east, #362)
     env.played = 0
     free = env.mask(g)
     env.played = 1
     m = env.mask(g)
     assert m[PURSUE] and m.sum() >= 1 and not (m & ~(OWN | (np.arange(len(ACTIONS)) == PURSUE))).any()
     assert (m == (free & (OWN | (np.arange(len(ACTIONS)) == PURSUE)))).all()
+    env.social.headings = {}                                        # (none chosen: the search asks the body's way)
+    m = env.mask(g)
+    assert not m[PURSUE] and m[LOOKS].all() and not (m & ~(OWN | LOOKS)).any(), m.nonzero()[0].tolist()
     assert (played(free, g, False, True) == body_mask(free, False)).all()          # (under attack: as before)
     assert (played(free, g, True, True) == free).all()                              # (struck: its own choice)
     talk = Goal("stay", None, "Neighbour0", 0, 0)
@@ -448,9 +453,9 @@ def test_while_a_drawing_is_out_the_body_lays_no_hut_of_its_own():
     import numpy as np
     from nexel_agent.rl.actions import ACTIONS
     from nexel_agent.rl.architect import Drafting
-    from nexel_agent.rl.project import BUILDS, played
+    from nexel_agent.rl.project import BUILDS, LOOKS, played
     b = next(k for k, a in enumerate(ACTIONS) if a[0] == "build")
-    mask = np.ones(len(ACTIONS), dtype=bool)
+    mask = np.ones(len(ACTIONS), dtype=bool) & ~LOOKS             # (no search asking a way to look: #362)
     d, go = Drafting(None, None), threading.Event()
     assert not d.drawing() and played(mask, None, False, False, d.drawing())[b]
     d.want, d.task = ("part", "a garden beside it", 0), concurrent.futures.ThreadPoolExecutor(1).submit(go.wait)

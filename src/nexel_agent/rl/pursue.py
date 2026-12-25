@@ -38,8 +38,7 @@ STATION_CH = {b.name: chars.ch(b.name) for b in BLOCKS}
 NEEDS = {chars.ch(b.name): b.needs_tool for b in BLOCKS if b.needs_tool}     # (ore: no stone from it by hand)
 
 
-LOOK = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
-LOOK_TICKS = 600                  # (a way kept for this long: far enough to see new land, then the next)
+LOOK = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))   # (the ways a shut walk turns to: toward)
 LOOK_R = 200                      # (a search from a home stays this near it: rl/build.py gives a home up past FAR)
 
 
@@ -108,6 +107,28 @@ def toward(obs, dx, dy, ground_ch, blocked=()):
     return None
 
 
+def looked(obs, way, social):
+    """The look action (rl/actions.py): a view's walk `way`, kept as the way its searches look from now on - the body's
+    choice from what it sees, as a player picks a way to go looking (#362)."""
+    if social is not None:               # (for what its search asked a way for: another search keeps its own)
+        headings(social)[social.__dict__.get("seek") or social.__dict__.get("project_seek")] = way
+    return _walk(obs, way[0] * (VIEW_R - 1), way[1] * (VIEW_R - 1))
+
+
+def headings(social) -> dict:
+    """The ways chosen to look, item: (dx, dy), one per item searched: an axe's stone and the stone block its stone is
+    made of kept apart (#362: one way kept for both, each search found the other's and asked again, every decision)."""
+    if "headings" not in social.__dict__:
+        social.headings = {}
+    return social.headings
+
+
+def asks_way(social) -> bool:
+    """Is a search, the goal's or the build's (Project.gather), asking the body which way to look - none chosen yet,
+    or the one chosen shut? The look actions are its answers (rl/project.py played)."""
+    return social is not None and bool(social.__dict__.get("seek") or social.__dict__.get("project_seek"))
+
+
 def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False, social=None, by_home=False):
     """The next step to get `item`: a pile picked up, else a block that gives it dug (none of `keep`: the home's)."""
     me = obs["self"]
@@ -134,8 +155,8 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
             return toward(obs, home[0] - me["x"], home[1] - me["y"], ground_ch, blocked)   # (a mine by its home, not
             #   where a wood search ended: 130 tiles off, it mined there and could not find its way back - seed 21)
         return mine(obs, item, social, dirs, pick, keep, blocked)
-    if cell is None:                     # (none in view: for a project, a view's walk to look further, the way turning
-        if not look or not DROPS.get(item):          # as time goes; else finding one is the policy's, as it learned)
+    if cell is None:                     # (none in view: for a project, a view's walk to look further, the way
+        if not look or not DROPS.get(item):          # the body chose; else finding one is the policy's, as it learned)
             return None
         ax, ay = (sum(x for x, _ in keep) / len(keep), sum(y for _, y in keep) / len(keep)) if keep else (None, None)
         seen = [(math.hypot(X - me["x"], Y - me["y"]), X, Y) for (X, Y), c in (getattr(social, "sources", None) or {}).items()
@@ -148,21 +169,26 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
             social.sources.pop((X, Y), None)     # (no way nearer from here - a lake or a cliff between: forgotten, left
             #                                      for the search, learned again when seen; kept, the search walked off
             #                                      and the next look walked back to the shore, for ever)
-        k = (obs.get("tick", 0) // LOOK_TICKS) % len(LOOK)          # (the way of the time, else the next not shut)
-        go = next((st for w in LOOK[k:] + LOOK[:k] if (st := _walk(obs, w[0] * (VIEW_R - 1), w[1] * (VIEW_R - 1)))[1]
-                   not in ({"x": x, "y": y} for x, y in {*blocked, (me["x"], me["y"])})), None)
-        dx = go and go[1]["x"]
+        way = headings(social).get(item) if social is not None else None   # (the way the body chose: its
+        go = _walk(obs, way[0] * (VIEW_R - 1), way[1] * (VIEW_R - 1)) if way else None   # look, from what it
+        shut = go is not None and go[1] in ({"x": x, "y": y} for x, y in {*blocked, (me["x"], me["y"])})   # sees - #362;
+        if shut or go is None:           # never the world's tick: qa2's home hung on the tick its run began at. That
+            go = None                    # way shut, or none chosen yet: the body is asked for one, its own pick standing
+            if social is not None:
+                headings(social).pop(item, None)
+                social.seek = item
         if keep:                         # (a home: no further than LOOK_R from it - seed 102: 230 tiles off for stone,
-            far = math.hypot(ax - me["x"], ay - me["y"])                 # the home given up; every way shut, back
+            far = math.hypot(ax - me["x"], ay - me["y"])                 # the home given up; its way shut, back
             #                                                              toward it - the house
-            if far > LOOK_R or (dx is None and far > VIEW_R):           # on seed 209: 165 tiles off, all shut)
+            if far > LOOK_R or (shut and far > VIEW_R):                  # on seed 209: 165 tiles off, all shut)
                 return toward(obs, ax - me["x"], ay - me["y"], ground_ch, blocked)
-        return go or (None if keep else _walk(obs, LOOK[k][0] * (VIEW_R - 1), LOOK[k][1] * (VIEW_R - 1)))   # (no home: on)
+        return go
+    if social is not None:
+        headings(social).pop(item, None)     # (found in view: its next search's way is the body's to choose again)
     d = next((k for k, v in dirs.items() if v == cell), None)
     if d is None:
         return _walk(obs, *cell, ground_ch)
-    w = tool_for(obs, d)
-    return "dig", {"dir": d, **({"with": w} if w else {})}
+    return "dig", {"dir": d, **({"with": w} if (w := tool_for(obs, d)) else {})}
 
 
 def _piles(obs):
