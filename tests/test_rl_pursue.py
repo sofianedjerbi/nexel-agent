@@ -201,3 +201,50 @@ def test_a_remembered_source_seen_gone_is_forgotten():
     env.obs = env.look()
     env.social.see(env.obs)
     assert bush not in env.social.sources
+
+
+def test_every_item_a_dig_gives_has_a_way_to_be_gathered():
+    """#398: what digging gives, from the game's own tables - a block's drops (and what it leaves picked), the land's
+    own blocks (landblocks.py: earth, stone) and the ores - each has a source the gather skill reads: a block in view
+    (DROPS), the mine (ORE_OF) or the land itself (rl/mine.py dig_land). The next item the game gives by digging, with
+    none, is red here. (Before: dirt had none, its goal was drawn and never done - live-like, .00 of them.)"""
+    from nexel_worlds.landblocks import LAND_BLOCKS
+    from nexel_worlds.ores import ORE_OF
+    from nexel_worlds.tiles import BLOCKS, ORES, PICKED
+    from nexel_agent.rl.mine import LAND_CH
+    from nexel_agent.rl.pursue import DROPS
+    by = {b.name: b for b in BLOCKS}
+    dug = {k for b in BLOCKS for k in b.drops} | {k for n, (p, *_) in PICKED.items() for k in by[p].drops}
+    dug |= set(LAND_BLOCKS) | {o.item for o in ORES}
+    none = sorted(k for k in dug if not (DROPS.get(k) or k in ORE_OF or k in LAND_CH))
+    assert not none, f"dug in the game, no source in ours: {none}"
+
+
+def test_gather_dirt_digs_the_land_beside():
+    """#398: a meadow, earth over the stone line (world.py made_of): a gather of dirt digs the land itself, by hand."""
+    env = env_with("gather", "dirt")
+    assert env.encoded()["mask"][PURSUE]
+    z0, sent = env.a.z, []
+    for _ in range(200):
+        if not env.encoded()["mask"][PURSUE] or env.a.count("dirt") >= 3:
+            break
+        env.step(PURSUE)
+        sent.append(env.step_sent[0] if env.step_sent else None)
+    state = f"dirt {env.a.count('dirt')}, at {(env.a.x, env.a.y, env.a.z)} from z {z0}, sent {sent[-8:]}"
+    assert env.a.count("dirt") >= 3, state
+    assert "dig_down" not in sent and env.a.z == z0, state    # (never under its own feet: no hole it stands in)
+
+
+def test_dirt_is_dug_only_from_the_lands_own_ground():
+    """#400: the game digs the land under grass, earth or ash (tiles.LAND); a path, a floor, a bridge it refuses, and a
+    garden's tilled soil is somebody's work: none of them a source. Paved and tilled all round: no dirt from beside."""
+    env = env_with("gather", "dirt")
+    a = env.a
+    r = len(env.obs["land"]) // 2
+    assert {env.obs["land"][r][r + 1], env.obs["land"][r + 1][r]} == {"d"}, env.obs["land"][r]   # (a meadow: earth)
+    for dx in range(-r, r + 1):
+        for dy in range(-r, r + 1):
+            env.sim.set_tile(a.x + dx, a.y + dy, ground="cobble" if (dx + dy) % 2 else "tilled")
+    env.obs = env.look()
+    near = {ch for row in env.obs["land"] for ch in row}
+    assert near == {"-"}, near
