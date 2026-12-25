@@ -37,6 +37,21 @@ def shut_in(obs, social):
     return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
 
 
+def shut_ways(obs, social, goal=None) -> tuple:
+    """The looks' four ways (N, E, S, W), 1 each where its view's walk goes nowhere for the search asking one: the
+    tile it walks to one this search found no way to (site.py no_way), refused from here (let_go), the goal's blocked,
+    or no walk at all; all 0 when no search asks. Facts for the body's pick, not a pick (#150, #399 C)."""
+    from .actions import DIRS, STEP
+    from .pursue import _walk, asks_way
+    from .site import let_go, no_way
+    if not asks_way(social):
+        return (0.0,) * 4
+    me, r = obs["self"], len(obs["grid"]) // 2 - 1
+    blocked = no_way(social) | let_go(social, me) | set(getattr(goal, "blocked", None) or ()) | {(me["x"], me["y"])}
+    walks = [_walk(obs, STEP[d][0] * r, STEP[d][1] * r) for d in DIRS]
+    return tuple(float(w is None or (w[1]["x"], w[1]["y"]) in blocked) for w in walks)
+
+
 def unless_nowhere(step, obs, social, then):
     """`step`, or `then()` when its walk (a move_to, a ring's walk to its stand) is one ordered again and again from
     this tile that goes nowhere (rl/site.py walked_nowhere: kept shut in no_way). The one guard of pursue's, a

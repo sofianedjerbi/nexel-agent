@@ -228,9 +228,9 @@ def test_the_ores_and_tool_tiers_have_their_own_block_at_the_end():
     the game adds later goes after that, so a checkpoint only ever grows at the end (rl/train.py init_from)."""
     from nexel_agent.rl import vocab
     from nexel_agent.rl.encode import ACTIONS_V4, ITEMS_V2, V4, encode
-    from nexel_agent.rl.encode import ACTIONS_V5, BEGAN, V5
+    from nexel_agent.rl.encode import ACTIONS_V5, ACTIONS_V6, BEGAN, SHUT, V5, V6
     assert len(vocab.ACTIONS) == ACTIONS_V4 == 200 and V4 == 669 and V4 + len(ITEMS_V2) + ACTIONS_V5 - ACTIONS_V4 == V5
-    assert V5 + BEGAN + N_ACTIONS - ACTIONS_V5 == VEC
+    assert V5 + BEGAN + ACTIONS_V6 - ACTIONS_V5 == V6 == 735 and V6 + SHUT + N_ACTIONS - ACTIONS_V6 == VEC   # (r78's 735, then #399 C)
     assert vocab.ACTIONS[-1] == ("build", None, None) and not set(ITEMS_V2) & set(vocab.ITEMS)
     o = SimEnv(ep_ticks=10 ** 6, roam=0, rivals=0, folk=0).reset(5)
     obs = {"tick": 0, "grid": ["." * SIDE] * SIDE, "self": {"hp": 20, "hunger": 20, "inventory": {"iron_ore": 3, "wood": 1}}}

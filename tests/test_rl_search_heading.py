@@ -135,3 +135,26 @@ def test_an_axes_two_searches_each_keep_their_own_way():
         env.step(LOOK_E if m[LOOKS].any() and not m[PURSUE] else PURSUE)
     items = [s for s in asked if s is not None]
     assert len(items) == len(set(items)), f"an item asked again: {asked}, ways kept {env.social.__dict__.get('headings')}"
+
+
+def test_the_ways_shut_for_the_search_are_facts_it_sees():
+    """#362, #399 (C): in a pocket the body picked a way already refused 54% of the time - it was never told which.
+    The four looks' ways, each 1 when its view's walk goes where this search already found no way (site.py no_way),
+    0 when open; all 0 when no search asks. Facts, not a pick (#150). After every slot r78 reads: its vec unchanged."""
+    from nexel_agent.rl.encode import SHUT, V6, VEC, encode
+    from nexel_agent.rl.pursue import looked
+    from nexel_agent.rl.site import no_way
+    env, g = _searching()
+    env.mask(g)                                               # (the search asks a way)
+    assert env.social.seek == "fiber"
+    assert SHUT == 4, SHUT
+    assert V6 + SHUT + len(ACTIONS) - 244 == VEC, VEC
+    v = env.encoded()["vec"]
+    assert not v[V6:V6 + SHUT].any(), v[V6:V6 + SHUT]
+    east = looked(env.obs, (1, 0), None)[1]                   # (where a look east walks: refused there)
+    no_way(env.social).add((east["x"], east["y"]))
+    v = env.encoded()["vec"]
+    assert list(v[V6:V6 + SHUT]) == [0, 1, 0, 0], list(v[V6:V6 + SHUT])
+    env.social.seek = None
+    old = encode(env.obs, goal=g)["vec"]
+    assert not old[V6:V6 + SHUT].any() and len(old) == VEC

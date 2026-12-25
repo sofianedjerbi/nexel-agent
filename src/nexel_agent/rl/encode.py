@@ -56,7 +56,10 @@ ITEMS_V2 = vocab.ITEMS_V2            # the pack's items that came after ITEMS (r
 ACTIONS_V5 = 240                     # the actions the r73 policy knew (models/rook.npz: their slots before the who-began block)
 V5 = V4 + len(ITEMS_V2) + (ACTIONS_V5 - ACTIONS_V4)
 BEGAN = N_NEAR                       # per nearest being: they struck the first blow of the incident on (rl/social.py, #298)
-VEC = V5 + BEGAN + (N_ACTIONS - ACTIONS_V5)
+ACTIONS_V6 = 244                     # the actions r78 knew (the looks, #362: their slots before the shut ways)
+V6 = V5 + BEGAN + (ACTIONS_V6 - ACTIONS_V5)
+SHUT = 4                             # per look's way (N, E, S, W): shut for the search asking one (rl/project.py shut_ways)
+VEC = V6 + SHUT + (N_ACTIONS - ACTIONS_V6)
 
 _GRID_LUT = np.zeros(128, np.uint8)
 for _ch, _i in CHAR_ID.items():
@@ -69,7 +72,7 @@ for _ch, _v in LEVEL.items():
 
 
 def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 0.0, hurt: float = 0.0, social=(0, 0, 0),
-           goal=None, people=None, done=(), began=None) -> dict:
+           goal=None, people=None, done=(), began=None, shut=None) -> dict:
     """grid: (21, 21) char ids; height: (21, 21) the land's height minus yours, in layers / 4, clipped to [-1, 1];
     vec: body, clock, last action and how it went, pack counts (log), the three nearest beings."""
     rows = obs["grid"]
@@ -104,7 +107,8 @@ def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 
     v[o + last_action if last_action < ACTIONS_V1 else o + SOCIAL_FLAGS + last_action if last_action < ACTIONS_V2
       else V3 - late + last_action - ACTIONS_V2 if last_action < ACTIONS_V3
       else V3 + len(vocab.KNOWN) + last_action - ACTIONS_V3 if last_action < ACTIONS_V4
-      else V4 + len(ITEMS_V2) + last_action - ACTIONS_V4 if last_action < ACTIONS_V5 else V5 + BEGAN + last_action - ACTIONS_V5] = 1
+      else V4 + len(ITEMS_V2) + last_action - ACTIONS_V4 if last_action < ACTIONS_V5
+      else V5 + BEGAN + last_action - ACTIONS_V5 if last_action < ACTIONS_V6 else V6 + SHUT + last_action - ACTIONS_V6] = 1
     for j, it in enumerate(ITEMS_V2):
         v[V4 + j] = math.log1p(inv.get(it, 0)) / 3
     v[o + ACTIONS_V1:o + ACTIONS_V1 + SOCIAL_FLAGS] = social
@@ -113,6 +117,8 @@ def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 
     v[[V3 + DONE_ID[a] for a in done if a in DONE_ID]] = 1
     if began is not None:                 # (after every slot an r73 policy reads: it sees none of it, npolicy.py)
         v[V5:V5 + BEGAN] = began
+    if shut is not None:                  # (after every slot r78 reads: it sees none of it)
+        v[V6:V6 + SHUT] = shut
     g = V3 - late - PEOPLE - GOAL
     if goal is not None and goal.kind != "free":
         v[g + GOAL_KINDS.index(goal.kind)] = 1
@@ -122,3 +128,11 @@ def encode(obs: dict, facing: str = "S", last_action: int = 0, last_ok: float = 
         if p is not None:
             v[g + GOAL - 4:g + GOAL] = (np.clip(p["dx"] / VIEW_R, -4, 4), np.clip(p["dy"] / VIEW_R, -4, 4), p.get("hp", 0) / 20, p["seen"])
     return {"grid": grid, "height": height, "vec": v}
+
+
+def seen(obs: dict, body, goal) -> dict:
+    """encode() as a body sees it: the training env's and the live one's (rl/core.py, rl/live.py: the same fields)."""
+    from .project import shut_ways
+    s = body.social
+    return encode(obs, body.facing, body.last, body.last_ok, body.hurt, s.flags(obs), goal, s.people_flags(obs, N_NEAR),
+                  body.ledger.done, s.began_flags(obs, N_NEAR), shut_ways(obs, s, goal))
