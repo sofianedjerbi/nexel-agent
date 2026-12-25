@@ -137,7 +137,9 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
         return ("pick_up", {}) if pile == (0, 0) else ("move_to", {"x": obs["self"]["x"] + pile[0], "y": obs["self"]["y"] + pile[1]})
     inv = me.get("inventory", {})
     cell = next(iter(_cells(obs, {c for c in DROPS.get(item, ()) if c not in NEEDS or inv.get(NEEDS[c])}, set(blocked) | set(keep))), None)
-    from .mine import mine, out, pick_for
+    from .mine import LAND_CH, dig_land, mine, out, pick_for
+    if cell is None and item in LAND_CH and (step := dig_land(obs, item, dirs, blocked, keep)) is not None:
+        return step                      # (earth, stone: the land itself dug - #398)
     if item not in ORE_OF and DROPS.get(item) and (up := out(obs, social)) is not None:
         return up                        # (down its own mine, and after something else the land gives: up first; not
         #   for what none drops - the ingot asked of a gather before it is made: out, back down, 1600 times, copper)
@@ -186,8 +188,7 @@ def gather(obs, item, ground_ch, tool_for, dirs, blocked=(), keep=(), look=False
     d = next((k for k, v in dirs.items() if v == cell), None)
     if d is None:
         return _walk(obs, *cell, ground_ch)
-    w = tool_for(obs, d)
-    return "dig", {"dir": d, **({"with": w} if w else {})}
+    return "dig", {"dir": d, **({"with": w} if (w := tool_for(obs, d)) else {})}
 
 
 def _piles(obs):
