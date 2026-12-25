@@ -44,11 +44,14 @@ class SimEnv:
     def __init__(self, ep_ticks: int = EP_TICKS, decide: int = DECIDE, rivals: int = 1, roam: int = 1,
                  live_seed: int = -1, live_pct: int = 0, folk: int = 2, goals: int = 1, death_ends: int = 1,
                  shadow_pct: int = 30, thin_pct: int = 0, gear_pct: int = 0, home_pct: int = 0, gamma: float = GAMMA, mined: int = 1,
-                 played: int = 0, ach: int = 1):
+                 played: int = 0, ach: int = 1, person_goals: int = 1):
         """rivals: a sparring partner (rl/rival.py); roam: start anywhere on the land within 400 tiles, not at the
-        world's spawn; live_seed/live_pct: that share of the episodes in the live world's seed (its land, unaltered)."""
+        world's spawn; live_seed/live_pct: that share of the episodes in the live world's seed (its land, unaltered).
+        person_goals: 0, for an eval only, draws gather and craft goals alone, as when nobody is near - the goal mix
+        the same whoever the body stands by (#362: crafts read the mix as well as the skill)."""
         self.ep_ticks, self.decide, self.rivals, self.roam, self.gamma, self.mined = ep_ticks, decide, rivals, roam, gamma, mined
         self.played = played                          # (it chooses among what live lets stand: rl/project.py played)
+        self.person_goals = person_goals
         self.ach = ach            # 0: the one-shot achievements and the build potential counted, not paid: goals, hurt, death, goal shaping
         self.live_seed, self.live_pct, self.n_folk, self.use_goals = live_seed, live_pct, folk, goals
         self.death_ends = death_ends      # 0: as live, a death drops the pack and you wake at your spawn; the episode goes on
@@ -84,7 +87,7 @@ class SimEnv:
         self.rival = Rival(self.sim, self.a, seed, pick=self.pick_target) if self.rivals else None
         self.rival_on = False
         self.goals = Goals(self.sim, self.a, random.Random(seed * 7 + 5), lambda: [f.a.name for f in self.folk],
-                           lambda n: self.social.where.get(n), self.gamma, bool(self.mined), bool(self.played)) if self.use_goals else None
+                           lambda n: self.social.where.get(n), self.gamma, bool(self.mined), bool(self.played), bool(self.person_goals)) if self.use_goals else None
         town: list = []
         self.folk = [Folk(self.sim, self.a, seed + k, f"Neighbour{k}", town) for k in range(self.n_folk)]
         town += self.folk
@@ -211,7 +214,8 @@ class SimEnv:
             sim.step()
             if self.rival:
                 self.rival.tick()
-                if self.rival.on and not self.rival_on and self.rival.p is not a and self.goals and self.rng.random() < 0.7:
+                if self.rival.on and not self.rival_on and self.rival.p is not a and self.goals and self.rng.random() < 0.7 \
+                        and self.person_goals:
                     self.goals.draw(forced_person=self.rival.p.name)      # (a neighbour is set upon: help them)
                 self.rival_on = self.rival.on
             for f in self.folk:

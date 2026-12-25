@@ -109,11 +109,12 @@ def account(g: Goal, tick: int, end: str = "", have=None) -> str:
 class Goals:
     """In the sim: draws goals, tells when one is done (and pays it, a few times an episode at most)."""
 
-    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA, mined=True, look=False):
+    def __init__(self, sim, a, rng, peaceful=None, where=None, gamma=GAMMA, mined=True, look=False, person=True):
         """peaceful(): the names of the people about who are not out to hurt the player (the neighbours): the goals
         with a person are drawn among them (help comes when one of them is set upon). where(name): where the player
-        last saw them, (x, y, hp) or None (rl/social.py), as the live planner has it."""
-        self.sim, self.a, self.rng, self.gamma, self.mined, self.look = sim, a, rng, gamma, mined, look
+        last saw them, (x, y, hp) or None (rl/social.py), as the live planner has it. person: False, the goals with a
+        person never drawn (an eval's switch: SimEnv person_goals)."""
+        self.sim, self.a, self.rng, self.gamma, self.mined, self.look, self.person = sim, a, rng, gamma, mined, look, person
         self.peaceful = peaceful or (lambda: [o.name for o in sim.agents.values() if o is not a])
         self.where = where or (lambda name: None)
         self.goal, self.paid, self.phi = Goal(start=sim.tick, until=sim.tick + sec(20)), {}, 0.0   # (paid, by
@@ -126,7 +127,7 @@ class Goals:
     def draw(self, forced_person=None):
         sim, rng, a = self.sim, self.rng, self.a
         near = [n for n in self.peaceful() if (o := sim.by_name.get(n)) is not None and o.online
-                and math.dist((o.x, o.y), (a.x, a.y)) <= NEAR]
+                and math.dist((o.x, o.y), (a.x, a.y)) <= NEAR] if self.person else []
         kinds = ([] if self.look else ["free"] * 4) + ["gather", "craft"] + ([k for k in WITH_PERSON if k != "help" or not self.look] if near else [])   # (as
         #   it plays, a goal always set: the planner chose free once in 1266 thoughts, 8 live trials - #181)
         kind = "help" if forced_person else rng.choice(kinds)
