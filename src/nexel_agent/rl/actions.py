@@ -164,23 +164,17 @@ def to_command(i: int, obs: dict, facing: str, social=None, goal=None):
         return "move_to", to_person(obs, p) if p else {"x": me["x"], "y": me["y"]}
     if kind == "craft":
         return "craft", {"recipe": vocab.now(arg)}      # (a learned row, as the game names its recipe now: rl/vocab.py)
-    if kind == "pursue":
-        from .site import walked_nowhere
-        step = pursued(obs, goal, social)
-        if step and step[0] == "move_to" and social is not None and walked_nowhere(social, step[1], obs["self"]):
-            from .project import shut_in
-            step = shut_in(obs, social) or pursued(obs, goal, social)   # (that way shut: out of a pocket it is shut in,
-        return step                                  # else the next way - craft axe, seed 12: 586 walks in place)
-    if kind == "look":
+    if kind in ("pursue", "look", "build"):           # (a walk to nowhere: rl/project.py unless_nowhere)
+        from .project import shut_in, unless_nowhere
         from .pursue import looked
-        return looked(obs, STEP[d], social)
-    if kind == "build":
-        from .site import walked_nowhere
-        step = built(obs, social)
-        walk = step and (step[1] if step[0] == "move_to" else step[1].get("go") if step[0] == "ring" else None)
-        if walk and walked_nowhere(social, walk, obs["self"]):   # (a ring's walk to its stand too - the T on seed 100:
-            step = built(obs, social)                 # 2585 times) - that way shut: the next step without it (rl/site.py)
-        return step
+        if kind == "pursue":                         # (out of a pocket, else the next way - craft axe, seed 12)
+            step = pursued(obs, goal, social)
+            return unless_nowhere(step, obs, social, lambda: shut_in(obs, social) or pursued(obs, goal, social))
+        if kind == "look":                           # (seed 1005002: 1893 looks refused in a pocket, #362)
+            step = looked(obs, STEP[d], social)
+            return unless_nowhere(step, obs, social, lambda: shut_in(obs, social) or step)
+        step = built(obs, social)                    # (a ring's walk to its stand too - the T on seed 100: 2585 times)
+        return unless_nowhere(step, obs, social, lambda: built(obs, social))
     return "eat", {"item": arg}
 
 

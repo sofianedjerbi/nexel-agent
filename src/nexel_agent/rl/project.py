@@ -37,6 +37,17 @@ def shut_in(obs, social):
     return noted(social, way_out(obs, GROUND_CH - {WATER, ITEMS}, keep, STEP, tool_for, CLEARABLE, DOOR_CH, social))
 
 
+def unless_nowhere(step, obs, social, then):
+    """`step`, or `then()` when its walk (a move_to, a ring's walk to its stand) is one ordered again and again from
+    this tile that goes nowhere (rl/site.py walked_nowhere: kept shut in no_way). The one guard of pursue's, a
+    look's and build's walks (rl/actions.py to_command): a look's had none - #362, seed 1005002."""
+    from .site import walked_nowhere
+    walk = step and (step[1] if step[0] == "move_to" else step[1].get("go") if step[0] == "ring" else None)
+    if walk and social is not None and walked_nowhere(social, walk, obs["self"]):
+        return then()
+    return step
+
+
 def body_mask(mask, struck: bool):
     """The policy's own choices live: CALM, unless a being struck it just now (hp lost to hunger, fire or a fall lifts
     nothing - a starving body turned the planner's wood into campfires). None: no mask."""

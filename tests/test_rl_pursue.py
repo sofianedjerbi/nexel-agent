@@ -202,3 +202,34 @@ def test_a_remembered_source_seen_gone_is_forgotten():
     env.obs = env.look()
     env.social.see(env.obs)
     assert bush not in env.social.sources
+
+
+def test_shut_in_a_pocket_a_look_that_walks_nowhere_leads_out():
+    """#362, seed 1005002 (r78, live-like): after a torch's tunnel it came up in a pocket, every look's walk refused,
+    the search asked a way again - 1893 times for stone, 873 for wood, two ticks apart, on one tile. A look's walk
+    ordered again and again from where it stands is the same walk to nowhere as pursue's: out of the pocket, dug
+    through (a pocket of walls stands for that one here: its ground is not kept)."""
+    from nexel_worlds.tiles import BLOCKS
+    from nexel_agent.rl.encode import ACTIONS
+    env = env_with("gather", "wood")
+    env.goals.goal.look = True
+    sim, a = env.sim, env.a
+    wood = {b.name for b in BLOCKS if "wood" in b.drops}
+    for x in range(a.x - 40, a.x + 41):
+        for y in range(a.y - 40, a.y + 41):
+            if sim.world.block(x, y) in wood:
+                sim.set_tile(x, y, block="none")
+    x0, y0 = a.x, a.y
+    for dx in range(-2, 3):
+        for dy in range(-2, 3):
+            if max(abs(dx), abs(dy)) == 2:
+                sim.set_tile(x0 + dx, y0 + dy, block="wood_wall")
+    env.obs = env.look()
+    picks = []
+    for _ in range(120):
+        i = searched(env)
+        picks.append(ACTIONS[i][0])
+        env.step(i)
+        if max(abs(a.x - x0), abs(a.y - y0)) > 2:
+            break
+    assert max(abs(a.x - x0), abs(a.y - y0)) > 2, f"still shut in at {(a.x - x0, a.y - y0)} after {len(picks)} picks: {picks[-6:]}"
