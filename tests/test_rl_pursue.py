@@ -3,7 +3,7 @@ chain from the pack and the land, a walk to a person and the ask - with no rule 
 
 from nexel_agent.rl.core import SimEnv
 from nexel_agent.rl.goals import Goal
-from rl_kit import idx
+from rl_kit import idx, searched
 from nexel_agent.rl import folk
 from nexel_agent.rl.stream import look
 
@@ -111,12 +111,11 @@ def test_a_look_walk_with_no_way_turns_to_the_next():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
     from scenarios import env_for
     from nexel_agent.rl.goals import Goal
-    from nexel_agent.rl.project import PURSUE
     env = env_for(12)
     env.goals.goal = Goal("craft", "axe", None, env.obs["tick"], 0)
     env.goals.goal.look = True
     for _ in range(300):
-        env.step(PURSUE)
+        env.step(searched(env))                                     # (asked a way: the stand-in body's, in turn)
         if env.a.inventory.get("axe"):
             break
     assert env.a.inventory.get("axe"), (env.a.x, env.a.y, dict(env.a.inventory))
@@ -176,15 +175,17 @@ def test_a_remembered_bush_with_no_way_nearer_is_forgotten_not_walked_back_to():
     sim.set_tile(*bush, block="berry_bush")
     env.obs = env.look()
     env.social.sources = {bush: chars.ch("berry_bush")}       # (seen once, from the far side)
-    xs = []
+    xs, at = [], (a.x, a.y)
     for _ in range(400):
-        env.step(PURSUE)
+        env.step(searched(env))
         xs.append(env.a.x)
         if env.a.count("fiber"):
             break
-    state = f"at {(env.a.x, env.a.y)}, rock from x {rim}, nearest {rim - max(xs)}, farthest {rim - min(xs)}, fiber {env.a.count('fiber')}"
+    off = max(abs(env.a.x - at[0]), abs(env.a.y - at[1]))
+    state = f"at {(env.a.x, env.a.y)}, rock from x {rim}, nearest {rim - max(xs)}, {off} from its start, fiber {env.a.count('fiber')}"
     assert bush not in env.social.sources, state
-    assert min(xs) < rim - VIEW_R, state                       # (off the rock: a view away and on)
+    assert max(xs) < rim and off > VIEW_R, state            # (never onto the rock; a view away and on, the way its body
+    #                                                         chose - the tick chose west before #362)
     assert env.a.count("fiber") >= 1, state
 
 

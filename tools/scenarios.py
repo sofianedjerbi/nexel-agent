@@ -30,7 +30,31 @@ from nexel_agent.rl.folk import Folk                        # noqa: E402
 from nexel_agent.rl.goals import STAY_R, STAY_S, Goal       # noqa: E402
 from nexel_agent.rl.facts import Say, events, named          # noqa: E402
 from nexel_agent.rl.npolicy import NumpyPolicy                # noqa: E402
-from nexel_agent.rl.project import BUILD, OWN, PURSUE, Project, played    # noqa: E402
+from nexel_agent.rl.project import BUILD, LOOKS, OWN, PURSUE, SEEK, Project, played    # noqa: E402
+from nexel_agent.rl.actions import ACTIONS                    # noqa: E402
+
+TURN = ("E", "S", "W", "N")                    # the stand-in body's ways to look, in turn (#362)
+
+
+def body_look(env) -> int:
+    """A stand-in for the body where these runs have none: a search asks the body which way to look (#362), and it
+    takes the next of TURN after the last, as the world's tick once turned it. The test's body, not the agent's rule:
+    the agent's own way is its policy's look."""
+    env._turn = env.__dict__.get("_turn", -1) + 1
+    return ACTIONS.index(("look", TURN[env._turn % len(TURN)], None))
+
+
+def acted(p, env):
+    """The project's (action, goal) this decision; its search asking a way (SEEK), the stand-in body's look."""
+    a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+    return (body_look(env), None) if a == SEEK else a
+
+
+def searched(env, i=PURSUE) -> int:
+    """i, or the stand-in body's look when a search asks a way (the looks the legal ones, rl/project.py played)."""
+    m = env.encoded()["mask"]
+    return body_look(env) if m[LOOKS].any() and not m[i] else i
+
 
 POLICY = Path(__file__).resolve().parents[1] / "models" / "rook.npz"
 SCENARIOS = {                                  # name: (goal kind, item, how many more in the pack)
@@ -147,7 +171,7 @@ def run_build(seed, budget):
     env.social.plan = of_structure(design_of(HOUSE))
     p = Project()
     for d in range(1, budget + 1):
-        a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+        a = acted(p, env)
         if a is None:
             break
         env.goals.goal = a[1]
@@ -165,7 +189,7 @@ def _project(env, budget):
     """The project executor (rl/project.py) on its home's plan until done or the budget: the decisions taken."""
     p = Project()
     for d in range(1, budget + 1):
-        a = p.act(env.obs, env.social, bool(env.encoded()["mask"][BUILD]))
+        a = acted(p, env)
         if a is None:
             return d
         env.goals.goal = a[1]

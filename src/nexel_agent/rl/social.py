@@ -206,7 +206,7 @@ class SocialMemory:
                  why: str | None = None, held=None, code: str | None = None, stand=None, data=None, chest=None) -> list:
         """The social achievements an action that came back earned (the Ledger unlocks each once). near: how far the
         nearest other person is (tiles). What it came back with is kept first: what it laid, what the game refused."""
-        self._kept(tool, args, ok, cell, code, held, data, chest)
+        self._kept(tool, args, ok, cell, code, held, data, chest, tick)
         note(self, tool, args, ok, tick, why, code, stand, cell)
         if not ok:
             return []
@@ -225,9 +225,9 @@ class SocialMemory:
             out.append("worked_near_player")
         return out
 
-    def _kept(self, tool: str, args: dict, ok: bool, cell, code, held, data, chest=None):
+    def _kept(self, tool: str, args: dict, ok: bool, cell, code, held, data, chest=None, tick=None):
         """What an action came back with and is kept of it: a furnace's state, a cow not ready, a cell dug, its chest, what it laid."""
-        works.told(self, args, held)               # (a furnace's or a campfire's state, as a store or a take answered)
+        works.told(self, args, held, tick)         # (a furnace's or a campfire's state, as a store or a take answered)
         if code == "not_ready" and "target" in args:    # (a cow milked lately: held to the game's tick, none: held, ready();
             self.not_ready[(tool, args["target"])] = (data or {}).get("ready_at")   # 31 milks of one cow in a row, #298)
         if tool == "dig" and ok and cell:          # (a cell dug, as the game says: a dig asked of a land cell digs a rock

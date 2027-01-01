@@ -9,7 +9,7 @@ import pytest
 
 from nexel_agent.rl import live
 from nexel_agent.rl.encode import ACTIONS
-from nexel_agent.rl.project import BUILD, PURSUE, UNASKED
+from nexel_agent.rl.project import BUILD, LOOKS, PURSUE, UNASKED
 
 STEP = next(k for k, a in enumerate(ACTIONS) if a[0] == "step")
 EAT = next(k for k, a in enumerate(ACTIONS) if a[0] == "eat")
@@ -28,8 +28,8 @@ class Policy:
 
 def body(monkeypatch, pick, *, hurt=0.0, hitter=None, goal=None, drive=None):
     """A LiveBody with no game and no model: its policy chooses `pick`; its mind's drive returns `drive` (None: the
-    choice as it came) for its goal; every act legal."""
-    monkeypatch.setattr(live, "legal", lambda obs, facing, social, goal: np.ones(len(ACTIONS), bool))
+    choice as it came) for its goal; every act legal but the looks (legal only when a search asks a way)."""
+    monkeypatch.setattr(live, "legal", lambda obs, facing, social, goal: ~LOOKS)    # (no search asking a way: #362)
     monkeypatch.setattr(live, "encode", lambda *a, **k: {})
     b = live.LiveBody.__new__(live.LiveBody)
     b.a, b.pol, b.rng = SimpleNamespace(mask=True), Policy(pick), np.random.default_rng(0)
